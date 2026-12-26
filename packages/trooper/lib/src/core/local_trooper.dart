@@ -4,6 +4,7 @@ import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
+import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
@@ -91,6 +92,24 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// state is replaced without having been seen.
   @override
   T set(T value, P parameter) {
+    final key = _apply(value, parameter);
+    final entry = encodeLocalState(key, codec, value);
+    if (entry != null) writeStored(storageFor(key)!, key, entry);
+    return value;
+  }
+
+  /// Sets [value] in memory and awaits asynchronous persistence to [StorageBackend],
+  /// throwing a [TrooperStorageException] if writing to persistent storage fails
+  /// or a [TrooperCodecException] if the codec cannot encode [value].
+  Future<T> setAsync(T value, P parameter) async {
+    final key = _apply(value, parameter);
+    final entry = encodeLocalState(key, codec, value);
+    if (entry != null) await writeStoredAsync(storageFor(key)!, key, entry);
+    return value;
+  }
+
+  /// Replaces the in-memory state and returns the key it is stored under.
+  QueryKey _apply(T value, P parameter) {
     ensureNotDisposed('set');
     _isHydrated = true;
     recordParam(parameter);
@@ -117,68 +136,15 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     }
 
     runSideEffect(() => sideEffects?.onData?.call(value, parameter));
-
-    // Persist to L2 storage asynchronously if configured
-    final storage = storageFor(key);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(value);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        writeStored(storage, key, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(key, error, stackTrace);
-        if (error is TrooperCodecException) rethrow;
-        throw TrooperStorageException(
-          'Failed to serialize state for ${key.name}',
-          error: error,
-        );
-      }
-    }
-
-    return value;
+    return key;
   }
 
-  /// Sets [value] in memory and awaits asynchronous persistence to [StorageBackend],
-  /// throwing a [TrooperStorageException] if writing to persistent storage fails
-  /// or a [TrooperCodecException] if the codec cannot encode [value].
-  Future<T> setAsync(T value, P parameter) async {
-    set(value, parameter);
-    final key = buildQueryKey(parameter);
-    final storage = storageFor(key);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(value);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        await storage.write(key.storageKey, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(key, error, stackTrace);
-        if (error is TrooperCodecException) rethrow;
-        throw TrooperStorageException(
-          'Failed to persist state for ${key.name} to storage backend',
-          error: error,
-        );
-      }
-    }
-    return value;
-  }
+  /// The current value, or [initialValue] if there is none. Unlike
+  /// [currentData], this tells a `null` value from a missing one.
+  T get _value => switch (streamController.currentState) {
+    DataLoaded(:final data) => data,
+    _ => initialValue,
+  };
 
   /// Updates the local state by applying [transform] to the current value
   /// and returns the updated value.
@@ -186,47 +152,26 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// Before hydration the current value is not yet the persisted one, and the
   /// result replaces it as described on [set]. Await [get] first to transform
   /// persisted state.
-  T update(T Function(T current) transform, P parameter) {
-    final current = currentData() ?? initialValue;
-    final updated = transform(current);
-    set(updated, parameter);
-    return updated;
-  }
+  T update(T Function(T current) transform, P parameter) =>
+      set(transform(_value), parameter);
 
   /// Resets the state back to [initialValue], deletes persisted storage,
   /// and returns [initialValue].
   T reset(P parameter) {
     ensureNotDisposed('reset');
-    recordParam(parameter);
-    final key = buildQueryKey(parameter);
-
-    set(initialValue, parameter);
-
+    final key = _apply(initialValue, parameter);
     final storage = storageFor(key);
-    if (storage != null) {
-      deleteStored(storage, key);
-    }
-
+    if (storage != null) deleteStored(storage, key);
     return initialValue;
   }
 
   /// Resets state back to [initialValue] and awaits deletion from persistent storage,
   /// throwing a [TrooperStorageException] if storage deletion fails.
   Future<T> resetAsync(P parameter) async {
-    reset(parameter);
-    final key = buildQueryKey(parameter);
+    ensureNotDisposed('reset');
+    final key = _apply(initialValue, parameter);
     final storage = storageFor(key);
-    if (storage != null) {
-      try {
-        await storage.delete(key.storageKey);
-      } catch (error, stackTrace) {
-        reportPersistenceError(key, error, stackTrace);
-        throw TrooperStorageException(
-          'Failed to delete persisted state for ${key.name} from storage backend',
-          error: error,
-        );
-      }
-    }
+    if (storage != null) await deleteStoredAsync(storage, key);
     return initialValue;
   }
 
@@ -251,20 +196,16 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
 
       try {
         final serialized = await storage.read(key.storageKey);
-        if (superseded()) return currentData() ?? initialValue;
+        if (superseded()) return _value;
         if (serialized != null) {
           final envelope = StorageEnvelope.tryDecode(serialized);
           if (envelope == null) {
             discardStored(storage, key);
-          } else if (envelope.isExpired) {
-            deleteStored(storage, key);
           } else {
             final decoded = currentCodec.decode(envelope.payload);
             final entry = CacheEntry<T>(
               decoded,
               createdAt: envelope.createdAt,
-              expiresAt: envelope.expiresAt,
-              timeToLive: envelope.timeToLive,
               source: DataSource.storage,
             );
             cache.putEntry(key, entry);
@@ -275,14 +216,14 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
           }
         }
       } catch (error, stackTrace) {
-        if (superseded()) return currentData() ?? initialValue;
+        if (superseded()) return _value;
         discardStored(storage, key, error, stackTrace);
       }
 
       _isHydrated = true;
     }
 
-    return currentData() ?? initialValue;
+    return _value;
   }
 
   @override
@@ -299,11 +240,14 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   }
 
   /// Hydrates the local state from persistent L2 storage if configured and not yet hydrated.
+  ///
+  /// With a parameter type other than `()`, state is hydrated for [lastParam],
+  /// so nothing happens before the first [get] or eager [watch].
   @override
   Future<void> initialize() async {
     if (isDisposed) return;
     if (!_isHydrated && config.storage != null && codec != null) {
-      final param = lastParam;
+      final param = lastParam ?? (const () is P ? const () as P : null);
       if (param != null) {
         await get(param);
       }

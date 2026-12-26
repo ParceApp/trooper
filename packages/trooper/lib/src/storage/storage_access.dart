@@ -1,4 +1,5 @@
 import 'package:meta/meta.dart';
+import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
@@ -70,6 +71,51 @@ mixin StorageAccess {
     );
   }
 
+  /// Serializes local state for [key], or returns `null` if it is not
+  /// persisted.
+  ///
+  /// The entry never expires: local state has no source to fetch it from again,
+  /// so [TrooperConfig.timeToLive] only limits fetched data.
+  ///
+  /// Reports and rethrows a failing [codec].
+  @internal
+  String? encodeLocalState<S>(QueryKey key, TrooperCodec<S>? codec, S value) {
+    if (codec == null || storageFor(key) == null) return null;
+    try {
+      return StorageEnvelope(
+        payload: codec.encode(value),
+        createdAt: DateTime.now(),
+      ).encode();
+    } catch (error, stackTrace) {
+      reportPersistenceError(key, error, stackTrace);
+      if (error is TrooperCodecException) rethrow;
+      throw TrooperStorageException(
+        'Failed to serialize state for ${key.name}',
+        error: error,
+      );
+    }
+  }
+
+  /// Like [writeStored], but completes when [value] is written and throws a
+  /// [TrooperStorageException] if that fails.
+  @internal
+  Future<void> writeStoredAsync(
+    StorageBackend storage,
+    QueryKey key,
+    String value,
+  ) async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      await storage.write(key.storageKey, value);
+    } catch (error, stackTrace) {
+      reportPersistenceError(key, error, stackTrace, stopwatch.elapsed);
+      throw TrooperStorageException(
+        'Failed to persist state for ${key.name} to storage backend',
+        error: error,
+      );
+    }
+  }
+
   /// Writes [value] for [key] in the background; failures are reported.
   @internal
   void writeStored(
@@ -98,6 +144,22 @@ mixin StorageAccess {
           onError: (Object error, StackTrace stackTrace) =>
               reportPersistenceError(key, error, stackTrace, stopwatch.elapsed),
         );
+  }
+
+  /// Like [deleteStored], but completes when the entry is deleted and throws a
+  /// [TrooperStorageException] if that fails.
+  @internal
+  Future<void> deleteStoredAsync(StorageBackend storage, QueryKey key) async {
+    final stopwatch = Stopwatch()..start();
+    try {
+      await storage.delete(key.storageKey);
+    } catch (error, stackTrace) {
+      reportPersistenceError(key, error, stackTrace, stopwatch.elapsed);
+      throw TrooperStorageException(
+        'Failed to delete persisted state for ${key.name} from storage backend',
+        error: error,
+      );
+    }
   }
 
   /// Reports why the entry for [key] could not be restored and deletes it.

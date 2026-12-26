@@ -33,6 +33,10 @@ final class TrooperConfig {
        storage = null;
 
   /// How long cached data remains fresh before becoming stale.
+  ///
+  /// Limits fetched and streamed data only. Local state ([LocalTrooper],
+  /// [KeyedLocalTrooper]) has no source to load it from again, so its persisted
+  /// value stays until it is replaced, reset or invalidated.
   final Duration timeToLive;
 
   /// Strategy used when refreshing data.

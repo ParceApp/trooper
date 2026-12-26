@@ -213,7 +213,7 @@ void main() {
       expect(hydrated, 'persisted_val');
       expect(trooper2.isHydratedKey('itemA'), isTrue);
 
-      // Expired envelope handling
+      // Local state has no source to fetch it from again, so it outlives the TTL
       await Future<void>.delayed(const Duration(milliseconds: 60));
       final trooper3 = KeyedLocalTrooper<String, String, ()>(
         namespace: 'l2_local',
@@ -225,9 +225,7 @@ void main() {
         ),
       );
 
-      final afterExpiry = await trooper3.getKey('itemA', const ());
-      // Expired L2 storage entry deleted and returns initialValue
-      expect(afterExpiry, 'fresh_init');
+      expect(await trooper3.getKey('itemA', const ()), 'persisted_val');
 
       trooper2.dispose();
       trooper3.dispose();
