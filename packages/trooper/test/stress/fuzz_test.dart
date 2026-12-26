@@ -24,6 +24,12 @@ void main() {
     });
   }
 
+  test('G-05 screen and storage agree with a slow L2 backend', () {
+    for (var seed = 0; seed < _seeds; seed++) {
+      _runStorage(seed);
+    }
+  });
+
   test('G-02 parameters, failures and retries: no hang, no leftovers', () {
     for (var seed = 0; seed < _seeds; seed++) {
       _runParameters(seed);
@@ -259,4 +265,85 @@ void _runMutations(int seed) => _simulate(seed, (async, random) {
   expect(started, List.generate(50, (i) => i), reason: 'seed $seed');
   expect(m.queue.pendingCount, 0);
   expect(m.currentState.isLoading, isFalse);
+});
+
+/// Storage with a random latency per call. Calls for one key keep their order,
+/// so every failure is one of the trooper and not of the backend.
+class _SlowStorage implements StorageBackend {
+  _SlowStorage(this.random);
+  final Random random;
+  final Map<String, String> data = {};
+  Future<void> _tail = Future.value();
+
+  Future<R> _later<R>(R Function() run) {
+    final result = _tail.then(
+      (_) => Future.delayed(Duration(milliseconds: random.nextInt(8)), run),
+    );
+    _tail = result;
+    return result;
+  }
+
+  @override
+  Future<String?> read(String key) => _later(() => data[key]);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _later(() => data[key] = value);
+
+  @override
+  Future<String?> delete(String key) => _later(() => data.remove(key));
+
+  @override
+  Future<Set<String>> getAllKeys() => _later(() => data.keys.toSet());
+}
+
+void _runStorage(int seed) => _simulate(seed, (async, random) {
+  var server = 0;
+  final storage = _SlowStorage(random);
+  final q = QueryTrooper<int, ()>(
+    namespace: 'fuzz',
+    fetch: (_) {
+      final value = ++server;
+      return Future.delayed(
+        Duration(milliseconds: random.nextInt(20)),
+        () => value,
+      );
+    },
+    codec: TrooperCodec.integer,
+    config: TrooperConfig(storage: storage),
+  );
+  final log = <String>[];
+  int? newest; // newest value the caller set, or null after invalidate()
+  for (var i = 0; i < 15; i++) {
+    switch (random.nextInt(5)) {
+      case 0 || 1:
+        log.add('get');
+        q.get(()).ignore();
+      case 2:
+        log.add('refresh');
+        q.refresh(()).ignore();
+      case 3:
+        newest = ++server;
+        log.add('set $newest');
+        q.set(newest, ());
+      default:
+        log.add('invalidate');
+        newest = null;
+        q.invalidate();
+    }
+    async.elapse(Duration(milliseconds: random.nextInt(25)));
+  }
+  async.elapse(const Duration(seconds: 5));
+  final reason = 'seed $seed: $log';
+  final shown = q.currentData();
+  final stored = storage.data.isEmpty
+      ? null
+      : int.parse(StorageEnvelope.decode(storage.data.values.single).payload);
+  expect(q.current().isLoading, isFalse, reason: reason);
+  expect(stored, shown, reason: reason);
+  if (newest != null) {
+    expect(shown, greaterThanOrEqualTo(newest), reason: reason);
+  }
+  q.dispose().ignore();
+  async.flushMicrotasks();
 });
