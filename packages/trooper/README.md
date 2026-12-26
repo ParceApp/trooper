@@ -473,8 +473,9 @@ class SecureStorageBackend implements StorageBackend {
 
 - Every method may throw. Trooper reports the failure as a `PersistenceErrorEvent` and
   continues without L2; a failing backend never fails a read.
-- Calls can overlap, also for the same key. Trooper only waits for its own purges: after
-  `invalidate()` or `clearAll()`, later calls start once the purge's deletes are done.
+- Calls can overlap, but each trooper runs its writes and deletes of one key one after the
+  other, so the last one wins. `invalidate()` and `clearAll()` wait for running writes, and
+  later calls start once the purge's deletes are done.
 - The backend may be shared with app data. Trooper only touches keys with its
   `trooper:1:<namespace>:` prefix and never clears the backend as a whole.
 

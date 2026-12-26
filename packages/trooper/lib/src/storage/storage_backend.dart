@@ -14,10 +14,11 @@ import 'package:trooper/src/storage/storage_envelope.dart';
 ///   catches each failure, reports it as a `PersistenceErrorEvent` (with a
 ///   [TrooperStorageException] where Trooper itself detects the problem) and
 ///   continues without L2; a failing backend never fails a read.
-/// - **Concurrency:** calls can overlap, also for the same key (for example a
-///   background write and a later read). Trooper only waits for its own
-///   purges: after `invalidate()` or `clearAll()`, later calls start once all
-///   deletes of the purge have completed.
+/// - **Concurrency:** calls can overlap. Each trooper runs its writes and
+///   deletes of one key one after the other, so the last one wins; a read can
+///   overlap with them. A purge (`invalidate()`, `clearAll()`) waits for running
+///   writes, and later calls start once all its deletes have completed. Two
+///   troopers with the same namespace do not wait for each other.
 /// - **Shared backends:** the backend may also hold data of the app. Trooper
 ///   only reads, writes and deletes keys that start with
 ///   [QueryKey.storagePrefix] of one of its namespaces, and it never clears the

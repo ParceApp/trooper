@@ -304,7 +304,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// Removes [key] from the stream, cache, and optional persistent storage.
   ///
   /// Persisted entries of [key] are removed for every parameter, including
-  /// those written in earlier sessions.
+  /// those written in earlier sessions. Completes when they are deleted.
   Future<void> removeKey(K key) async {
     if (isDisposed) return;
     queryQueue.cancelWhere(
@@ -314,8 +314,9 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     cache.removeWhere(
       (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
     );
-    _purgeKeyStorage(key);
+    final purged = _purgeKeyStorage(key);
     await stream.removeKey(key);
+    await purged;
   }
 
   void _scheduleRelease(K key) {
@@ -345,7 +346,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
 
   /// Purges the persisted entries of [key] for every parameter, including
   /// those written in earlier sessions.
-  void _purgeKeyStorage(K key) => purgeStorage(
+  Future<void> _purgeKeyStorage(K key) => purgeStorage(
     where: (storageKey) => QueryKey.storageKeyMatchesEntity(
       storageKey,
       namespace: namespace,
@@ -369,12 +370,15 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
 
   /// Clears all keys from this query family, purging cache, persisted
   /// entries of the namespace (also from earlier sessions), and the stream.
+  ///
+  /// Completes when the persisted entries are deleted.
   Future<void> clearAll() async {
     if (isDisposed) return;
     lastParams.clear();
     cache.removeName(namespace);
-    purgeStorage();
+    final purged = purgeStorage();
     await stream.clearAll();
+    await purged;
   }
 
   @override

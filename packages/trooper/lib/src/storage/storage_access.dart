@@ -10,9 +10,10 @@ import 'package:trooper/src/telemetry/trooper_event.dart';
 
 /// L2 storage access shared by single and keyed troopers.
 ///
-/// Routes every read, write and delete through [storageFor], which holds
-/// them back while a purge started by [purgeStorage] is still running. A
-/// `get` right after `invalidate()` therefore never sees purged data.
+/// Routes every read, write and delete through [storageFor], which keeps them
+/// in order: the last write of a key wins, and nothing overtakes a purge
+/// started by [purgeStorage]. A `get` right after `invalidate()` therefore never
+/// sees purged data, and a write that was still running does not survive it.
 mixin StorageAccess {
   /// Configuration providing the [TrooperConfig.storage] backend.
   TrooperConfig get config;
@@ -23,9 +24,9 @@ mixin StorageAccess {
   /// Namespace whose persisted entries this trooper owns.
   String get namespace;
 
-  late final _PurgeAwareStorage? _storage = config.storage == null
+  late final _OrderedStorage? _storage = config.storage == null
       ? null
-      : _PurgeAwareStorage(config.storage!);
+      : _OrderedStorage(config.storage!);
   bool _reportedUnstableStorageKey = false;
 
   /// The L2 backend to use for [key], or `null` if no storage is configured
@@ -188,72 +189,96 @@ mixin StorageAccess {
   /// Deletes every persisted entry of [namespace], including entries written
   /// in earlier sessions, optionally narrowed by [where].
   ///
-  /// Runs in the background; failures are reported as [PersistenceErrorEvent].
+  /// Completes when they are deleted. Never fails; failures are reported as
+  /// [PersistenceErrorEvent].
   @internal
-  void purgeStorage({bool Function(String storageKey)? where}) {
+  Future<void> purgeStorage({bool Function(String storageKey)? where}) async {
     final storage = _storage;
     if (storage == null) return;
     final prefix = QueryKey.storagePrefix(namespace);
     final stopwatch = Stopwatch()..start();
-    storage
-        .purge((k) => k.startsWith(prefix) && (where == null || where(k)))
-        .catchError(
-          (Object error, StackTrace stackTrace) => reportPersistenceError(
-            QueryKey(namespace, const ()),
-            error,
-            stackTrace,
-            stopwatch.elapsed,
-          ),
-        );
+    try {
+      await storage.purge(
+        (k) => k.startsWith(prefix) && (where == null || where(k)),
+      );
+    } catch (error, stackTrace) {
+      reportPersistenceError(
+        QueryKey(namespace, const ()),
+        error,
+        stackTrace,
+        stopwatch.elapsed,
+      );
+    }
   }
 }
 
-/// Delegates to a [StorageBackend] and holds operations back while a purge
-/// is running.
-final class _PurgeAwareStorage implements StorageBackend {
-  _PurgeAwareStorage(this._backend);
+/// Delegates to a [StorageBackend] and keeps operations in order.
+///
+/// Backend calls may overlap and finish in any order. Here, writes and deletes
+/// of one key run one after the other, so the last one wins. A purge waits for
+/// those already running, and every later operation waits for the purge.
+final class _OrderedStorage implements StorageBackend {
+  _OrderedStorage(this._backend);
 
   final StorageBackend _backend;
+
+  /// The last write or delete of each key that has not finished yet. Never
+  /// completes with an error.
+  final Map<String, Future<void>> _pendingChanges = {};
+
+  /// The last purge that has not finished yet. Never completes with an error.
   Future<void>? _pendingPurge;
 
   /// Deletes all keys matching [where]. Later operations wait for it.
   Future<void> purge(bool Function(String key) where) {
-    final previous = _pendingPurge;
-    late final Future<void> current;
-    current =
-        (() async {
-          if (previous != null) {
-            try {
-              await previous;
-            } catch (_) {
-              // Reported by the purge that failed.
-            }
-          }
-          final keys = await _backend.getAllKeys();
-          await Future.wait(keys.where(where).map(_backend.delete));
-        })().whenComplete(() {
-          if (identical(_pendingPurge, current)) _pendingPurge = null;
-        });
-    _pendingPurge = current;
-    return current;
+    final running = [?_pendingPurge, ..._pendingChanges.values];
+    _pendingChanges.clear();
+    final result = () async {
+      if (running.isNotEmpty) await Future.wait(running);
+      final keys = await _backend.getAllKeys();
+      await Future.wait(keys.where(where).map(_backend.delete));
+    }();
+    late final Future<void> settled;
+    settled = _settled(result).whenComplete(() {
+      if (identical(_pendingPurge, settled)) _pendingPurge = null;
+    });
+    _pendingPurge = settled;
+    return result;
   }
 
-  Future<R> _afterPurge<R>(Future<R> Function() operation) {
-    final pending = _pendingPurge;
-    if (pending == null) return operation();
-    return pending.then((_) => operation(), onError: (_) => operation());
+  Future<R> _change<R>(String key, Future<R> Function() operation) {
+    final result = _after(_pendingChanges[key] ?? _pendingPurge, operation);
+    late final Future<void> settled;
+    settled = _settled(result).whenComplete(() {
+      if (identical(_pendingChanges[key], settled)) _pendingChanges.remove(key);
+    });
+    _pendingChanges[key] = settled;
+    return result;
   }
+
+  static Future<R> _after<R>(
+    Future<void>? pending,
+    Future<R> Function() operation,
+  ) => pending == null
+      ? Future.sync(operation)
+      : pending.then((_) => operation());
+
+  static Future<void> _settled(Future<Object?> operation) =>
+      operation.then<void>((_) {}, onError: (_) {});
 
   @override
-  Future<String?> read(String key) => _afterPurge(() => _backend.read(key));
+  Future<String?> read(String key) =>
+      _after(_pendingPurge, () => _backend.read(key));
 
   @override
   Future<void> write(String key, String value) =>
-      _afterPurge(() => _backend.write(key, value));
+      _change(key, () => _backend.write(key, value));
 
   @override
-  Future<String?> delete(String key) => _afterPurge(() => _backend.delete(key));
+  Future<String?> delete(String key) =>
+      _change(key, () => _backend.delete(key));
 
   @override
-  Future<Set<String>> getAllKeys() => _afterPurge(_backend.getAllKeys);
+  Future<Set<String>> getAllKeys() =>
+      _after(_pendingPurge, _backend.getAllKeys);
 }
