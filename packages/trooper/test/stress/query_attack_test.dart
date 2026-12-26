@@ -185,6 +185,25 @@ void main() {
     });
   });
 
+  group('optimistic updates', () {
+    test('Q-21 a response requested before set() does not undo it', () async {
+      final gate = Completer<String>();
+      final q = QueryTrooper<String, ()>(
+        namespace: 'user',
+        fetch: (_) => gate.future,
+      );
+      final pending = q.get(());
+      await settle();
+      q.set('new name', ()); // optimistic update by a mutation
+      gate.complete('old name'); // the server answered before the mutation
+      await pending;
+      await settle();
+      final shown = q.currentData();
+      await q.dispose();
+      expect(shown, 'new name');
+    });
+  });
+
   group('purge and writes', () {
     test('P-01 a write still running at logout does not survive it', () async {
       final storage = GatedStorage()..writeGate = Completer<void>();
