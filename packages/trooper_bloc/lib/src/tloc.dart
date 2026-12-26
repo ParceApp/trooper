@@ -69,9 +69,10 @@ abstract class Tloc<Event extends TlocEvent, State>
     with TrooperSources<State> {
   /// Creates a [Tloc] initialized with [initialState].
   Tloc(super.initialState) {
-    on<TlocSourceUpdateEvent>((event, emit) {
-      emit(event.state as State);
-    });
+    on<TlocSourceUpdateEvent>(
+      (event, emit) => emit(event.state as State),
+      transformer: _applyEveryEvent,
+    );
     handlers();
     initializeSources();
   }
@@ -100,6 +101,8 @@ abstract class Tloc<Event extends TlocEvent, State>
   /// When called directly outside of an event handler (e.g. from helper methods or
   /// during source derivation), this dispatches an internal [TlocSourceUpdateEvent]
   /// via [super.add], processing the transition BLoC-conformantly through the event pipeline.
+  ///
+  /// Ignored once the [Tloc] is closed.
   @override
   void emit(State state) {
     if (_inOnEmit) {
@@ -133,8 +136,21 @@ abstract class Tloc<Event extends TlocEvent, State>
 
   @override
   @mustCallSuper
-  Future<void> close() async {
-    await disposeSources();
+  Future<void> close() {
+    unawaited(disposeSources());
     return super.close();
   }
 }
+
+/// Applies every event as it arrives.
+///
+/// Derived states must not go through `Bloc.transformer`: an app-wide
+/// `droppable()` or debounce would silently swallow them.
+Stream<E> _applyEveryEvent<E>(Stream<E> events, EventMapper<E> mapper) =>
+    Stream.multi((controller) {
+      final subscription = events.listen(
+        (event) => mapper(event).listen(null),
+        onDone: controller.close,
+      );
+      controller.onCancel = subscription.cancel;
+    });

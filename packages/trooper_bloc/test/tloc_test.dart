@@ -479,6 +479,8 @@ void main() {
           isTrue,
         );
 
+        expect('${observer.events.last}', startsWith('TlocSourceUpdateEvent('));
+
         // Verify domain events also go through normally
         bloc.add(const TestSetCustomEvent('from_domain_event'));
         await pumpEventQueue();

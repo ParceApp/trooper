@@ -51,6 +51,16 @@ abstract class Tubit<State> extends Cubit<State> with TrooperSources<State> {
     initializeSources();
   }
 
+  /// Updates the state of the [Tubit].
+  ///
+  /// Ignored once the [Tubit] is closed, so a method that is still awaiting a
+  /// request when its screen disappears does not crash.
+  @override
+  void emit(State state) {
+    if (isClosed) return;
+    super.emit(state);
+  }
+
   @override
   void triggerSourceEvaluation() {
     if (!isClosed) {
@@ -71,8 +81,8 @@ abstract class Tubit<State> extends Cubit<State> with TrooperSources<State> {
 
   @override
   @mustCallSuper
-  Future<void> close() async {
-    await disposeSources();
+  Future<void> close() {
+    unawaited(disposeSources());
     return super.close();
   }
 }
