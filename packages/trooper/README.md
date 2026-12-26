@@ -396,6 +396,9 @@ survives app restarts. Trooper itself does **not** encrypt anything:
   `toString()` of parameter and entity key. Keys stay readable, because `invalidate()` and
   `clearAll()` find the entries of a namespace by this prefix. Do not put secrets into the
   parameters or entity keys of persisted queries.
+- Release builds with `--obfuscate` rename the fields of named records in every build, so
+  after an app update the entry of `(page: 3)` is no longer found and the data is fetched
+  again. Give persisted queries of such apps a positional parameter: `(3,)`.
 - `controller.clearAll()` (e.g. on logout) and `invalidate()` delete the persisted entries of
   their namespaces, including entries from earlier sessions.
 

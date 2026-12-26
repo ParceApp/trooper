@@ -89,15 +89,43 @@ extension type const QueryKey._(
   /// (Filesystem, SharedPreferences, SQLite, Redis).
   ///
   /// Layout: `trooper:<version>:<name>:<parameter>[:<key>]`, each segment
-  /// URI-encoded. Parameter and key are taken from their `toString()`, which
-  /// must therefore be stable across sessions and distinct for unequal
-  /// values. See [hasStableStorageKey].
+  /// URI-encoded. Values are taken from their `toString()`, which must
+  /// therefore be stable across sessions and distinct for unequal values. See
+  /// [hasStableStorageKey].
+  ///
+  /// The fields of positional records such as `('news', 3)` are encoded one by
+  /// one. A record with named fields is encoded as a whole, field names
+  /// included. Release builds with `--obfuscate` rename these fields in every
+  /// build, so an app update no longer finds the entries of `(page: 3)`. Use
+  /// positional parameters for persisted queries of obfuscated apps.
   String get storageKey {
     final buffer = StringBuffer(storagePrefix(name))
-      ..write(Uri.encodeComponent('$parameter'));
-    if (isKeyed) buffer.write(':${Uri.encodeComponent('$key')}');
+      ..write(_encodeSegment(parameter));
+    if (isKeyed) buffer.write(':${_encodeSegment(key)}');
     return buffer.toString();
   }
+
+  /// Encodes [value] without `:`, and the fields of a positional record
+  /// separated by a `,` that no encoded field contains.
+  static String _encodeSegment(Object? value) => switch (value) {
+    null => '@null',
+    () => '()',
+    (final a,) => _encodeFields([a]),
+    (final a, final b) => _encodeFields([a, b]),
+    (final a, final b, final c) => _encodeFields([a, b, c]),
+    (final a, final b, final c, final d) => _encodeFields([a, b, c, d]),
+    (final a, final b, final c, final d, final e) => _encodeFields([
+      a,
+      b,
+      c,
+      d,
+      e,
+    ]),
+    _ => Uri.encodeComponent('$value'),
+  };
+
+  static String _encodeFields(List<Object?> fields) =>
+      '(${fields.map(_encodeSegment).join(',')})';
 
   /// Whether [storageKey] can identify this query across sessions.
   ///
@@ -121,8 +149,7 @@ extension type const QueryKey._(
     final prefix = storagePrefix(namespace);
     if (!storageKey.startsWith(prefix)) return false;
     final segments = storageKey.substring(prefix.length).split(':');
-    return segments.length == 2 &&
-        segments.last == Uri.encodeComponent('$entityKey');
+    return segments.length == 2 && segments.last == _encodeSegment(entityKey);
   }
 
   /// Formatted representation of this query key for logging and diagnostics.

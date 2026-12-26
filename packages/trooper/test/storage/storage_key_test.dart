@@ -26,11 +26,41 @@ void main() {
       );
     });
 
+    test('separates the fields of positional records', () {
+      String keyOf(Record parameter) => QueryKey('n', parameter).storageKey;
+
+      expect(keyOf((1, 'a')), 'trooper:1:n:(1,a)');
+      expect(keyOf(('a, b', 'c')), isNot(keyOf(('a', 'b, c'))));
+      expect(keyOf(('a,b', 'c')), isNot(keyOf(('a', 'b,c'))));
+      expect(keyOf((('a, b', 'c'), 1)), isNot(keyOf((('a', 'b, c'), 1))));
+      expect(keyOf(('null',)), isNot(keyOf((null,))));
+      expect(keyOf(('', null)), isNot(keyOf((null, ''))));
+      expect(
+        QueryKey.keyed('n', parameter: (), key: ('a, b', 'c')).storageKey,
+        isNot(
+          QueryKey.keyed('n', parameter: (), key: ('a', 'b, c')).storageKey,
+        ),
+      );
+    });
+
     test('namespaces sharing a prefix do not share a storage prefix', () {
       final a = const QueryKey('a', ()).storageKey;
       final ab = const QueryKey('a:b', ()).storageKey;
       expect(a.startsWith(QueryKey.storagePrefix('a')), isTrue);
       expect(ab.startsWith(QueryKey.storagePrefix('a')), isFalse);
+    });
+
+    test('finds the entries of an entity key that is a record', () {
+      const key = QueryKey.keyed('n', parameter: (1, 'a'), key: ('x', 2));
+
+      expect(
+        QueryKey.storageKeyMatchesEntity(
+          key.storageKey,
+          namespace: 'n',
+          entityKey: ('x', 2),
+        ),
+        isTrue,
+      );
     });
 
     test('flags parameters and keys without a stable toString', () {
