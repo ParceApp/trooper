@@ -69,10 +69,11 @@ abstract class Tloc<Event extends TlocEvent, State>
     with TrooperSources<State> {
   /// Creates a [Tloc] initialized with [initialState].
   Tloc(super.initialState) {
-    on<TlocSourceUpdateEvent>(
-      (event, emit) => emit(event.state as State),
-      transformer: _applyEveryEvent,
-    );
+    on<TlocSourceUpdateEvent>((event, emit) {
+      // Unlike Bloc, also skip the first state if it equals the initial one,
+      // so that a cold start does not report loading twice.
+      if (event.state != state) emit(event.state as State);
+    }, transformer: _applyEveryEvent);
     handlers();
     initializeSources();
   }

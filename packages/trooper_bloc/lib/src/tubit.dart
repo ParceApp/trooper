@@ -64,7 +64,11 @@ abstract class Tubit<State> extends Cubit<State> with TrooperSources<State> {
   @override
   void triggerSourceEvaluation() {
     if (!isClosed) {
-      executeSourceEvaluation(emit);
+      // Unlike Cubit, also skip the first state if it equals the initial one,
+      // so that a cold start does not report loading twice.
+      executeSourceEvaluation((next) {
+        if (next != state) emit(next);
+      });
     }
   }
 
