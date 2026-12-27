@@ -14,6 +14,8 @@ final class TrooperConfig {
     this.conflictPolicy = QueryConflictPolicy.forward,
     this.deduplicate = true,
     this.refreshAfterChangeDependencies = true,
+    this.refetchOnResume = true,
+    this.refetchOnReconnect = true,
     this.timeout,
     this.retryPolicy,
   });
@@ -24,6 +26,8 @@ final class TrooperConfig {
     this.conflictPolicy = QueryConflictPolicy.forward,
     this.deduplicate = true,
     this.refreshAfterChangeDependencies = true,
+    this.refetchOnResume = true,
+    this.refetchOnReconnect = true,
     this.timeout,
     this.retryPolicy,
   }) : timeToLive = Duration.zero,
@@ -52,6 +56,17 @@ final class TrooperConfig {
 
   /// Whether `didChangeDependencies()` should trigger a refresh directly after invalidating.
   final bool refreshAfterChangeDependencies;
+
+  /// Whether `resume()` loads watched queries again whose data expired, e.g.
+  /// while the app was in the background.
+  ///
+  /// Failed queries wait for `recover()` or the user, and values written with
+  /// `set()` stay.
+  final bool refetchOnResume;
+
+  /// Whether `recover()` loads watched queries again whose data expired, in
+  /// addition to the failed ones.
+  final bool refetchOnReconnect;
 
   /// Optional maximum duration allowed for in-flight operations before throwing a [TrooperTimeoutException].
   final Duration? timeout;
@@ -131,6 +146,8 @@ final class TrooperConfig {
     QueryConflictPolicy? conflictPolicy,
     bool? deduplicate,
     bool? refreshAfterChangeDependencies,
+    bool? refetchOnResume,
+    bool? refetchOnReconnect,
     Duration? timeout,
     RetryPolicy? retryPolicy,
   }) => TrooperConfig(
@@ -140,6 +157,8 @@ final class TrooperConfig {
     deduplicate: deduplicate ?? this.deduplicate,
     refreshAfterChangeDependencies:
         refreshAfterChangeDependencies ?? this.refreshAfterChangeDependencies,
+    refetchOnResume: refetchOnResume ?? this.refetchOnResume,
+    refetchOnReconnect: refetchOnReconnect ?? this.refetchOnReconnect,
     timeout: timeout ?? this.timeout,
     retryPolicy: retryPolicy ?? this.retryPolicy,
   );

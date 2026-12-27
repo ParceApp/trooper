@@ -5,6 +5,7 @@ import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
 import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
+import 'package:trooper/src/core/eager_watch.dart';
 import 'package:trooper/src/core/query_engine.dart';
 import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/effects/trooper_side_effects.dart';
@@ -150,6 +151,30 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   void purge({bool keepState = false}) {
     _engine.abandon();
     super.purge(keepState: keepState);
+  }
+
+  /// Resumes the cache and loads outdated data again if someone watches it, see
+  /// [TrooperConfig.refetchOnResume].
+  @override
+  FutureOr<void> resume() {
+    super.resume();
+    if (config.refetchOnResume) _loadIfOutdated();
+  }
+
+  /// Loads again after an error, or if watched data is outdated, see
+  /// [TrooperConfig.refetchOnReconnect].
+  @override
+  FutureOr<void> recover() {
+    super.recover();
+    if (config.refetchOnReconnect) _loadIfOutdated();
+  }
+
+  void _loadIfOutdated() {
+    final parameter = lastParam;
+    if (isDisposed || parameter == null || !streamController.hasListeners) {
+      return;
+    }
+    if (isOutdated(current())) get(parameter).ignore();
   }
 
   @override

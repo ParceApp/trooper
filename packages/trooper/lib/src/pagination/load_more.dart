@@ -13,6 +13,9 @@ import 'package:trooper/types/parameter.dart';
 /// The load-more status lives inside the data so the feed stays [DataLoaded] while
 /// the next page is loading or has failed. The list remains visible and only the
 /// footer (spinner or retry button) needs to react to [isFetchingNextPage] and [nextPageError].
+///
+/// If a page is a plain `List`, [LoadMoreItems.items] returns all loaded items.
+/// For other page types, read them from [pages].
 @immutable
 final class LoadMoreData<TPage, PP extends Object> {
   /// Creates a [LoadMoreData] snapshot.

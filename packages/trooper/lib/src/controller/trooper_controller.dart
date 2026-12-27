@@ -310,7 +310,8 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
 
   /// Creates and registers a new [KeyedQueryTrooper] managed by this controller.
   ///
-  /// Partitioned by entity key [K]. Shares [defaultCache], [defaultQueryQueue],
+  /// [K] is the key of an entry, [T] its data and [P] the parameter record,
+  /// `()` if there is none. Shares [defaultCache], [defaultQueryQueue],
   /// and [defaultTelemetry] with the controller unless overridden.
   ///
   /// ```dart
