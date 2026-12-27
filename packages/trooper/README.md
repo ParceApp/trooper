@@ -283,6 +283,14 @@ await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'}, const ());
 - `controller.invalidate()` and `didChangeDependencies()` skip local troopers, because what
   the user entered cannot be loaded again.
 
+## Freshness After a Break
+
+`controller.resume()` (the app is back in the foreground) loads watched queries whose data
+has expired. `controller.recover()` (the network is back) does the same and also retries
+failed queries. The old data stays visible meanwhile. Values written with `set()` are kept.
+Turn it off with `TrooperConfig(refetchOnResume: false, refetchOnReconnect: false)`.
+Data does not reload just because its time to live ends while the app is open.
+
 ## Binding a Parameter
 
 Widgets and blocs should not need to know the parameter of a query. `at()` binds it:
