@@ -206,12 +206,16 @@ abstract base class Trooper<T, P extends Parameter>
       streamController.notifyInvalidated();
     } else {
       _lastParam = null;
-      streamController.emitInitial();
+      showCleared();
     }
     if (telemetry.hasListeners) {
       telemetry.emit(CacheInvalidatedEvent(QueryKey(namespace, const ())));
     }
   }
+
+  /// Shows that there is no data after a [purge].
+  @internal
+  void showCleared() => streamController.emitInitial();
 
   @override
   Future<T> refresh(P parameter) => get(parameter, forceRefresh: true);

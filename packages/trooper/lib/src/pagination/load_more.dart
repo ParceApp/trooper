@@ -168,9 +168,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     _sourceHadState = !stream.isInitial;
     // Following the source must not count as watching it: an invalidated source
     // would otherwise reload its last page in addition to this feed.
-    final stopObserving = stream.observe(
-      (state) => scheduleMicrotask(() => _onSourceState(state)),
-    );
+    final stopObserving = stream.observe(_onSourceState);
     if (stopObserving != null) {
       _stopFollowingSource = () async => stopObserving();
     } else {
@@ -202,6 +200,9 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
 
   /// Whether pages may come from a request that the source is running already.
   bool _joinsSource = false;
+
+  /// Whether the visible pages are invalidated and will load again.
+  bool _needsReload = false;
   bool _isDisposed = false;
 
   /// Whether this feed has been disposed.
@@ -251,7 +252,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
       final pending = _firstPageFuture;
       if (pending != null) return pending;
       final data = _controller.currentData;
-      if (data != null) return Future.value(data);
+      if (data != null && !_needsReload) return Future.value(data);
     }
     return _loadFirstPage(parameter);
   }
@@ -322,13 +323,34 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   @override
   LoadMoreData<TPage, PP>? currentData() => _controller.currentData;
 
-  /// Drops all pages and in-flight results, resetting the feed to [DataInitial].
+  /// Drops in-flight results and loads the first page again.
   ///
-  /// The wrapped source is not invalidated.
+  /// While someone listens to [stream], the pages stay visible as
+  /// [DataRefreshing] until it arrives. Otherwise the feed resets to
+  /// [DataInitial]. The wrapped source is not invalidated.
   @override
   void invalidate() {
     if (_isDisposed) return;
+    final filter = _filter;
+    if (filter == null || !_controller.hasListeners) return purge();
+
     _resetRequests();
+    _showReloading(_controller.currentState.visibleData);
+    if (_needsReload) return;
+    _needsReload = true;
+    // Once for all invalidations of the same moment, e.g. of feed and source.
+    scheduleMicrotask(() {
+      final filter = _filter;
+      if (_needsReload && filter != null) _loadFirstPage(filter).ignore();
+    });
+  }
+
+  /// Drops all pages and in-flight results without loading again.
+  @internal
+  void purge() {
+    if (_isDisposed) return;
+    _resetRequests();
+    _needsReload = false;
     _filter = null;
     _controller.emitInitial();
   }
@@ -353,6 +375,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    _needsReload = false;
     _resetRequests();
     await _stopFollowingSource();
     await _controller.dispose();
@@ -361,12 +384,19 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   Future<LoadMoreData<TPage, PP>> _loadFirstPage(F filter) {
     final filterChanged = _filter != filter;
     _resetRequests();
+    _needsReload = false;
     final generation = _generation;
     _filter = filter;
 
     final previous = filterChanged
         ? null
         : _controller.currentState.visibleData;
+    _showReloading(previous);
+
+    return _firstPageFuture = _fetchFirstPage(filter, generation, previous);
+  }
+
+  void _showReloading(LoadMoreData<TPage, PP>? previous) {
     if (previous != null) {
       _controller.emitRefreshing(
         previous.copyWith(isFetchingNextPage: false, clearNextPageError: true),
@@ -374,8 +404,6 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     } else {
       _controller.emitLoading();
     }
-
-    return _firstPageFuture = _fetchFirstPage(filter, generation, previous);
   }
 
   Future<LoadMoreData<TPage, PP>> _fetchFirstPage(
@@ -466,12 +494,6 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     }
     if (!_sourceHadState || _isDisposed) return;
     _sourceHadState = false;
-
-    final filter = _filter;
-    if (filter != null && _controller.hasListeners) {
-      refresh(filter).ignore();
-    } else {
-      invalidate();
-    }
+    invalidate();
   }
 }
