@@ -21,7 +21,8 @@ final class SelectedAccessor<R, T> implements DerivedAccessor<R> {
       _select(_source.watch(initialParameter: initialParameter, eager: eager));
 
   @override
-  StatefulData<R> current() => _source.current().select(_selector);
+  StatefulData<R> current() =>
+      Snapshot.after(null, _source.current()).map(_selector).state;
 
   @override
   R? currentData() => current().dataOrNull;
@@ -54,9 +55,9 @@ final class _SelectedBinding<R, T> implements SourceBinding<R> {
   (T, R)? _latest;
 
   /// Runs the selector once per data. A selector that builds a new list gives
-  /// the same one while the data is only refreshing, so nothing rebuilds.
+  /// the same one until the data changes, so nothing rebuilds.
   R _select(T data) {
-    if (_latest case (final input, final output) when identical(input, data)) {
+    if (_latest case (final input, final output) when input == data) {
       return output;
     }
     final output = _selector(data);
@@ -65,16 +66,10 @@ final class _SelectedBinding<R, T> implements SourceBinding<R> {
   }
 
   @override
-  Snapshot<R> get snapshot {
-    final Snapshot(:state, :value) = _source.snapshot;
-    return Snapshot(
-      state.select(_select),
-      value == null ? null : (_select(value.$1),),
-    );
-  }
+  Snapshot<R> get snapshot => _source.snapshot.map(_select);
 
   @override
-  bool update(Accessor<R, ()> source) {
+  bool update(Accessor<Object?, ()> source) {
     if (source is! SelectedAccessor<R, T>) return false;
     if (!_source.update(source._source)) return false;
     if (source._selector != _selector) _latest = null;
@@ -87,23 +82,4 @@ final class _SelectedBinding<R, T> implements SourceBinding<R> {
 
   @override
   void dispose() => _source.dispose();
-}
-
-extension<T> on StatefulData<T> {
-  StatefulData<R> select<R>(R Function(T data) selector) => switch (this) {
-    DataInitial() => DataInitial<R>(),
-    DataLoading(:final progress) => DataLoading<R>(progress: progress),
-    DataRefreshing(:final data, :final progress, :final metadata) =>
-      DataRefreshing<R>(selector(data), progress: progress, metadata: metadata),
-    DataLoaded(:final data, :final metadata) => DataLoaded<R>(
-      selector(data),
-      metadata: metadata,
-    ),
-    DataError(:final error, :final stackTrace, :final staleData) =>
-      DataError<R>(
-        error,
-        stackTrace: stackTrace,
-        staleData: staleData == null ? null : selector(staleData),
-      ),
-  };
 }

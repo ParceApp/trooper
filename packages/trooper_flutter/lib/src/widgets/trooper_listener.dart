@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:trooper/trooper.dart';
 import 'package:trooper_flutter/src/source/snapshot.dart';
-import 'package:trooper_flutter/src/source/source_binding.dart';
+import 'package:trooper_flutter/src/source/source_watcher.dart';
 
 /// Runs a callback when a source changes, for things that happen once:
 /// navigation, a snack bar, haptic feedback.
@@ -45,43 +45,20 @@ class TrooperListener<T> extends StatefulWidget {
   State<TrooperListener<T>> createState() => _TrooperListenerState<T>();
 }
 
-class _TrooperListenerState<T> extends State<TrooperListener<T>> {
-  late SourceBinding<T> _binding;
-  late Snapshot<T> _snapshot;
+class _TrooperListenerState<T> extends State<TrooperListener<T>>
+    with SourceWatcher<T, TrooperListener<T>> {
+  @override
+  Accessor<T, ()> get source => widget.source;
 
   @override
-  void initState() {
-    super.initState();
-    _binding = SourceBinding(widget.source, _onChange);
-    _snapshot = _binding.snapshot;
-  }
-
-  @override
-  void didUpdateWidget(TrooperListener<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (_binding.update(widget.source)) return;
-    final previous = _binding;
-    _binding = SourceBinding(widget.source, _onChange);
-    previous.dispose();
-    _snapshot = _binding.snapshot;
-  }
-
-  @override
-  void dispose() {
-    _binding.dispose();
-    super.dispose();
-  }
-
-  void _onChange() {
-    if (!mounted) return;
-    final previous = _snapshot;
-    final next = _snapshot = _binding.snapshot;
-    if (next.state.errorOrNull case final error?) {
-      if (next.state != previous.state) widget.onError?.call(context, error);
-    } else if (next.value case (
+  void onSnapshot(Snapshot<T> previous) {
+    if (snapshot.value case (
       final data,
-    ) when next.value != previous.value) {
+    ) when snapshot.value != previous.value) {
       widget.onData?.call(context, data);
+    }
+    for (final failure in snapshot.failuresSince(previous)) {
+      if (mounted) widget.onError?.call(context, failure.error);
     }
   }
 

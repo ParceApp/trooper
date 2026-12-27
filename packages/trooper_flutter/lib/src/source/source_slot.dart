@@ -6,9 +6,6 @@ import 'package:trooper/trooper.dart';
 import 'package:trooper_flutter/src/source/snapshot.dart';
 
 /// The one subscription that all mounted widgets of the same source share.
-///
-/// It loads the source, and it remembers the last data: a reload or a failure
-/// never takes away what is on the screen, even without a cache.
 final class SourceSlot<T> {
   SourceSlot._(this._source);
 
@@ -20,12 +17,23 @@ final class SourceSlot<T> {
   static final Map<(Type, Accessor<Object?, ()>), SourceSlot<Object?>>
   _mounted = {};
 
+  /// How often a source may lose its data in a row before a reload finished.
+  ///
+  /// Without a limit, a source that cancels each of its loads would be asked
+  /// again in every frame.
+  static const int _maxReloads = 3;
+
   final Accessor<T, ()> _source;
   final List<VoidCallback> _listeners = [];
   StreamSubscription<void>? _subscription;
-  (T,)? _value;
-  bool _isClosed = false;
-  bool _mayLoadAgain = true;
+  int _reloads = 0;
+
+  /// What to show now.
+  ///
+  /// Follows the events of the source instead of reading its current state, so
+  /// data that was cleared and loads again is not mistaken for a refresh.
+  Snapshot<T> get snapshot => _snapshot;
+  late Snapshot<T> _snapshot;
 
   /// Calls [listener] on every change until [detach], and loads the source if
   /// it is missing or stale.
@@ -34,93 +42,88 @@ final class SourceSlot<T> {
     try {
       stream = _source.watch(initialParameter: (), eager: true);
     } catch (_) {
-      _release();
+      _releaseIfUnused();
       rethrow;
     }
     _listeners.add(listener);
-    _subscription ??= stream.listen(
-      (_) => _onChange(),
-      onDone: () => _isClosed = true,
-    );
+    if (_subscription == null) {
+      _snapshot = Snapshot.after(null, _source.current());
+      _subscription = stream.listen(_onState);
+    }
     if (kDebugMode) _debugCheckParameters();
   }
 
   /// Ends what [attach] started for [listener].
+  ///
+  /// The subscription stays until the end of the frame. When a row is inserted
+  /// into a list, every row below it moves to another widget, and that must
+  /// neither load again nor reconnect.
   void detach(VoidCallback listener) {
     _listeners.remove(listener);
-    _release();
+    if (_listeners.isEmpty) _afterFrame(_releaseIfUnused);
   }
 
-  void _release() {
-    if (_listeners.isNotEmpty) return;
-    _subscription?.cancel().ignore();
+  void _releaseIfUnused() {
+    if (_listeners.isNotEmpty || _mounted[(T, _source)] != this) return;
     _mounted.remove((T, _source));
-  }
-
-  /// What to show now.
-  Snapshot<T> read() {
-    final state = _source.current();
-    switch (state) {
-      case DataInitial():
-        // Invalidated or cleared, for example on logout: must not stay visible.
-        _value = null;
-      case DataLoaded(:final data) || DataError(staleData: final data?):
-        _value = (data,);
-      case DataLoading() || DataError():
-        break;
-    }
-    final value = _value;
-    if (value == null) return Snapshot(state, null);
-    return Snapshot(switch (state) {
-      DataLoading(:final progress) => DataRefreshing(
-        value.$1,
-        progress: progress,
-      ),
-      DataError(:final error, :final stackTrace, staleData: null) => DataError(
-        error,
-        stackTrace: stackTrace,
-        staleData: value.$1,
-      ),
-      _ => state,
-    }, value);
+    _subscription?.cancel().ignore();
   }
 
   /// Loads again if the source failed.
   void retry() {
-    if (!_isClosed && _source.current().isError) {
-      _source.refresh(()).ignore();
-    }
+    if (_source.current().isError) _source.refresh(()).ignore();
   }
 
-  void _onChange() {
-    switch (_source.current()) {
-      case DataInitial():
+  void _onState(StatefulData<T> state) {
+    final wasEmpty = _snapshot.state is DataInitial;
+    _snapshot = Snapshot.after(_snapshot, state);
+    switch (state) {
+      case DataInitial() when !wasEmpty:
         _loadAgain();
       case DataLoaded() || DataError():
-        _mayLoadAgain = true;
-      case DataLoading():
+        _reloads = 0;
+      case DataInitial() || DataLoading():
         break;
     }
     for (final listener in List.of(_listeners)) {
-      listener();
+      try {
+        listener();
+      } catch (error, stackTrace) {
+        // The other widgets must not miss the change.
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'trooper_flutter',
+            context: ErrorDescription(
+              'while a selector or a callback handled a change of a source',
+            ),
+          ),
+        );
+      }
     }
   }
 
   /// Loads a source that lost its data while it is on the screen.
   ///
   /// Waits for the next frame, because a logout usually clears the data and
-  /// removes the widgets in one go. Tries once, so a source that never leaves
-  /// [DataInitial] causes no loop.
+  /// removes the widgets in one go.
   void _loadAgain() {
-    if (!_mayLoadAgain) return;
-    _mayLoadAgain = false;
-    SchedulerBinding.instance
-      ..addPostFrameCallback((_) {
-        if (_isClosed || _listeners.isEmpty) return;
+    if (_reloads == _maxReloads) return;
+    _reloads++;
+    _afterFrame(() {
+      if (_listeners.isEmpty || _snapshot.state is! DataInitial) return;
+      try {
         _source.watch(initialParameter: (), eager: true);
-      })
-      ..ensureVisualUpdate();
+      } on StateError {
+        // Disposed in this frame. The widgets are about to leave as well.
+      }
+    });
   }
+
+  static void _afterFrame(VoidCallback callback) => SchedulerBinding.instance
+    ..addPostFrameCallback((_) => callback())
+    ..ensureVisualUpdate();
 
   /// Reports queries that are shown with two parameters at the same time.
   ///
@@ -129,12 +132,15 @@ final class SourceSlot<T> {
   static void _debugCheckParameters() {
     if (_isCheckScheduled) return;
     _isCheckScheduled = true;
-    SchedulerBinding.instance.addPostFrameCallback((_) {
+    _afterFrame(() {
       _isCheckScheduled = false;
       final sources = <Stream<Object?>, Accessor<Object?, ()>>{};
-      for (final SourceSlot(:_source) in _mounted.values) {
+      for (final SourceSlot(:_source, :_listeners) in _mounted.values) {
         final stream = _source.stream.rawBroadcastStream;
-        if (stream == null) continue;
+        // A trooper that is shown without `at` has no parameter to mix up.
+        if (_listeners.isEmpty || stream == null || _source is Trooper) {
+          continue;
+        }
         final other = sources[stream] ??= _source;
         if (other == _source) continue;
         FlutterError.reportError(

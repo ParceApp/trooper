@@ -17,7 +17,9 @@ abstract interface class SourceBinding<T> {
   /// Continues with [source] if it is the same resource as before.
   ///
   /// Returns `false` if it is another one; then this binding must be disposed.
-  bool update(Accessor<T, ()> source);
+  /// Takes any accessor, because a widget for animals can get a cat first and
+  /// a dog later.
+  bool update(Accessor<Object?, ()> source);
 
   /// Loads again what failed.
   void retry();
@@ -33,19 +35,19 @@ abstract interface class DerivedAccessor<T> implements Accessor<T, ()> {
 }
 
 final class _SlotBinding<T> implements SourceBinding<T> {
-  _SlotBinding(this._source, this._onChange) {
+  _SlotBinding(this._source, this._onChange) : _slot = SourceSlot.of(_source) {
     _slot.attach(_onChange);
   }
 
   final Accessor<T, ()> _source;
   final VoidCallback _onChange;
-  late final SourceSlot<T> _slot = SourceSlot.of(_source);
+  final SourceSlot<T> _slot;
 
   @override
-  Snapshot<T> get snapshot => _slot.read();
+  Snapshot<T> get snapshot => _slot.snapshot;
 
   @override
-  bool update(Accessor<T, ()> source) => source == _source;
+  bool update(Accessor<Object?, ()> source) => source == _source;
 
   @override
   void retry() => _slot.retry();

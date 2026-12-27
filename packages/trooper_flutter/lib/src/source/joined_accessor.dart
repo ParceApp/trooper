@@ -43,10 +43,10 @@ final class JoinedAccessor<A, B> implements DerivedAccessor<(A, B)> {
       );
 
   @override
-  StatefulData<(A, B)> current() => _joinSnapshots(
-    _snapshotOf(_first.current()),
-    _snapshotOf(_second.current()),
-  ).state;
+  StatefulData<(A, B)> current() => Snapshot.after(
+    null,
+    _first.current(),
+  ).and(Snapshot.after(null, _second.current())).state;
 
   @override
   (A, B)? currentData() => current().dataOrNull;
@@ -84,11 +84,10 @@ final class JoinedAccessor<A, B> implements DerivedAccessor<(A, B)> {
     }
   }
 
-  /// Fails with the original error instead of a `ParallelWaitError`.
+  /// Waits for both, also if one fails. Then fails with the original error
+  /// instead of a `ParallelWaitError`.
   static Future<(A, B)> _both<A, B>(Future<A> first, Future<B> second) async {
-    // Awaited one after the other: a failure of the second must not be
-    // reported as unhandled while the first is still running.
-    second.ignore();
+    await Future.wait([first, second]);
     return (await first, await second);
   }
 }
@@ -100,11 +99,10 @@ final class _JoinedBinding<A, B> implements SourceBinding<(A, B)> {
   final SourceBinding<B> _second;
 
   @override
-  Snapshot<(A, B)> get snapshot =>
-      _joinSnapshots(_first.snapshot, _second.snapshot);
+  Snapshot<(A, B)> get snapshot => _first.snapshot.and(_second.snapshot);
 
   @override
-  bool update(Accessor<(A, B), ()> source) =>
+  bool update(Accessor<Object?, ()> source) =>
       source is JoinedAccessor<A, B> &&
       _first.update(source._first) &&
       _second.update(source._second);
@@ -120,30 +118,4 @@ final class _JoinedBinding<A, B> implements SourceBinding<(A, B)> {
     _first.dispose();
     _second.dispose();
   }
-}
-
-Snapshot<T> _snapshotOf<T>(StatefulData<T> state) =>
-    Snapshot(state, switch (state) {
-      DataLoaded(:final data) || DataError(staleData: final data?) => (data,),
-      _ => null,
-    });
-
-Snapshot<(A, B)> _joinSnapshots<A, B>(Snapshot<A> first, Snapshot<B> second) {
-  final value = switch ((first.value, second.value)) {
-    ((final a,), (final b,)) => ((a, b),),
-    _ => null,
-  };
-  final state = switch ((first.state, second.state)) {
-    (DataError(:final error, :final stackTrace), _) ||
-    (
-      _,
-      DataError(:final error, :final stackTrace),
-    ) => DataError<(A, B)>(error, stackTrace: stackTrace, staleData: value?.$1),
-    (DataInitial(), DataInitial()) => DataInitial<(A, B)>(),
-    (DataRefreshing(), _) || (_, DataRefreshing()) when value != null =>
-      DataRefreshing<(A, B)>(value.$1),
-    _ when value != null => DataLoaded<(A, B)>(value.$1),
-    _ => DataLoading<(A, B)>(),
-  };
-  return Snapshot(state, value);
 }

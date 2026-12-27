@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:trooper/trooper.dart';
 import 'package:trooper_flutter/src/source/snapshot.dart';
-import 'package:trooper_flutter/src/source/source_binding.dart';
+import 'package:trooper_flutter/src/source/source_watcher.dart';
 import 'package:trooper_flutter/src/widgets/fallback_views.dart';
 import 'package:trooper_flutter/src/widgets/trooper_defaults.dart';
 
@@ -89,72 +89,37 @@ class TrooperBuilder<T> extends StatefulWidget {
   State<TrooperBuilder<T>> createState() => _TrooperBuilderState<T>();
 }
 
-class _TrooperBuilderState<T> extends State<TrooperBuilder<T>> {
-  late SourceBinding<T> _binding;
-  late Snapshot<T> _snapshot;
+class _TrooperBuilderState<T> extends State<TrooperBuilder<T>>
+    with SourceWatcher<T, TrooperBuilder<T>> {
+  @override
+  Accessor<T, ()> get source => widget.source;
 
   @override
-  void initState() {
-    super.initState();
-    _binding = SourceBinding(widget.source, _onChange);
-    _snapshot = _binding.snapshot;
-  }
-
-  @override
-  void didUpdateWidget(TrooperBuilder<T> oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!_binding.update(widget.source)) {
-      final previous = _binding;
-      _binding = SourceBinding(widget.source, _onChange);
-      previous.dispose();
-    }
-    _snapshot = _binding.snapshot;
-  }
-
-  @override
-  void dispose() {
-    _binding.dispose();
-    super.dispose();
-  }
-
-  void _onChange() {
-    if (!mounted) return;
-    final previous = _snapshot;
-    final next = _binding.snapshot;
-    if (widget._builder != null) {
-      if (next.state != previous.state) setState(() => _snapshot = next);
-      return;
-    }
-    if (_looksDifferent(previous, next)) {
-      setState(() => _snapshot = next);
-    } else {
-      _snapshot = next;
-    }
-    final error = next.state.errorOrNull;
-    if (error != null && next.value != null && next.state != previous.state) {
+  void onSnapshot(Snapshot<T> previous) {
+    if (_looksDifferent(previous, snapshot)) setState(() {});
+    if (widget._builder != null || snapshot.value == null) return;
+    for (final failure in snapshot.failuresSince(previous)) {
+      if (!mounted) return;
       ResolvedDefaults.read(
         context,
-      )?.onRefreshError?.call(context, error, _retry);
+      )?.onRefreshError?.call(context, failure.error, retry);
     }
   }
 
-  static bool _looksDifferent<T>(Snapshot<T> a, Snapshot<T> b) =>
-      a.value != b.value ||
-      b.value == null && a.state.errorOrNull != b.state.errorOrNull;
-
-  void _retry() {
-    if (mounted) _binding.retry();
-  }
+  bool _looksDifferent(Snapshot<T> a, Snapshot<T> b) => widget._builder != null
+      ? a.state != b.state
+      : a.value != b.value ||
+            b.value == null && a.state.errorOrNull != b.state.errorOrNull;
 
   @override
   Widget build(BuildContext context) {
-    final Snapshot(:state, :value) = _snapshot;
+    final Snapshot(:state, :value) = snapshot;
     if (widget._builder case final builder?) return builder(context, state);
     if (value != null) return widget.data!(context, value.$1);
     return switch (state) {
       DataError(:final error) =>
-        widget.error?.call(context, error, _retry) ??
-            DefaultErrorView(error, retry: _retry),
+        widget.error?.call(context, error, retry) ??
+            DefaultErrorView(error, retry: retry),
       _ => widget.loading?.call(context) ?? const DefaultLoadingView(),
     };
   }
