@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
@@ -52,12 +54,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     super.cache,
     super.queryQueue,
     super.telemetry,
-  }) : super(
-         initialState: DataLoaded(
-           initialValue,
-           metadata: DataMetadata.now(source: DataSource.local),
-         ),
-       ) {
+  }) : super(initialState: _initialState(initialValue)) {
     if (const () is P) {
       final key = buildQueryKey(const () as P);
       cache.put(
@@ -68,6 +65,9 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
       );
     }
   }
+
+  static StatefulData<T> _initialState<T>(T value) =>
+      DataLoaded(value, metadata: DataMetadata.now(source: DataSource.local));
 
   /// The default baseline value restored when [reset] is called.
   final T initialValue;
@@ -317,7 +317,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   FutureOr<void> recover() {}
 
-  /// Invalidates cache, clears persistent storage, and resets state to [DataInitial].
+  /// Drops the cached and persisted value and shows [initialValue] again.
   @override
   void invalidate() {
     if (isDisposed) return;
@@ -325,6 +325,11 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     _invalidations++;
     super.invalidate();
   }
+
+  // Nothing loads local state again, so DataInitial would stay forever.
+  @internal
+  @override
+  void showCleared() => streamController.emit(_initialState(initialValue));
 
   /// Does nothing: local state has no source that could give another answer,
   /// and a token refresh must not wipe what the user entered.

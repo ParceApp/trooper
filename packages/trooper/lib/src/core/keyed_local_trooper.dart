@@ -53,7 +53,9 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     this.codec,
     super.queryQueue,
     super.telemetry,
-  }) : initialValueFactory = ((_) => initialValue);
+  }) : initialValueFactory = ((_) => initialValue) {
+    stream.initialStateOf = _initialStateOf;
+  }
 
   /// Creates a [KeyedLocalTrooper] using a dynamic [initialValueFactory] per key.
   KeyedLocalTrooper.builder({
@@ -65,7 +67,15 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     this.codec,
     super.queryQueue,
     super.telemetry,
-  });
+  }) {
+    stream.initialStateOf = _initialStateOf;
+  }
+
+  // Nothing loads local state again, so DataInitial would stay forever.
+  StatefulData<T> _initialStateOf(K key) => DataLoaded(
+    initialValueFactory(key),
+    metadata: DataMetadata.now(source: DataSource.local),
+  );
 
   /// Function generating baseline initial value for any given key.
   final T Function(K key) initialValueFactory;
@@ -452,10 +462,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     if (stream.containsKey(key)) {
       return stream.stateOf(key);
     }
-    return DataLoaded(
-      initialValueFactory(key),
-      metadata: DataMetadata.now(source: DataSource.local),
-    );
+    return _initialStateOf(key);
   }
 
   @override
@@ -463,22 +470,34 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
       ? stream.stateOf(key).dataOrNull
       : initialValueFactory(key);
 
+  /// Drops the cached and persisted values of [keys] and shows their initial
+  /// values again.
   @override
   void invalidateKeys(Iterable<K> keys) {
     if (isDisposed) return;
     final all = keys.toSet();
     super.invalidateKeys(all);
+    _forgetUnwatched(all);
     _hydratedKeys.removeAll(all);
     all.forEach(_hydrationTokens.remove);
   }
 
+  /// Drops all cached and persisted values and shows the initial values again.
   @override
   void invalidate() {
     if (isDisposed) return;
     super.invalidate();
+    _forgetUnwatched(stream.activeKeys);
     _hydratedKeys.clear();
     _hydrationTokens.clear();
   }
+
+  /// Removes [keys] nobody listens to, so that collections do not list an entry
+  /// that only has its initial value.
+  void _forgetUnwatched(Set<K> keys) => stream.removeKeys([
+    for (final key in keys)
+      if (!stream.hasKeyListeners(key)) key,
+  ]).ignore();
 
   @override
   Future<void> removeKeys(Iterable<K> keys) async {

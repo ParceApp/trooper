@@ -170,6 +170,9 @@ Keyed troopers are read per key through the subscript operator, which returns an
 
 ## Parameterless Troopers
 
+The types always come in the order key, data, parameter: `query<T, P>`, `keyedQuery<K, T, P>`,
+`local<T, P>`, `mutation<T, P>`. `T` is what you get back, `P` is the record you pass in.
+
 When a trooper needs no parameter, declare `P` as `()` and pass the empty record
 explicitly. There is no shorthand: a forgotten parameter stays a compile-time error.
 
@@ -191,6 +194,19 @@ class ProfileController extends TrooperController {
 await controller.profile.get(());
 controller.profile.watch(initialParameter: (), eager: true);
 await controller.logout(());
+```
+
+`invalidateOnSuccess` always invalidates every key of a keyed trooper. To reload only the key
+that a mutation changed, use `onSuccess`, which also receives the parameter:
+
+```dart
+late final addComment = mutation<Comment, ({int postId, String text})>(
+  namespace: 'add_comment',
+  action: (p) => api.addComment(p.postId, p.text),
+  sideEffects: TrooperMutationSideEffects(
+    onSuccess: (_, p) => comments.invalidateKey(p.postId),
+  ),
+);
 ```
 
 
@@ -280,6 +296,8 @@ await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'}, const ());
 - Use `clearAll()` on logout. A `late final` trooper that was not used since the app started
   is unknown to its controller. If it persists private data, create it in the constructor:
   `manageAll([orders, messages])`.
+- Local troopers always have a value, so clearing or invalidating one shows its initial value
+  again instead of `DataInitial`.
 - `controller.invalidate()` and `didChangeDependencies()` skip local troopers, because what
   the user entered cannot be loaded again.
 
@@ -356,7 +374,7 @@ controller.articleFeed.fetchNextPage();
 - `get(filter)` / `refresh(filter)` (re)load the first page. A new filter resets the feed.
 - `fetchNextPage()` appends the next page. Concurrent calls share one request, and it does nothing at the end of the list or after a failed page.
 - The feed stays `DataLoaded` while a next page loads or fails. Render the footer from `data.isFetchingNextPage`, `data.nextPageError`, and `data.hasNextPage`, and call `retryNextPage()` from a retry button.
-- `LoadMoreData<List<E>, PP>.items` flattens all pages into one list.
+- `LoadMoreData<List<E>, PP>.items` flattens all pages into one list. It only exists if a page is itself a `List`; otherwise read `data.pages`.
 - Invalidating the page query (for example via a mutation's `invalidateOnSuccess`) reloads the feed's first page.
 - If the first page does not fill the screen, nobody can scroll. Call `fetchNextPage()` once after the first page as well, for example when `maxScrollExtent` is `0`.
 - Watch the feed, not the page query. The page query only holds the most recently requested page.

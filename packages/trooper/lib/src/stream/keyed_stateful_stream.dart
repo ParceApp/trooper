@@ -57,6 +57,11 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   @internal
   void Function(K key)? onKeyUnwatched;
 
+  /// The state a key returns to, instead of [DataInitial]. Used by keyed local
+  /// troopers, whose keys always have a value.
+  @internal
+  StatefulData<T> Function(K key)? initialStateOf;
+
   /// Whether [watchAll] or [watchKeys] currently has listeners.
   @internal
   bool get hasAggregateListeners =>
@@ -246,7 +251,8 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
       );
 
   /// Convenience method to emit a [DataInitial] state for [key].
-  void emitInitial(K key) => emit(key, DataInitial<T>());
+  void emitInitial(K key) =>
+      emit(key, initialStateOf?.call(key) ?? DataInitial<T>());
 
   /// See [StatefulStreamController.notifyInvalidated].
   @internal

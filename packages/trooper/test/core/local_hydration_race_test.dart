@@ -193,7 +193,8 @@ void main() {
       await storage.releaseReads();
 
       expect(await read, _initial);
-      expect(trooper.current(), isA<DataInitial<_Filter>>());
+      expect(trooper.current(), isA<DataLoaded<_Filter>>());
+      expect(trooper.currentData(), _initial);
       expect(trooper.isHydrated, isFalse);
       expect(seen, isEmpty);
     });

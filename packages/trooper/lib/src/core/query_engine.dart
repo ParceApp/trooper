@@ -104,6 +104,8 @@ final class QueryEngine<T> {
         return _revalidate(request, entry.data, entry.metadata);
       }
     } else if (_stored.isEnabledFor(key)) {
+      // Data of another parameter must not stay visible during the read.
+      if (parameterChanged) _show(request, DataLoading<T>());
       return _readStored(request, parameterChanged: parameterChanged);
     }
     return _load(

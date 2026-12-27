@@ -79,6 +79,9 @@ final class TrooperMutation<T, P extends Parameter>
   final Future<T> Function(P param, TrooperCancelToken token) action;
 
   /// Optional list of [Invalidatable] targets to invalidate on success.
+  ///
+  /// A keyed trooper is invalidated with all its keys. For a single key, call
+  /// `invalidateKey` in [TrooperMutationSideEffects.onSuccess].
   final List<Invalidatable>? invalidateOnSuccess;
 
   /// Optional side-effect callbacks for lifecycle hooks.
