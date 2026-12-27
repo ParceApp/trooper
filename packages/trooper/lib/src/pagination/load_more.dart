@@ -4,6 +4,7 @@ import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/state/visible_data.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
 import 'package:trooper/types/parameter.dart';
@@ -154,7 +155,7 @@ extension LoadMoreItems<E, PP extends Object> on LoadMoreData<List<E>, PP> {
 /// or resets to [DataInitial] otherwise.
 final class LoadMore<TPage, F extends Parameter, PP extends Object>
     with LifecycleAware
-    implements Accessor<LoadMoreData<TPage, PP>, F> {
+    implements Accessor<LoadMoreData<TPage, PP>, F>, Clearable {
   /// Creates a [LoadMore] feed over [source].
   ///
   /// [nextPageParam] receives the last loaded page and all loaded pages and returns
@@ -332,7 +333,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   void invalidate() {
     if (_isDisposed) return;
     final filter = _filter;
-    if (filter == null || !_controller.hasListeners) return purge();
+    if (filter == null || !_controller.hasListeners) return clear();
 
     _resetRequests();
     _showReloading(_controller.currentState.visibleData);
@@ -346,8 +347,10 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   }
 
   /// Drops all pages and in-flight results without loading again.
-  @internal
-  void purge() {
+  ///
+  /// The wrapped source keeps its data.
+  @override
+  void clear() {
     if (_isDisposed) return;
     _resetRequests();
     _needsReload = false;

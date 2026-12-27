@@ -74,7 +74,7 @@ void main() {
       }
       kq.invalidateKey(1);
       await kq.removeKey(1);
-      await kq.clearAll();
+      await kq.clear();
       expect(q.currentData(), 'v', reason: 'invalidate did not reset state');
     });
 
@@ -120,7 +120,7 @@ void main() {
       await c.recover();
       await c.didChangeDependencies();
       c.invalidate();
-      c.clearAll();
+      c.clear();
     });
   });
 }

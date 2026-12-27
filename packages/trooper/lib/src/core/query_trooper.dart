@@ -24,19 +24,22 @@ import 'package:trooper/types/parameter.dart';
 /// - **L1 & L2 Caching**: In-memory caching with optional persistence via [TrooperConfig.storage] and [codec].
 /// - **Reactive Stream**: Broadcasts [StatefulData] state transitions (`DataLoading`, `DataLoaded`, `DataRefreshing`, `DataError`).
 ///
+/// All parameters share one state, and the newest replaces the others. Use
+/// `KeyedQueryTrooper` for objects with an ID.
+///
 /// ### Example:
 /// ```dart
-/// final userQuery = QueryTrooper<User, ({int id})>(
-///   namespace: 'user',
-///   fetch: (param) => fetchUserFromApi(param.id),
+/// final search = QueryTrooper<List<User>, ({String term})>(
+///   namespace: 'user_search',
+///   fetch: (param) => searchUsersInApi(param.term),
 ///   config: const TrooperConfig(timeToLive: Duration(minutes: 10)),
 /// );
 ///
 /// // Read with parameters:
-/// final user = await userQuery.get((id: 42));
+/// final users = await search.get((term: 'dart'));
 ///
 /// // Watch reactively:
-/// userQuery.watch().listen((state) {
+/// search.watch().listen((state) {
 ///   print(state);
 /// });
 /// ```

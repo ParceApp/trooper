@@ -73,7 +73,7 @@ Both packages bundle official AI Agent Skills compatible with the Dart Agent Ski
 
 ## Core Framework Highlights
 
-- **Predictable Single-Slot State Container**: Every Trooper manages a single logical state slot (or one slot per entity key `K`), avoiding multi-dimensional cache explosions.
+- **Predictable Single-Slot State Container**: Every Trooper manages a single logical state slot (or one slot per key `K`, such as an ID), avoiding multi-dimensional cache explosions.
 - **Zero-Flicker SWR Guarantee**: `DataRefreshing<T>` extends `DataLoaded<T>`, ensuring existing cached data remains visible to UI widgets during background fetches without layout jumps.
 - **Request Coalescing & Stampede Protection**: 50 concurrent requests for the same query slot share a single network invocation via `TrooperQueryQueue`.
 - **Snapshot-Locking in BLoC**: In `trooper_bloc`, source states are frozen at the start of derivation cycles, preventing state tearing during asynchronous operations.
@@ -335,11 +335,11 @@ members annotated `@internal`. Its current state is recorded in [`docs/api/`](do
 
    ```dart
    @Deprecated(
-     'Use clearAll() instead. '
+     'Use clear() instead. '
      'resetAll() only cleared memory and left persisted data behind. '
      'This feature was deprecated after v1.3.0.',
    )
-   void resetAll() => clearAll();
+   void resetAll() => clear();
    ```
 
    If there is no replacement, the message says so and explains why the symbol goes away.

@@ -10,7 +10,7 @@ import 'stress_support.dart';
 void main() {
   group('controller', () {
     test(
-      'C-01 clearAll purges troopers not used in this session',
+      'C-01 clear purges troopers not used in this session',
       () async {
         final storage = GatedStorage();
         final yesterday = _Shop(storage);
@@ -20,7 +20,7 @@ void main() {
         expect(storage.data, isNotEmpty);
 
         // Next app start: the user logs out before opening the orders screen.
-        final today = _Shop(storage)..clearAll();
+        final today = _Shop(storage)..clear();
         await settle();
         await today.dispose();
         expect(storage.data, isEmpty, reason: 'orders survive the logout');

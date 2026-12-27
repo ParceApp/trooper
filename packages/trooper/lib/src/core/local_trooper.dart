@@ -79,7 +79,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   P? get _emptyParam => const () is P ? const () as P : null;
 
   bool _isHydrated = false;
-  int _invalidations = 0;
+  int _clears = 0;
 
   /// Whether hydration from L2 storage is over, because a read finished or
   /// because [set] replaced the state first.
@@ -247,10 +247,10 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     if (!_isHydrated && storageFor(key) != null && codec != null) {
       final storage = storageFor(key)!;
       final currentCodec = codec!;
-      final invalidations = _invalidations;
+      final clears = _clears;
       // Whatever this read would apply or delete is out of date once the state
       // has moved on while it ran.
-      bool superseded() => _isHydrated || invalidations != _invalidations;
+      bool superseded() => _isHydrated || clears != _clears;
 
       try {
         final serialized = await storage.read(key.storageKey);
@@ -317,13 +317,17 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   FutureOr<void> recover() {}
 
-  /// Drops the cached and persisted value and shows [initialValue] again.
+  /// Does nothing: local state is never out of date. Use [clear] to delete it.
   @override
-  void invalidate() {
+  void invalidate() {}
+
+  /// Deletes the cached and persisted value and shows [initialValue] again.
+  @override
+  void clear() {
     if (isDisposed) return;
     _isHydrated = false;
-    _invalidations++;
-    super.invalidate();
+    _clears++;
+    super.clear();
   }
 
   // Nothing loads local state again, so DataInitial would stay forever.

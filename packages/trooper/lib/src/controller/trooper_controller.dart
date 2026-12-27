@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/invalidatable.dart';
 import 'package:trooper/src/storage/storage_backend.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
@@ -43,7 +44,7 @@ import 'package:trooper/src/effects/trooper_mutation_side_effects.dart';
 ///   [onInit], [onPause], [onResume], [onRecover], [onDependenciesChanged] or
 ///   [onDispose]. Each hook runs before the children (on [dispose]: before
 ///   the children are disposed).
-/// - **Hierarchical Invalidation**: Implements [Invalidatable]. Calling [invalidate] or [clearAll]
+/// - **Hierarchical Invalidation**: Implements [Invalidatable]. Calling [invalidate] or [clear]
 ///   invalidates all managed troopers and [extraInvalidatables] at once (ideal target for
 ///   `invalidateOnSuccess: \[this\]`).
 ///
@@ -69,7 +70,9 @@ import 'package:trooper/src/effects/trooper_mutation_side_effects.dart';
 /// ### Extending
 /// Extend this class; do not `implements` it. Implementing it is not
 /// supported, and new members can be added in minor releases.
-abstract class TrooperController with LifecycleAware implements Invalidatable {
+abstract class TrooperController
+    with LifecycleAware
+    implements Invalidatable, Clearable {
   /// Creates a [TrooperController] with optional shared default configuration.
   TrooperController({
     this.defaultConfig,
@@ -124,7 +127,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   List<Invalidatable> get managedInvalidatables =>
       List.unmodifiable(_managedInvalidatables);
 
-  /// Additional [Invalidatable] targets to invalidate when [invalidate] or [clearAll] is called.
+  /// Additional [Invalidatable] targets to invalidate when [invalidate] or [clear] is called.
   ///
   /// Override this getter to declaratively link external services, repositories,
   /// or sibling controllers to this controller's invalidation cascade.
@@ -257,9 +260,9 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   ///
   /// ```dart
   /// class UserController extends TrooperController {
-  ///   late final user = query<String, ({String id})>(
-  ///     namespace: 'user',
-  ///     fetch: (param) async => 'User ${param.id}',
+  ///   late final search = query<List<User>, ({String term})>(
+  ///     namespace: 'user_search',
+  ///     fetch: (param) => api.searchUsers(param.term),
   ///   );
   /// }
   /// ```
@@ -672,42 +675,32 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   List<Invalidatable> _allInvalidatables() =>
       {..._managedInvalidatables, ...extraInvalidatables}.toList();
 
-  /// Invalidates all managed [Invalidatable] child components and [extraInvalidatables].
+  /// Tells all managed troopers and [extraInvalidatables] that their data is out
+  /// of date. What someone watches loads again.
   ///
-  /// Local troopers keep their value: it has no source to load it from again,
-  /// so `invalidateOnSuccess: [this]` would delete what the user entered. Call
-  /// `invalidate()` on them, or [clearAll], to reset them.
+  /// Local troopers keep their value, because it has no source to load it from.
   @override
-  void invalidate() => _forEachInvalidatable((target) {
-    if (target is! LocalTrooper && target is! KeyedLocalTrooper) {
-      target.invalidate();
-    }
-  });
+  void invalidate() => _forEachInvalidatable((target) => target.invalidate());
 
-  /// Drops all data of the managed troopers without loading it again, e.g. on
+  /// Deletes all data of the managed troopers without loading it again, e.g. on
   /// logout.
   ///
   /// Clears [defaultCache] and removes the persisted entries of every managed
-  /// namespace, including those of earlier sessions.
+  /// namespace, including those of earlier sessions. [extraInvalidatables] are
+  /// cleared if they are [Clearable], else invalidated.
   ///
   /// A `late final` trooper that was not used yet is unknown to this
   /// controller. Pass troopers that persist private data to [manageAll] in the
   /// constructor, so that their data is removed as well.
-  void clearAll() {
+  @override
+  void clear() {
     defaultCache?.clear();
     _forEachInvalidatable((target) {
       switch (target) {
         case KeyedTrooper():
-          target.clearAll().ignore();
-        // Unlike invalidate(), this does not load anything again.
-        case QueryTrooper():
-          target.purge();
-        case StreamTrooper():
-          target.purge();
-        case LoadMore():
-          target.purge();
-        case TrooperController():
-          target.clearAll();
+          target.clear().ignore();
+        case Clearable(:final clear):
+          clear();
         default:
           target.invalidate();
       }
@@ -884,7 +877,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   }
 
   /// Complete purge of all caches and managed state.
-  /// Fancy alias for [clearAll].
+  /// Fancy alias for [clear].
   @pragma('vm:prefer-inline')
-  void executeOrder66() => clearAll();
+  void executeOrder66() => clear();
 }

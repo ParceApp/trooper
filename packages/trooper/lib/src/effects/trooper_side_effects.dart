@@ -8,9 +8,9 @@ import 'package:trooper/types/parameter.dart';
 ///
 /// ### Example:
 /// ```dart
-/// final userQuery = QueryTrooper<User, ({int id})>(
-///   namespace: 'user',
-///   fetch: (param) => api.getUser(param.id),
+/// final profile = QueryTrooper<User, ()>(
+///   namespace: 'profile',
+///   fetch: (_) => api.getProfile(),
 ///   sideEffects: TrooperSideEffects(
 ///     onData: (user, param) => analytics.logUserLoaded(user.id),
 ///     onError: (error, stack, param) => crashlytics.report(error, stack),

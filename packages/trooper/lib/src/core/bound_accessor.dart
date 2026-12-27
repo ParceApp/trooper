@@ -4,25 +4,24 @@ import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/types/parameter.dart';
 
 /// Binds a parameter to an [Accessor].
-extension AccessorAt<T, P extends Parameter> on Accessor<T, P> {
-  /// This resource with [parameter] already chosen.
+extension AccessorWithParams<T, P extends Parameter> on Accessor<T, P> {
+  /// This resource, requested with [parameter].
   ///
   /// Hand the result to widgets and blocs: they need no parameter, and a wrong
   /// or missing one is a compile-time error here instead of a failure later.
   ///
   /// ```dart
-  /// final Accessor<List<Book>, ()> dogs = controller.search.at((query: 'dogs'));
-  /// final books = await dogs.get(());
+  /// // Which book? Number 1. How? In German.
+  /// final Accessor<Book, ()> book = c.book[1].withParams((language: 'de'));
   /// ```
   ///
-  /// Two accessors of the same resource and an equal parameter are equal, so
-  /// calling [at] on every build is fine.
+  /// A parameter does not choose another object: all parameters share one
+  /// state, and the data of a new parameter replaces the old data. Use the key
+  /// of a keyed query for what is on screen at the same time, such as two books.
   ///
-  /// A resource without a key has one state. When someone loads
-  /// `search.at((query: 'dogs'))`, everyone who watches
-  /// `search.at((query: 'cats'))` sees dogs as well. Use a keyed query to show
-  /// several parameters at the same time.
-  Accessor<T, ()> at(P parameter) {
+  /// Two accessors of the same resource and an equal parameter are equal, so
+  /// calling this on every build is fine.
+  Accessor<T, ()> withParams(P parameter) {
     final accessor = this;
     // Already bound, or never had a parameter.
     if (accessor is Accessor<T, ()>) return accessor as Accessor<T, ()>;

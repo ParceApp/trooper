@@ -56,27 +56,27 @@ void main() {
     await cache.dispose();
   });
 
-  test('invalidate() keeps local values, clearAll() resets them', () async {
+  test('invalidate() keeps local values, clear() resets them', () async {
     final c = _Editor();
     c.draft.set('text', ());
     c.drafts.setKey(1, 'text', ());
     c.invalidate();
     expect(c.draft.currentData(), 'text');
     expect(c.drafts.currentKeyData(1), 'text');
-    c.clearAll();
+    c.clear();
     expect(c.draft.currentData(), isNot('text'));
     expect(c.drafts.currentKeyData(1), '');
     await c.dispose();
   });
 
-  test('clearAll() reaches child controllers without loading', () async {
+  test('clear() reaches child controllers without loading', () async {
     var loads = 0;
     final c = _Parent(() => ++loads);
     final sub = c.child.value
         .watch(initialParameter: (), eager: true)
         .listen((_) {});
     await pumpEventQueue();
-    c.clearAll();
+    c.clear();
     await pumpEventQueue();
     expect(c.child.value.current(), isA<DataInitial<int>>());
     expect(loads, 1);

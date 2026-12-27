@@ -322,10 +322,10 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   }
 
   @override
-  Future<void> clearAll() async {
+  Future<void> clear() async {
     if (isDisposed) return;
     _connections.keys.toList().forEach(_dropConnection);
-    await super.clearAll();
+    await super.clear();
   }
 
   @override

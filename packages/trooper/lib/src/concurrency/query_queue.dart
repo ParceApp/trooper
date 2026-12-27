@@ -20,11 +20,11 @@ import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 /// ```dart
 /// final queryQueue = TrooperQueryQueue();
 ///
-/// const key = QueryKey('lecture', (id: 42));
+/// const key = QueryKey('search', (term: 'dart'));
 ///
 /// // Two concurrent calls execute the action only once via deduplication:
-/// final f1 = queryQueue.execute(key: key, action: (token) => fetchApi(42, token));
-/// final f2 = queryQueue.execute(key: key, action: (token) => fetchApi(42, token));
+/// final f1 = queryQueue.execute(key: key, action: (token) => search('dart', token));
+/// final f2 = queryQueue.execute(key: key, action: (token) => search('dart', token));
 /// assert(identical(f1, f2));
 /// ```
 final class TrooperQueryQueue with LifecycleAware {
