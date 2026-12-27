@@ -425,11 +425,12 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
       : initialValueFactory(key);
 
   @override
-  void invalidateKey(K key) {
+  void invalidateKeys(Iterable<K> keys) {
     if (isDisposed) return;
-    super.invalidateKey(key);
-    _hydratedKeys.remove(key);
-    _hydrationTokens.remove(key);
+    final all = keys.toSet();
+    super.invalidateKeys(all);
+    _hydratedKeys.removeAll(all);
+    all.forEach(_hydrationTokens.remove);
   }
 
   @override
@@ -441,11 +442,12 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   }
 
   @override
-  Future<void> removeKey(K key) async {
+  Future<void> removeKeys(Iterable<K> keys) async {
     if (isDisposed) return;
-    _hydratedKeys.remove(key);
-    _hydrationTokens.remove(key);
-    await super.removeKey(key);
+    final all = keys.toSet();
+    _hydratedKeys.removeAll(all);
+    all.forEach(_hydrationTokens.remove);
+    await super.removeKeys(all);
   }
 
   @override

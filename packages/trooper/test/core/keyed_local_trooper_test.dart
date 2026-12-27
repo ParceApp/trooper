@@ -106,7 +106,7 @@ void main() {
         expect(allStates.last['k1']?.dataOrNull, 'val1');
 
         await trooper.clearAll();
-        expect(trooper.count, 0);
+        expect(trooper.activeKeys, {'k1'}, reason: 'k1 is still watched');
 
         trooper.pause();
         trooper.resume();

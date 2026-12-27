@@ -168,11 +168,25 @@ final class QueryEngine<T> {
     required bool parameterChanged,
   }) async {
     final key = request.key;
-    final entry = await _stored.restore(
+    final timeout = _config.timeout;
+    var isTimedOut = false;
+    var restoring = _stored.restore(
       key,
-      isCurrent: () => !operation.isAbandoned && !operation.isOverwritten,
+      isCurrent: () =>
+          !operation.isAbandoned && !operation.isOverwritten && !isTimedOut,
       allowExpired: _keepsStaleData,
     );
+    if (timeout != null) {
+      // A storage that hangs must not keep the source from answering.
+      restoring = restoring.timeout(
+        timeout,
+        onTimeout: () {
+          isTimedOut = true;
+          return null;
+        },
+      );
+    }
+    final entry = await restoring;
     if (operation.isAbandoned) {
       throw TrooperCancelledException(
         message:

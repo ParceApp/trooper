@@ -254,12 +254,21 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   /// [DataRefreshing] until then, unless the [TrooperConfig.stalePolicy]
   /// discards stale data.
   @override
-  void invalidateKey(K key) {
+  void invalidateKey(K key) => invalidateKeys([key]);
+
+  @override
+  void invalidateKeys(Iterable<K> keys) {
     if (isDisposed) return;
-    final parameter = _connections[key]?.parameterInUse;
-    purgeKey(key, keepState: _keepsStaleData && parameter != null);
-    if (parameter != null) connectKey(key, parameter).ignore();
+    final all = keys.toSet();
+    final inUse = _parametersInUse(all);
+    purgeKeys(all, keepStateOf: _keepsStaleData ? {...inUse.keys} : const {});
+    inUse.forEach((key, parameter) => connectKey(key, parameter).ignore());
   }
+
+  /// The parameters of those [keys] that someone uses.
+  Map<K, P> _parametersInUse(Iterable<K> keys) => {
+    for (final key in keys) key: ?_connections[key]?.parameterInUse,
+  };
 
   /// Drops cached and persisted data of all keys and disconnects them.
   ///
@@ -270,22 +279,21 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   }
 
   void _reconnect({required bool keepState}) {
-    final parameters = {
-      for (final MapEntry(:key, value: connection) in _connections.entries)
-        key: ?connection.parameterInUse,
-    };
-    purge(keepStateOf: keepState ? parameters.keys.toSet() : const {});
-    parameters.forEach((key, parameter) => connectKey(key, parameter).ignore());
+    final inUse = _parametersInUse(_connections.keys);
+    purge(keepStateOf: keepState ? {...inUse.keys} : const {});
+    inUse.forEach((key, parameter) => connectKey(key, parameter).ignore());
   }
 
   @internal
   @override
-  void purgeKey(K key, {bool keepState = false}) {
-    _connections[key]?.forget(
-      reason: 'Stream invalidated',
-      keepState: keepState,
-    );
-    super.purgeKey(key, keepState: keepState);
+  void purgeKeys(Set<K> keys, {Set<Object> keepStateOf = const {}}) {
+    for (final key in keys) {
+      _connections[key]?.forget(
+        reason: 'Stream invalidated',
+        keepState: keepStateOf.contains(key),
+      );
+    }
+    super.purgeKeys(keys, keepStateOf: keepStateOf);
   }
 
   @internal
@@ -313,10 +321,10 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   }
 
   @override
-  Future<void> removeKey(K key) async {
+  Future<void> removeKeys(Iterable<K> keys) async {
     if (isDisposed) return;
-    _dropConnection(key);
-    await super.removeKey(key);
+    final all = keys.toSet()..forEach(_dropConnection);
+    await super.removeKeys(all);
   }
 
   @override

@@ -129,16 +129,14 @@ void main() {
 
       await Future<void>.delayed(Duration.zero);
 
-      expect(
-        emitted.length,
-        6,
-      ); // Includes initial replayed state + 5 emissions
-      expect(emitted[1], isA<DataInitial<String>>());
-      expect(emitted[2], isA<DataLoading<String>>());
+      // The replayed initial state + 4 changes; emitInitial() changes nothing.
+      expect(emitted, hasLength(5));
+      expect(emitted[0], isA<DataInitial<String>>());
+      expect(emitted[1], isA<DataLoading<String>>());
+      expect(emitted[2].dataOrNull, 'Number 42');
+      expect(emitted[3], isA<DataRefreshing<String>>());
       expect(emitted[3].dataOrNull, 'Number 42');
-      expect(emitted[4], isA<DataRefreshing<String>>());
-      expect(emitted[4].dataOrNull, 'Number 42');
-      expect((emitted[5] as DataError<String>).staleData, 'Number 42');
+      expect((emitted[4] as DataError<String>).staleData, 'Number 42');
 
       await sub.cancel();
       await controller.dispose();

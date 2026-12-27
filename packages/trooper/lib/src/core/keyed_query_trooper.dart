@@ -209,15 +209,15 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   /// The old data stays visible as [DataRefreshing] until then, unless the
   /// [TrooperConfig.stalePolicy] discards stale data.
   @override
-  void invalidateKey(K key) {
+  void invalidateKey(K key) => invalidateKeys([key]);
+
+  @override
+  void invalidateKeys(Iterable<K> keys) {
     if (isDisposed) return;
-    final parameter = lastParamOf(key);
-    if (parameter == null || !stream.hasKeyListeners(key)) {
-      purgeKey(key);
-      return;
-    }
-    purgeKey(key, keepState: _keepsStaleData);
-    refreshKey(key, parameter).ignore();
+    final all = keys.toSet();
+    final watched = _watchedParameters(all);
+    purgeKeys(all, keepStateOf: _keepsStaleData ? {...watched.keys} : const {});
+    watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());
   }
 
   /// Drops the cached and persisted data of all keys and cancels requests in
@@ -227,22 +227,22 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   @override
   void invalidate() {
     if (isDisposed) return;
-    final watched = _watchedParameters();
-    purge(keepStateOf: _keepsStaleData ? watched.keys.toSet() : const {});
+    final watched = _watchedParameters(lastParams.keys);
+    purge(keepStateOf: _keepsStaleData ? {...watched.keys} : const {});
     watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());
   }
 
-  /// The last parameters of all keys that someone listens to.
-  Map<K, P> _watchedParameters() => {
-    for (final MapEntry(:key, value: parameter) in lastParams.entries)
-      if (stream.hasKeyListeners(key)) key: parameter,
+  /// The last parameters of those [keys] that someone listens to.
+  Map<K, P> _watchedParameters(Iterable<K> keys) => {
+    for (final key in keys)
+      if (stream.hasKeyListeners(key)) key: ?lastParamOf(key),
   };
 
   @internal
   @override
-  void purgeKey(K key, {bool keepState = false}) {
-    _engine.abandon((k) => k.matchesKey(key));
-    super.purgeKey(key, keepState: keepState);
+  void purgeKeys(Set<K> keys, {Set<Object> keepStateOf = const {}}) {
+    _engine.abandon((k) => keys.contains(k.key));
+    super.purgeKeys(keys, keepStateOf: keepStateOf);
   }
 
   @internal
@@ -253,9 +253,10 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   }
 
   @override
-  Future<void> removeKey(K key) {
-    _engine.abandon((k) => k.matchesKey(key));
-    return super.removeKey(key);
+  Future<void> removeKeys(Iterable<K> keys) {
+    final all = keys.toSet();
+    _engine.abandon((k) => all.contains(k.key));
+    return super.removeKeys(all);
   }
 
   @override
@@ -288,7 +289,7 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   @override
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
-    final watched = _watchedParameters();
+    final watched = _watchedParameters(lastParams.keys);
     purge();
     if (!config.refreshAfterChangeDependencies) return null;
     watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());

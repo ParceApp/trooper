@@ -1,3 +1,4 @@
+import 'package:meta/meta.dart';
 import 'package:trooper/types/parameter.dart';
 
 /// An immutable, zero-cost identifier representing a query or resource.
@@ -145,11 +146,22 @@ extension type const QueryKey._(
     String storageKey, {
     required String namespace,
     required Object entityKey,
-  }) {
+  }) =>
+      storageEntity(storageKey, namespace: namespace) ==
+      encodeEntity(entityKey);
+
+  /// How [entityKey] is written in a [storageKey].
+  @internal
+  static String encodeEntity(Object entityKey) => _encodeSegment(entityKey);
+
+  /// The [encodeEntity] form of the entity key in [storageKey], or `null` if it
+  /// has none or belongs to another namespace.
+  @internal
+  static String? storageEntity(String storageKey, {required String namespace}) {
     final prefix = storagePrefix(namespace);
-    if (!storageKey.startsWith(prefix)) return false;
+    if (!storageKey.startsWith(prefix)) return null;
     final segments = storageKey.substring(prefix.length).split(':');
-    return segments.length == 2 && segments.last == _encodeSegment(entityKey);
+    return segments.length == 2 ? segments.last : null;
   }
 
   /// Formatted representation of this query key for logging and diagnostics.
