@@ -190,6 +190,26 @@ void main() {
       expect(await open().draft.get(()), 'user B');
     });
 
+    test('can run in the onSuccess of a logout mutation', () async {
+      final shop = open();
+      final logout = shop.manage(
+        TrooperMutation<void, ()>(
+          namespace: 'logout',
+          action: (_) async {},
+          sideEffects: TrooperMutationSideEffects(
+            onSuccess: (_, _) => disk.clear(),
+          ),
+        ),
+      );
+      await shop.orders.get(());
+      await _settle();
+
+      await logout(());
+
+      expect(shop.orders.currentData(), isNull);
+      expect(disk.data, isEmpty, reason: 'the mutation waits for clear()');
+    });
+
     test('never stores a value that is not shown', () async {
       final shop = _Resetting(disk);
       addTearDown(shop.dispose);
