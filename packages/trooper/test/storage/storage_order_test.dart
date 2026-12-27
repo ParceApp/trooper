@@ -27,8 +27,7 @@ LocalTrooper<String, ()> _theme(StorageBackend storage) {
   final trooper = LocalTrooper<String, ()>(
     namespace: 'theme',
     initialValue: 'system',
-    codec: TrooperCodec.string,
-    config: TrooperConfig(storage: storage),
+    persist: storage.string,
   );
   addTearDown(trooper.dispose);
   return trooper;
@@ -89,8 +88,7 @@ void main() {
     final trooper = KeyedLocalTrooper<String, String, ()>(
       namespace: 'drafts',
       initialValue: '',
-      codec: TrooperCodec.string,
-      config: TrooperConfig(storage: storage),
+      persist: storage.string,
     )..setKey('a', 'Hello', ());
     addTearDown(trooper.dispose);
 

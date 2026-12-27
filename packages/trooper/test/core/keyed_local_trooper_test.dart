@@ -36,8 +36,7 @@ void main() {
         final trooper = KeyedLocalTrooper<int, int, ()>(
           namespace: 'settings',
           initialValue: 0,
-          codec: TrooperCodec.integer,
-          config: TrooperConfig(storage: storage),
+          persist: storage.integer,
         );
 
         trooper.setKey(99, 42, const ());
@@ -49,8 +48,7 @@ void main() {
         final restored = KeyedLocalTrooper<int, int, ()>(
           namespace: 'settings',
           initialValue: 0,
-          codec: TrooperCodec.integer,
-          config: TrooperConfig(storage: storage),
+          persist: storage.integer,
         );
 
         final val = await restored.getKey(99, const ());
@@ -66,8 +64,7 @@ void main() {
       final trooper = KeyedLocalTrooper<String, String, ()>(
         namespace: 'tags',
         initialValue: 'none',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
 
       trooper.setKey('t1', 'urgent', const ());
@@ -186,11 +183,8 @@ void main() {
       final trooper1 = KeyedLocalTrooper<String, String, ()>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
-        ),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(timeToLive: Duration(milliseconds: 50)),
       );
 
       expect(trooper1.isHydratedKey('itemA'), isFalse);
@@ -202,11 +196,8 @@ void main() {
       final trooper2 = KeyedLocalTrooper<String, String, ()>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
-        ),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(timeToLive: Duration(milliseconds: 50)),
       );
 
       final hydrated = await trooper2.getKey('itemA', const ());
@@ -218,11 +209,8 @@ void main() {
       final trooper3 = KeyedLocalTrooper<String, String, ()>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
-        ),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(timeToLive: Duration(milliseconds: 50)),
       );
 
       expect(await trooper3.getKey('itemA', const ()), 'persisted_val');

@@ -1,8 +1,8 @@
 import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
-import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
+import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/storage_backend.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -15,8 +15,8 @@ import 'package:trooper/src/telemetry/trooper_event.dart';
 /// started by [purgeStorage]. A `get` right after `invalidate()` therefore never
 /// sees purged data, and a write that was still running does not survive it.
 mixin StorageAccess {
-  /// Configuration providing the [TrooperConfig.storage] backend.
-  TrooperConfig get config;
+  /// Where and how the data is persisted.
+  Persistence<Object?> get persist;
 
   /// Telemetry hub receiving [PersistenceErrorEvent]s.
   TelemetryHub get telemetry;
@@ -24,12 +24,13 @@ mixin StorageAccess {
   /// Namespace whose persisted entries this trooper owns.
   String get namespace;
 
-  late final _OrderedStorage? _storage = config.storage == null
-      ? null
-      : _OrderedStorage(config.storage!);
+  late final _OrderedStorage? _storage = switch (persist.storage) {
+    null => null,
+    final storage => _OrderedStorage(storage),
+  };
   bool _reportedUnstableStorageKey = false;
 
-  /// The L2 backend to use for [key], or `null` if no storage is configured
+  /// The L2 backend to use for [key], or `null` if the data is not persisted
   /// or [key] has no stable storage key (see [QueryKey.hasStableStorageKey]).
   ///
   /// Reports the first unstable key as a [PersistenceErrorEvent].
@@ -76,7 +77,7 @@ mixin StorageAccess {
   /// persisted.
   ///
   /// The entry never expires: local state has no source to fetch it from again,
-  /// so [TrooperConfig.timeToLive] only limits fetched data.
+  /// so `TrooperConfig.timeToLive` only limits fetched data.
   ///
   /// Reports and rethrows a failing [codec].
   @internal

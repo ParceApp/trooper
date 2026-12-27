@@ -2,8 +2,7 @@ import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/invalidatable.dart';
-import 'package:trooper/src/storage/storage_backend.dart';
-import 'package:trooper/src/codec/trooper_codec.dart';
+import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/mutation_queue.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
@@ -49,7 +48,7 @@ import 'package:trooper/src/effects/trooper_mutation_side_effects.dart';
 /// ### Example:
 /// ```dart
 /// class CourseController extends TrooperController {
-///   CourseController({super.defaultStorage});
+///   CourseController({super.defaultConfig});
 ///
 ///   // Directly declared as attributes with `late final` (lazy, zero-boilerplate):
 ///   late final courses = query<List<String>, ()>(
@@ -72,7 +71,6 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   /// Creates a [TrooperController] with optional shared default configuration.
   TrooperController({
     this.defaultConfig,
-    this.defaultStorage,
     this.defaultCache,
     this.defaultTelemetry,
     this.defaultQueryQueue,
@@ -81,9 +79,6 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
 
   /// Default configuration used by child troopers unless explicitly overridden.
   final TrooperConfig? defaultConfig;
-
-  /// Default persistent storage backend passed to child troopers.
-  final StorageBackend? defaultStorage;
 
   /// Default cache store shared by child troopers.
   final CacheStore? defaultCache;
@@ -228,13 +223,8 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     return removed;
   }
 
-  TrooperConfig _resolveConfig(TrooperConfig? config) {
-    var resolved = config ?? defaultConfig ?? TrooperConfig.defaultConfig;
-    if (resolved.storage == null && defaultStorage != null) {
-      resolved = resolved.copyWith(storage: defaultStorage);
-    }
-    return resolved;
-  }
+  TrooperConfig _resolveConfig(TrooperConfig? config) =>
+      config ?? defaultConfig ?? TrooperConfig.defaultConfig;
 
   /// Creates and registers a new [QueryTrooper] managed by this controller.
   ///
@@ -253,7 +243,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   QueryTrooper<T, P> query<T, P extends Record>({
     required String namespace,
     required Future<T> Function(P param) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -263,7 +253,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     QueryTrooper<T, P>(
       namespace: namespace,
       fetch: fetch,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -286,7 +276,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   QueryTrooper<T, P> cancellableQuery<T, P extends Record>({
     required String namespace,
     required Future<T> Function(P param, TrooperCancelToken token) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -296,7 +286,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     QueryTrooper<T, P>.cancellable(
       namespace: namespace,
       fetch: fetch,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -321,7 +311,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   KeyedQueryTrooper<K, T, P> keyedQuery<K extends Object, T, P extends Record>({
     required String namespace,
     required Future<T> Function(K key, P param) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     CacheStore? cache,
@@ -332,7 +322,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     KeyedQueryTrooper<K, T, P>(
       namespace: namespace,
       fetch: fetch,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -348,7 +338,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   cancellableKeyedQuery<K extends Object, T, P extends Record>({
     required String namespace,
     required Future<T> Function(K key, P param, TrooperCancelToken token) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     CacheStore? cache,
@@ -359,7 +349,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     KeyedQueryTrooper<K, T, P>.cancellable(
       namespace: namespace,
       fetch: fetch,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -417,7 +407,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   LocalTrooper<T, P> local<T, P extends Record>({
     required String namespace,
     required T initialValue,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -427,7 +417,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     final trooper = LocalTrooper<T, P>(
       namespace: namespace,
       initialValue: initialValue,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -452,7 +442,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   KeyedLocalTrooper<K, T, P> keyedLocal<K extends Object, T, P extends Record>({
     required String namespace,
     required T initialValue,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     CacheStore? cache,
@@ -462,7 +452,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     KeyedLocalTrooper<K, T, P>(
       namespace: namespace,
       initialValue: initialValue,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -486,7 +476,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   keyedLocalBuilder<K extends Object, T, P extends Record>({
     required String namespace,
     required T Function(K key) initialValueFactory,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     CacheStore? cache,
@@ -496,7 +486,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     KeyedLocalTrooper<K, T, P>.builder(
       namespace: namespace,
       initialValueFactory: initialValueFactory,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -527,6 +517,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     onConnect,
     FutureOr<void> Function(P parameter)? onRefresh,
     FutureOr<void> Function()? onDisconnect,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -542,6 +533,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
       onConnect: onConnect,
       onRefresh: onRefresh,
       onDisconnect: onDisconnect,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -574,6 +566,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     onConnect,
     FutureOr<void> Function(K key, P parameter)? onRefresh,
     FutureOr<void> Function(K key)? onDisconnect,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     bool keepAlive = false,
@@ -588,6 +581,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
       onConnect: onConnect,
       onRefresh: onRefresh,
       onDisconnect: onDisconnect,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       keepAlive: keepAlive,

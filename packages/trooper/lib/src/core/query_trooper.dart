@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
@@ -23,7 +25,7 @@ import 'package:trooper/types/parameter.dart';
 /// Features:
 /// - **Request Coalescing**: Concurrent calls share a single network request.
 /// - **Stale-While-Revalidate (SWR)**: Stale data is served immediately while revalidating in background.
-/// - **L1 & L2 Caching**: In-memory caching with optional persistence via [TrooperConfig.storage] and [codec].
+/// - **L1 & L2 Caching**: In-memory caching with optional persistence via [persist].
 /// - **Reactive Stream**: Broadcasts [StatefulData] state transitions (`DataLoading`, `DataLoaded`, `DataRefreshing`, `DataError`).
 ///
 /// ### Example:
@@ -47,7 +49,7 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   factory QueryTrooper({
     required String namespace,
     required Future<T> Function(P param) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -56,7 +58,7 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   }) => QueryTrooper.cancellable(
     namespace: namespace,
     fetch: (param, _) => fetch(param),
-    codec: codec,
+    persist: persist,
     config: config,
     sideEffects: sideEffects,
     cache: cache,
@@ -68,7 +70,7 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   QueryTrooper.cancellable({
     required super.namespace,
     required this.fetch,
-    this.codec,
+    this.persist = Persistence.none,
     super.config,
     super.sideEffects,
     super.cache,
@@ -79,8 +81,13 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// The underlying fetch function executed to retrieve data.
   final Future<T> Function(P param, TrooperCancelToken token) fetch;
 
-  /// Optional codec used for serializing to / deserializing from [TrooperConfig.storage].
-  final TrooperCodec<T>? codec;
+  /// Where and how the data is persisted, by default [Persistence.none].
+  @override
+  final Persistence<T> persist;
+
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
 
   final RequestSequencer _sequencer = RequestSequencer();
 

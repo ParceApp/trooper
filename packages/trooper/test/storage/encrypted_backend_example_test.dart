@@ -53,8 +53,7 @@ void main() {
       QueryTrooper<String, ()> query() => QueryTrooper<String, ()>(
         namespace: 'secret',
         fetch: (_) async => 'token-123',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: backend),
+        persist: backend.string,
         telemetry: hub,
       );
 

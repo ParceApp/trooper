@@ -87,8 +87,7 @@ void main() {
     }) => QueryTrooper(
       namespace: 'by_param',
       fetch: (p) async => 'data-for-${p.f.id}',
-      codec: TrooperCodec.string,
-      config: TrooperConfig(storage: storage),
+      persist: storage.string,
       telemetry: telemetry,
     );
 
@@ -112,8 +111,7 @@ void main() {
               calls++;
               return 'network';
             },
-            codec: TrooperCodec.string,
-            config: TrooperConfig(storage: storage),
+            persist: storage.string,
           );
           expect(await reader.get((f: _Named(id))), 'data-for-$id');
           await reader.dispose();
@@ -133,8 +131,7 @@ void main() {
       final q = QueryTrooper<String, ({_Opaque f})>(
         namespace: 'opaque',
         fetch: (p) async => p.f.id,
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
         telemetry: hub,
       );
       await q.get((f: const _Opaque('A')));

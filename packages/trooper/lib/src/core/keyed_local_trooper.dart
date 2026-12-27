@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/keyed_trooper.dart';
@@ -8,6 +9,7 @@ import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/storage/cache_entry.dart';
+import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/telemetry/trooper_event.dart';
 import 'package:trooper/types/parameter.dart';
@@ -17,7 +19,7 @@ import 'package:trooper/types/parameter.dart';
 /// Designed for keyed collections of client-side state, drafts, input forms, or dynamic filters.
 /// Provides:
 /// - In-memory state tracking per entity [K].
-/// - Optional asynchronous persistence and hydration via [codec] and [StorageBackend].
+/// - Optional asynchronous persistence and hydration via [persist].
 /// - Fine-grained reactive streams per key as well as aggregate collection watching.
 ///
 /// ### Example:
@@ -51,7 +53,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     super.config,
     super.cache,
     super.sideEffects,
-    this.codec,
+    this.persist = Persistence.none,
     super.queryQueue,
     super.telemetry,
   }) : initialValueFactory = ((_) => initialValue);
@@ -63,7 +65,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     super.config,
     super.cache,
     super.sideEffects,
-    this.codec,
+    this.persist = Persistence.none,
     super.queryQueue,
     super.telemetry,
   });
@@ -71,8 +73,13 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// Function generating baseline initial value for any given key.
   final T Function(K key) initialValueFactory;
 
-  /// Optional codec for persistent L2 storage synchronization.
-  final TrooperCodec<T>? codec;
+  /// Where and how the data is persisted, by default [Persistence.none].
+  @override
+  final Persistence<T> persist;
+
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
 
   final Set<K> _hydratedKeys = {};
 
@@ -389,7 +396,6 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     if (eager &&
         initialParameter != null &&
         !_hydratedKeys.contains(key) &&
-        config.storage != null &&
         codec != null) {
       getKey(key, initialParameter).ignore();
     }

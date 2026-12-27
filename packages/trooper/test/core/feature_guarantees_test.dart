@@ -140,8 +140,7 @@ void main() {
       final first = QueryTrooper<String, ()>(
         namespace: 'f05',
         fetch: (_) async => 'network',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       await first.get(());
       await pumpEventQueue();
@@ -154,8 +153,7 @@ void main() {
           calls++;
           return 'network-2';
         },
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       expect(await second.get(()), 'network');
       expect(calls, 0);
@@ -167,8 +165,7 @@ void main() {
       QueryTrooper<String, ({_Filter f})> make() => QueryTrooper(
         namespace: 'f05k',
         fetch: (p) async => 'data-for-${p.f.id}',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       final writer = make();
       await writer.get((f: const _Filter('B')));
@@ -185,8 +182,7 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'f05w',
         fetch: (_) async => 'network',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       await q.get(());
       await pumpEventQueue();

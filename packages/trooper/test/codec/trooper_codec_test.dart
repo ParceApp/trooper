@@ -49,20 +49,42 @@ void main() {
     });
 
     test('json codec serializes and deserializes objects', () {
-      final codec = TrooperCodec.json<_User>(
-        fromJson: (json) => _User(
-          id: (json as Map<String, dynamic>)['id'] as int,
-          name: json['name'] as String,
-        ),
-        toJson: (u) => {'id': u.id, 'name': u.name},
+      final codec = TrooperCodec.json(
+        fromJson: _User.fromJson,
+        toJson: (user) => user.toJson(),
       );
 
       const user = _User(id: 7, name: 'Alice');
-      final encoded = codec.encode(user);
-      final decoded = codec.decode(encoded);
+      final decoded = codec.decode(codec.encode(user));
 
       expect(decoded.id, 7);
       expect(decoded.name, 'Alice');
+      expect(() => codec.decode('{'), _throwsCodecException);
+    });
+
+    test('enumeration codec stores the name and rejects unknown ones', () {
+      final codec = TrooperCodec.enumeration(_Mode.values);
+
+      expect(codec.encode(_Mode.dark), 'dark');
+      expect(codec.decode('dark'), _Mode.dark);
+      expect(
+        () => codec.decode('sepia'),
+        throwsA(isA<TrooperCodecException>()),
+      );
+    });
+
+    test('codecs nest with dot shorthands', () {
+      const TrooperCodec<int> item = .integer;
+      final TrooperCodec<Map<String, List<int>>> codec = .map(
+        keyCodec: .string,
+        valueCodec: .list(item),
+      );
+
+      const value = {
+        'a': [1, 2],
+        'b': <int>[],
+      };
+      expect(codec.decode(codec.encode(value)), value);
     });
 
     test('list codec encodes and decodes lists of primitives', () {
@@ -103,6 +125,14 @@ void main() {
 
 class _User {
   const _User({required this.id, required this.name});
+
+  factory _User.fromJson(Map<String, dynamic> json) =>
+      _User(id: json['id'] as int, name: json['name'] as String);
+
   final int id;
   final String name;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
 }
+
+enum _Mode { light, dark }

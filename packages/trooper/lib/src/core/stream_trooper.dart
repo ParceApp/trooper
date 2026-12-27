@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/cache_entry.dart';
+import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
@@ -57,7 +59,7 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   StreamTrooper({
     required super.namespace,
     required this.streamFactory,
-    this.codec,
+    this.persist = Persistence.none,
     this.onConnect,
     this.onRefresh,
     this.onDisconnect,
@@ -80,7 +82,7 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   static StreamTrooper<T, ()> fromStream<T>({
     required String namespace,
     required FutureOr<Stream<T>> Function() stream,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     FutureOr<void> Function(TrooperCancelToken cancelToken)? onConnect,
     FutureOr<void> Function()? onRefresh,
     FutureOr<void> Function()? onDisconnect,
@@ -95,7 +97,7 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   }) => StreamTrooper<T, ()>(
     namespace: namespace,
     streamFactory: (_, _) => stream(),
-    codec: codec,
+    persist: persist,
     onConnect: onConnect != null ? (_, token) => onConnect(token) : null,
     onRefresh: onRefresh != null ? (_) => onRefresh() : null,
     onDisconnect: onDisconnect,
@@ -112,8 +114,13 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// Factory creating the upstream [Stream].
   final StreamFactory<T, P> streamFactory;
 
-  /// Optional codec for L2 storage serialization and hydration.
-  final TrooperCodec<T>? codec;
+  /// Where and how the data is persisted, by default [Persistence.none].
+  @override
+  final Persistence<T> persist;
+
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
 
   /// Optional hook invoked when connecting to the upstream stream.
   ///

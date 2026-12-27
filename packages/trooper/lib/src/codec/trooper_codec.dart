@@ -1,47 +1,31 @@
 import 'dart:convert';
 
+import 'package:meta/meta.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
+import 'package:trooper/src/storage/persistable.dart';
 
-/// A specialized [Codec] for serializing and deserializing domain data of type [T]
-/// to and from [String] representations for persistent storage or caching.
+/// Converts data of type [T] to and from the [String] a `StorageBackend` holds.
 ///
-/// Extends Dart's standard [Codec] from `dart:convert`, enabling seamless composition
-/// and full compatibility with the Dart SDK converter ecosystem.
+/// Most troopers need no codec: `persist: storage.json(User.fromJson)` picks it
+/// (see `Persistence`). Use a codec to combine types or for a format of your own:
 ///
-/// The encoded string is persisted as is (plain text) by the configured
-/// `StorageBackend`. Do not rely on a codec for confidentiality; encrypt in the
-/// backend instead (see `StorageBackend`).
-///
-/// ### Pre-built Presets:
 /// ```dart
-/// TrooperCodec.string;           // String <-> String
-/// TrooperCodec.integer;          // int <-> String
-/// TrooperCodec.doublePrecision;  // double <-> String
-/// TrooperCodec.boolean;          // bool <-> String
-/// TrooperCodec.dateTime;         // DateTime <-> ISO-8601 String
-///
-/// // Complex models:
-/// final userCodec = TrooperCodec.json<User>(
-///   fromJson: User.fromJson,
-///   toJson: (u) => u.toJson(),
-/// );
-///
-/// // Collections:
-/// final idListCodec = TrooperCodec.list(TrooperCodec.integer);
-/// final dictCodec = TrooperCodec.map(
-///   keyCodec: TrooperCodec.string,
-///   valueCodec: TrooperCodec.integer,
-/// );
-///
-/// // Custom codecs:
-/// final customCodec = TrooperCodec.custom<Color>(
-///   to: (c) => c.value.toRadixString(16),
-///   from: (s) => Color(int.parse(s, radix: 16)),
-/// );
+/// persist: .to(storage, .list(.integer))
+/// persist: .to(storage, .map(keyCodec: .string, valueCodec: .model(User.fromJson)))
+/// persist: .to(
+///   storage,
+///   .custom(
+///     to: (color) => color.value.toRadixString(16),
+///     from: (text) => Color(int.parse(text, radix: 16)),
+///   ),
+/// )
 /// ```
 ///
-/// [encode] and [decode] report every failure as a [TrooperCodecException]
-/// that carries the original error.
+/// The encoded string is persisted as is (plain text). Do not rely on a codec for
+/// confidentiality; encrypt in the backend instead (see `StorageBackend`).
+///
+/// Extends Dart's [Codec]. [encode] and [decode] report every failure as a
+/// [TrooperCodecException] that carries the original error.
 abstract final class TrooperCodec<T> extends Codec<T, String> {
   /// Private const constructor.
   const TrooperCodec._();
@@ -109,21 +93,48 @@ abstract final class TrooperCodec<T> extends Codec<T, String> {
   /// Codec serializing [DateTime] values to and from ISO-8601 strings.
   static const TrooperCodec<DateTime> dateTime = _DateTimeCodec();
 
-  /// Creates a JSON-based [TrooperCodec] utilizing [fromJson] and [toJson] transformers.
-  static TrooperCodec<T> json<T>({
-    required T Function(dynamic json) fromJson,
-    required Object? Function(T value) toJson,
+  /// Codec for a model that implements [Persistable], as JSON.
+  static TrooperCodec<T> model<T extends Object>(
+    Persistable<T> Function(Map<String, dynamic> json) fromJson,
+  ) => _JsonCodec<T>(
+    fromJson: (json) => fromJson(json) as T,
+    toJson: (value) => (value as Persistable<T>).toJson(),
+  );
+
+  /// Codec for any other type with a JSON representation.
+  ///
+  /// ```dart
+  /// TrooperCodec.json(
+  ///   fromJson: User.fromJson,
+  ///   toJson: (user) => user.toJson(),
+  /// )
+  /// ```
+  static TrooperCodec<T> json<T extends Object>({
+    required T Function(Map<String, dynamic> json) fromJson,
+    required Map<String, dynamic> Function(T value) toJson,
   }) => _JsonCodec<T>(fromJson: fromJson, toJson: toJson);
 
-  /// Creates a [TrooperCodec] for a [List] of elements using an [itemCodec].
-  static TrooperCodec<List<T>> list<T>(Codec<T, String> itemCodec) =>
+  /// Codec for an enum, by the name of its value.
+  ///
+  /// Decoding a name that is not in [values] fails, for example after a value
+  /// was renamed.
+  static TrooperCodec<T> enumeration<T extends Enum>(List<T> values) =>
+      _FunctionalCodec<T>(to: (value) => value.name, from: values.byName);
+
+  /// Codec for a [List] whose elements are encoded with [itemCodec].
+  static TrooperCodec<List<T>> list<T>(TrooperCodec<T> itemCodec) =>
       _ListCodec<T>(itemCodec);
 
-  /// Creates a [TrooperCodec] for a [Map] using a [keyCodec] and [valueCodec].
+  /// Codec for a [Map] whose keys and values are encoded with [keyCodec] and
+  /// [valueCodec].
   static TrooperCodec<Map<K, V>> map<K, V>({
-    required Codec<K, String> keyCodec,
-    required Codec<V, String> valueCodec,
+    required TrooperCodec<K> keyCodec,
+    required TrooperCodec<V> valueCodec,
   }) => _MapCodec<K, V>(keyCodec: keyCodec, valueCodec: valueCodec);
+
+  /// This codec for the nullable type [S], which also encodes `null`.
+  @internal
+  TrooperCodec<S> orNull<S>() => _NullableCodec<S>(this as TrooperCodec<S>);
 }
 
 final class _FunctionalConverter<S, T> extends Converter<S, T> {
@@ -218,21 +229,22 @@ final class _DateTimeCodec extends TrooperCodec<DateTime> {
 
 final class _JsonCodec<T> extends TrooperCodec<T> {
   const _JsonCodec({required this.fromJson, required this.toJson}) : super._();
-  final T Function(dynamic json) fromJson;
-  final Object? Function(T value) toJson;
+  final T Function(Map<String, dynamic> json) fromJson;
+  final Map<String, dynamic> Function(T value) toJson;
 
   @override
   Converter<T, String> get encoder =>
       _FunctionalConverter((v) => jsonEncode(toJson(v)));
 
   @override
-  Converter<String, T> get decoder =>
-      _FunctionalConverter((s) => fromJson(jsonDecode(s)));
+  Converter<String, T> get decoder => _FunctionalConverter(
+    (s) => fromJson(jsonDecode(s) as Map<String, dynamic>),
+  );
 }
 
 final class _ListCodec<T> extends TrooperCodec<List<T>> {
   const _ListCodec(this.itemCodec) : super._();
-  final Codec<T, String> itemCodec;
+  final TrooperCodec<T> itemCodec;
 
   @override
   Converter<List<T>, String> get encoder => _FunctionalConverter(
@@ -250,8 +262,8 @@ final class _ListCodec<T> extends TrooperCodec<List<T>> {
 final class _MapCodec<K, V> extends TrooperCodec<Map<K, V>> {
   const _MapCodec({required this.keyCodec, required this.valueCodec})
     : super._();
-  final Codec<K, String> keyCodec;
-  final Codec<V, String> valueCodec;
+  final TrooperCodec<K> keyCodec;
+  final TrooperCodec<V> valueCodec;
 
   @override
   Converter<Map<K, V>, String> get encoder => _FunctionalConverter((map) {
@@ -272,5 +284,31 @@ final class _MapCodec<K, V> extends TrooperCodec<Map<K, V>> {
       );
     }
     return result;
+  });
+}
+
+/// Adds `null` to the values of [inner].
+///
+/// `null` is stored as [_marker]. An encoded value that starts with the marker
+/// gets another one in front, so the two never mix.
+final class _NullableCodec<T> extends TrooperCodec<T> {
+  const _NullableCodec(this.inner) : super._();
+  final TrooperCodec<T> inner;
+
+  static const _marker = '\u0000';
+
+  @override
+  Converter<T, String> get encoder => _FunctionalConverter((value) {
+    if (value == null) return _marker;
+    final encoded = inner.encode(value);
+    return encoded.startsWith(_marker) ? '$_marker$encoded' : encoded;
+  });
+
+  @override
+  Converter<String, T> get decoder => _FunctionalConverter((encoded) {
+    if (encoded == _marker) return null as T;
+    return inner.decode(
+      encoded.startsWith(_marker) ? encoded.substring(1) : encoded,
+    );
   });
 }

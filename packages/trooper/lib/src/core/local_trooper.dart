@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
-import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
@@ -9,6 +9,7 @@ import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/storage/cache_entry.dart';
+import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/telemetry/trooper_event.dart';
 import 'package:trooper/types/parameter.dart';
@@ -17,8 +18,7 @@ import 'package:trooper/types/parameter.dart';
 ///
 /// Unlike query troopers that fetch from external networks, a [LocalTrooper] holds
 /// an authoritative in-memory state that can be synchronously updated via [set],
-/// [update], and [reset], with optional persistent backing via [TrooperConfig.storage]
-/// and [codec].
+/// [update], and [reset], with optional persistent backing via [persist].
 ///
 /// Implements [Accessor], so widgets can consume and watch it identically to remote queries.
 ///
@@ -47,7 +47,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   LocalTrooper({
     required super.namespace,
     required this.initialValue,
-    this.codec,
+    this.persist = Persistence.none,
     super.config,
     super.sideEffects,
     super.cache,
@@ -73,8 +73,13 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// The default baseline value restored when [reset] is called.
   final T initialValue;
 
-  /// Optional codec used for persistent L2 storage synchronization.
-  final TrooperCodec<T>? codec;
+  /// Where and how the data is persisted, by default [Persistence.none].
+  @override
+  final Persistence<T> persist;
+
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
 
   bool _isHydrated = false;
   int _invalidations = 0;
@@ -229,11 +234,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   StatefulStream<T> watch({P? initialParameter, bool eager = false}) {
     ensureNotDisposed('watch');
-    if (eager &&
-        initialParameter != null &&
-        !_isHydrated &&
-        config.storage != null &&
-        codec != null) {
+    if (eager && initialParameter != null && !_isHydrated && codec != null) {
       get(initialParameter).ignore();
     }
     return streamController.stream;
@@ -246,7 +247,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   Future<void> initialize() async {
     if (isDisposed) return;
-    if (!_isHydrated && config.storage != null && codec != null) {
+    if (!_isHydrated && codec != null) {
       final param = lastParam ?? (const () is P ? const () as P : null);
       if (param != null) {
         await get(param);

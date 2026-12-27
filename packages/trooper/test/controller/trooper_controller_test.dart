@@ -200,7 +200,7 @@ void main() {
     );
 
     test(
-      'controller cancellable query factory, defaultStorage, and extraLifecycleChildren',
+      'controller cancellable query factory, persist, and extraLifecycleChildren',
       () async {
         final storage = InMemoryStorageBackend();
         final externalService = _TestLifecycleService();
@@ -226,6 +226,7 @@ void main() {
 
         final keyedResult = await controller.cancellableKQ.getKey(1, const ());
         expect(keyedResult, 'Keyed 1 OK');
+        expect(storage.count, 2);
 
         await controller.pause();
         expect(externalService.pauseCalled, isTrue);
@@ -277,20 +278,23 @@ class _TestLifecycleService with LifecycleAware {
 
 class _FullFeaturedController extends TrooperController {
   _FullFeaturedController({
-    required StorageBackend storage,
+    required this.storage,
     required this.externalLifecycle,
-  }) : super(defaultStorage: storage);
+  });
 
+  final StorageBackend storage;
   final _TestLifecycleService externalLifecycle;
 
   late final cancellableQ = cancellableQuery<String, ()>(
     namespace: 'cancellable_q',
     fetch: (_, token) async => 'Cancellable OK',
+    persist: storage.string,
   );
 
   late final cancellableKQ = cancellableKeyedQuery<int, String, ()>(
     namespace: 'cancellable_kq',
     fetch: (id, _, token) async => 'Keyed $id OK',
+    persist: storage.string,
   );
 
   @override

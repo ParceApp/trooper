@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
@@ -14,6 +15,7 @@ import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -51,7 +53,7 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   factory KeyedQueryTrooper({
     required String namespace,
     required Future<T> Function(K key, P param) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     CacheStore? cache,
@@ -61,7 +63,7 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   }) => KeyedQueryTrooper.cancellable(
     namespace: namespace,
     fetch: (key, param, _) => fetch(key, param),
-    codec: codec,
+    persist: persist,
     config: config,
     sideEffects: sideEffects,
     cache: cache,
@@ -74,7 +76,7 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   KeyedQueryTrooper.cancellable({
     required super.namespace,
     required this.fetch,
-    this.codec,
+    this.persist = Persistence.none,
     super.config,
     super.sideEffects,
     super.cache,
@@ -86,8 +88,13 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   /// The underlying fetch function executed to retrieve data for a key.
   final Future<T> Function(K key, P param, TrooperCancelToken token) fetch;
 
-  /// Optional codec for L2 storage serialization.
-  final TrooperCodec<T>? codec;
+  /// Where and how the data is persisted, by default [Persistence.none].
+  @override
+  final Persistence<T> persist;
+
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
 
   final RequestSequencer _sequencer = RequestSequencer();
 

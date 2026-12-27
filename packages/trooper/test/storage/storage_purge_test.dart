@@ -10,16 +10,14 @@ QueryTrooper<String, ()> _query(
 }) => QueryTrooper<String, ()>(
   namespace: namespace,
   fetch: (_) async => value?.call() ?? 'v',
-  codec: TrooperCodec.string,
-  config: TrooperConfig(storage: storage),
+  persist: storage.string,
 );
 
 KeyedQueryTrooper<String, String, ()> _keyed(StorageBackend storage) =>
     KeyedQueryTrooper<String, String, ()>(
       namespace: 'contacts',
       fetch: (k, _) async => '$k@example.com',
-      codec: TrooperCodec.string,
-      config: TrooperConfig(storage: storage),
+      persist: storage.string,
     );
 
 void main() {
@@ -100,8 +98,7 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'failing',
         fetch: (_) async => 'v',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: _NoKeysStorage()),
+        persist: _NoKeysStorage().string,
         telemetry: hub,
       );
       q.invalidate();

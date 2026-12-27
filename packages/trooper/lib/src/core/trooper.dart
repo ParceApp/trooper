@@ -57,8 +57,7 @@ abstract base class Trooper<T, P extends Parameter>
   @override
   final String namespace;
 
-  /// Configuration defining TTL, stale policy, and persistence.
-  @override
+  /// Configuration defining TTL, stale policy, conflicts, retries and timeout.
   final TrooperConfig config;
 
   /// Optional side-effect callbacks for lifecycle hooks.

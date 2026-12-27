@@ -83,8 +83,7 @@ void main() {
       final trooper = LocalTrooper<_Filter, ()>(
         namespace: 'filter',
         initialValue: _initial,
-        codec: _codec,
-        config: TrooperConfig(storage: storage),
+        persist: .to(storage, _codec),
         sideEffects: onData == null
             ? null
             : TrooperSideEffects(onData: (value, _) => onData(value)),
@@ -227,8 +226,7 @@ void main() {
       final trooper = KeyedLocalTrooper<String, _Filter, ()>(
         namespace: 'filters',
         initialValue: _initial,
-        codec: _codec,
-        config: TrooperConfig(storage: storage),
+        persist: .to(storage, _codec),
         sideEffects: onData == null
             ? null
             : KeyedTrooperSideEffects(

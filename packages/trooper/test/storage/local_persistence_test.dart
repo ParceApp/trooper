@@ -13,9 +13,8 @@ void main() {
     final trooper = LocalTrooper<String, ()>(
       namespace: 'theme',
       initialValue: 'system',
-      codec: TrooperCodec.string,
+      persist: storage.string,
       config: TrooperConfig(
-        storage: storage,
         timeToLive: timeToLive ?? const TrooperConfig().timeToLive,
       ),
     );
@@ -27,9 +26,8 @@ void main() {
     final trooper = KeyedLocalTrooper<String, String, ()>(
       namespace: 'drafts',
       initialValue: '',
-      codec: TrooperCodec.string,
+      persist: storage.string,
       config: TrooperConfig(
-        storage: storage,
         timeToLive: timeToLive ?? const TrooperConfig().timeToLive,
       ),
     );
@@ -87,8 +85,7 @@ void main() {
       final trooper = LocalTrooper<String, ()>(
         namespace: 'theme',
         initialValue: 'system',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
         telemetry: telemetry,
       );
       addTearDown(trooper.dispose);
