@@ -104,6 +104,33 @@ void main() {
     });
   });
 
+  group('invalidate', () {
+    test('a mutation reloads what is on screen without a spinner', () async {
+      var version = 0;
+      final names = QueryTrooper<String, ()>(
+        namespace: 'names',
+        fetch: (_) async => 'v${++version}',
+      );
+      final rename = TrooperMutation<String, ()>(
+        namespace: 'rename',
+        action: (_) async => 'done',
+        invalidateOnSuccess: [names],
+      );
+      final tloc = TextTloc([names]);
+      await pumpEventQueue();
+      final states = <String>[];
+      tloc.stream.listen(states.add);
+
+      await rename.execute(());
+      await pumpEventQueue();
+
+      expect(states, ['v2']);
+      await tloc.close();
+      await rename.dispose();
+      await names.dispose();
+    });
+  });
+
   group('observe', () {
     test('never loads, but shows what others load', () async {
       final search = searchQuery();

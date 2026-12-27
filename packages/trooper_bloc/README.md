@@ -1,118 +1,225 @@
 # trooper_bloc
 
-Reactive BLoC and Cubit integration for the Trooper data-flow framework.
+Blocs and cubits whose state comes from [Trooper](https://pub.dev/packages/trooper) data.
 
-Combines the architectural power of `flutter_bloc` with Trooper reactive caching, Stale-While-Revalidate (SWR), snapshot-locking, and deduplicated request orchestration.
+Trooper loads, caches and refreshes your data. `trooper_bloc` turns it into the state of a
+screen: name the resources a bloc depends on, and describe the state for the data they
+hold. You need no stream subscriptions, no loading flags and no `try`/`catch` around requests.
 
----
+- Works with `BlocProvider`, `BlocBuilder`, `BlocObserver` and `bloc_test` as usual.
+- Combines several resources without showing a half-updated state.
+- Keeps data on screen while it refreshes in the background.
+- Reports wrong parameters while you type, not when the app runs.
 
-## Features
-
-- **`Tloc<Event, State>`**: Enterprise BLoC base class with event handlers and automatic Trooper source reactivity.
-- **`Tubit<State>`**: Lightweight Cubit alternative with full Trooper source reactivity.
-- **Snapshot-Locking**: `source.state` remains immutable and frozen throughout the execution of `matchSources`, guaranteeing zero state tearing across asynchronous `await` calls.
-- **Microtask Batching**: Coalesces concurrent updates from multiple reactive sources within the same event loop into a single derivation cycle.
-- **Restartable Concurrency**: Generational counter tracking automatically discards stale emissions when newer data arrives while an async derivation is in-flight.
-- **Fallback Cascades**: Automatic routing to `onAnyError` and `onAnyLoading` whenever `matchSources` returns `MatchResult.unhandled` (or `.unhandled`).
-- **Presentation Effects**: `Effects<F>` mixin and `TlocEffectListener` widget for clean, one-off UI events (toasts, snackbars, navigation) without state pollution.
-- **100% Test Coverage**: Fully verified test suite with zero warnings or analyzer hints.
-
----
-
-## Architecture Overview
-
-```
-Accessors (Trooper) ──> Watched<T> ──> TrooperSources Mixin ──> Tloc / Tubit ──> Flutter UI
-  (Data Layer)           (Snapshots)       (Derivation Cycle)      (BLoC / Cubit)   (BlocBuilder)
-```
-
-In `trooper_bloc`, a `Tloc` or `Tubit` watches one or more Trooper `Accessor` instances. When source data updates, `matchSources` is triggered.
-
----
-
-## Installation & Versioning
+## Install
 
 ```yaml
 dependencies:
+  flutter_bloc: ^9.1.1
   trooper_bloc: ^1.0.0
 ```
 
-`trooper_bloc` re-exports all of `package:trooper/trooper.dart`, so one import gives you both
-APIs. Both packages always share the same major version: a breaking release of `trooper`
-is a breaking release of `trooper_bloc`, while minor and patch releases of `trooper` only
-add to the re-exported API.
+`trooper_bloc` exports everything from `package:trooper/trooper.dart`. For `BlocProvider` and
+`BlocBuilder`, import `package:flutter_bloc/flutter_bloc.dart`.
 
-Public symbols are removed only in a major release, after being marked `@Deprecated` for at
-least one minor release with the replacement named in the message. The CHANGELOG lists every
-deprecation. See the [deprecation policy](https://github.com/ParceApp/trooper#versioning--deprecation).
+## Quick start
 
-`trooper_bloc` does not re-export `flutter_bloc` or `dart:async`. Import
-`package:flutter_bloc/flutter_bloc.dart` for `BlocProvider`, `BlocBuilder` or `Emitter`, and
-`dart:async` for `FutureOr` in `matchSources` signatures.
+This is the lecture page from [`example/main.dart`](example/main.dart), which you can run.
 
----
+**1. Describe the data.** The controller knows how to load it. No widget or bloc does.
 
-## Quick Start
-
-### 1. Define Events & State
-
+<!-- snippet: packages/trooper_bloc/example/main.dart#data -->
 ```dart
-sealed class ProfileEvent extends TlocEvent {
-  const ProfileEvent();
+class Lecture {
+  const Lecture({required this.title, required this.room});
+  final String title;
+  final String room;
 }
 
-final class RefreshProfileEvent extends ProfileEvent {
-  const RefreshProfileEvent();
+class LectureController extends TrooperController {
+  LectureController(this.api);
+  final LectureApi api;
+
+  late final lectures = keyedQuery<String, Lecture, ()>(
+    namespace: 'lectures',
+    fetch: (id, _) => api.lecture(id),
+  );
+
+  late final bookmarks = local<Set<String>, ()>(
+    namespace: 'bookmarks',
+    initialValue: const {},
+  );
+}
+```
+
+**2. Describe what the screen can show.**
+
+<!-- snippet: packages/trooper_bloc/example/main.dart#state -->
+```dart
+sealed class LectureState {
+  const LectureState();
 }
 
-sealed class ProfileState {
-  const ProfileState();
+final class LectureLoading extends LectureState {
+  const LectureLoading();
 }
 
-final class ProfileLoadingState extends ProfileState {
-  const ProfileLoadingState();
+final class LectureLoaded extends LectureState {
+  const LectureLoaded(this.lecture, {required this.isBookmarked});
+  final Lecture lecture;
+  final bool isBookmarked;
 }
 
-final class ProfileLoadedState extends ProfileState {
-  const ProfileLoadedState({required this.user, required this.settings});
-  final User user;
-  final Settings settings;
-}
-
-final class ProfileErrorState extends ProfileState {
-  const ProfileErrorState(this.error);
+final class LectureFailed extends LectureState {
+  const LectureFailed(this.error);
   final Object error;
 }
 ```
 
-### 2. Implement `Tloc`
+**3. Connect both in a `Tubit`**, a cubit that watches data.
 
+<!-- snippet: packages/trooper_bloc/example/main.dart#tubit -->
 ```dart
-import 'dart:async';
+class LectureTubit extends Tubit<LectureState> {
+  LectureTubit(this.controller, this.id) : super(const LectureLoading());
 
-import 'package:trooper_bloc/trooper_bloc.dart';
+  final LectureController controller;
+  final String id;
 
-class ProfileTloc extends Tloc<ProfileEvent, ProfileState> {
-  ProfileTloc({
-    required this.userAccessor,
-    required this.settingsAccessor,
-  }) : super(const ProfileLoadingState());
-
-  final Accessor<User, ()> userAccessor;
-  final Accessor<Settings, ()> settingsAccessor;
-
-  // Declare watched handles
-  late final Watched<User> user = watch(userAccessor);
-  late final Watched<Settings> settings = watch(settingsAccessor);
+  late final lecture = watch(controller.lectures[id]);
+  late final bookmarks = watch(controller.bookmarks);
 
   @override
-  List<Watched<Object?>> get sources => [user, settings];
+  List<Watched<Object?>> get sources => [lecture, bookmarks];
 
   @override
-  FutureOr<MatchResult> matchSources(Emit<ProfileState> emit) {
-    switch ((user.state, settings.state)) {
-      case (DataLoaded(data: final u), DataLoaded(data: final s)):
-        emit(ProfileLoadedState(user: u, settings: s));
+  MatchResult matchSources(Emit<LectureState> emit) {
+    switch ((lecture.state, bookmarks.state)) {
+      case (DataLoaded(data: final lecture), DataLoaded(data: final ids)):
+        emit(LectureLoaded(lecture, isBookmarked: ids.contains(id)));
+        return .handled;
+      default:
+        return .unhandled; // continues with onAnyError or onAnyLoading
+    }
+  }
+
+  @override
+  void onAnyLoading(Emit<LectureState> emit) => emit(const LectureLoading());
+
+  @override
+  void onAnyError(
+    Object error,
+    StackTrace? stackTrace,
+    Emit<LectureState> emit,
+  ) => emit(LectureFailed(error));
+
+  void refresh() => controller.lectures[id].trigger((), forceRefresh: true);
+}
+```
+
+`watch` loads the data. When it arrives or changes, `matchSources` runs again. Return
+`.handled` after emitting a state. Return `.unhandled` for everything else, and
+`trooper_bloc` calls `onAnyError` if a source failed, or `onAnyLoading` if one is still
+loading.
+
+**4. Show it** with a normal `BlocProvider` and `BlocBuilder`:
+
+<!-- snippet: packages/trooper_bloc/test/docs/snippets.dart#provide_tubit -->
+```dart
+BlocProvider(
+  create: (_) => LectureTubit(controller, '42'),
+  child: BlocBuilder<LectureTubit, LectureState>(
+    builder: (context, state) => switch (state) {
+      LectureLoading() => const CircularProgressIndicator(),
+      LectureLoaded(:final lecture) => Text(lecture.title),
+      LectureFailed(:final error) => Text('$error'),
+    },
+  ),
+);
+```
+
+## Which method do I need?
+
+| I want to | Write |
+|---|---|
+| load a resource and show it | `watch(controller.settings)` |
+| load one entry of a keyed resource | `watch(controller.lectures[id])` |
+| load with a parameter | `watch(controller.search.at((query: 'dart')))` |
+| show what something else loads, for example a search | `observe(controller.search)` |
+| reload after pull-to-refresh | `controller.settings.trigger((), forceRefresh: true)` |
+| reload after a write | `invalidateOnSuccess: [settings]` on the mutation |
+| run `matchSources` again, for example after a filter in the bloc changed | `rederive()` |
+
+`watch` uses cached data that is still fresh, and several blocs that watch the same resource
+share one request. `observe` never sends a request.
+
+`()` is the empty parameter: the resource needs no further input. A resource with a parameter
+does not fit into `watch` until you fill it in with `at`, so a forgotten or misspelled
+parameter is a compile error.
+
+A resource without keys has one state, whatever its parameter: after `at((query: 'dart'))` and
+`at((query: 'bloc'))`, both watchers show the result requested last. To show several at the
+same time, use a keyed resource.
+
+## Tloc: when you want events
+
+A `Tloc` is the same as a `Tubit`, but a bloc. Its events extend `TlocEvent`:
+
+<!-- snippet: packages/trooper_bloc/example/main.dart#events -->
+```dart
+sealed class LectureEvent extends TlocEvent {
+  const LectureEvent();
+}
+
+final class LectureRefreshed extends LectureEvent {
+  const LectureRefreshed();
+}
+
+final class LectureBookmarkToggled extends LectureEvent {
+  const LectureBookmarkToggled();
+}
+```
+
+Register the handlers in `handlers()`, not in the constructor:
+
+<!-- snippet: packages/trooper_bloc/example/main.dart#tloc -->
+```dart
+class LectureTloc extends Tloc<LectureEvent, LectureState>
+    with Effects<LectureEffect> {
+  LectureTloc(this.controller, this.id) : super(const LectureLoading());
+
+  final LectureController controller;
+  final String id;
+
+  late final lecture = watch(controller.lectures[id]);
+  late final bookmarks = watch(controller.bookmarks);
+
+  @override
+  List<Watched<Object?>> get sources => [lecture, bookmarks];
+
+  @override
+  void handlers() {
+    on<LectureRefreshed>((event, emit) {
+      controller.lectures[id].trigger((), forceRefresh: true);
+    });
+    on<LectureBookmarkToggled>((event, emit) {
+      final ids = bookmarks.dataOrNull ?? const {};
+      final isBookmarked = ids.contains(id);
+      controller.bookmarks.set(
+        isBookmarked ? ids.difference({id}) : {...ids, id},
+        (),
+      );
+      emitEffect(
+        ShowMessage(isBookmarked ? 'Bookmark removed' : 'Bookmark added'),
+      );
+    });
+  }
+
+  @override
+  MatchResult matchSources(Emit<LectureState> emit) {
+    switch ((lecture.state, bookmarks.state)) {
+      case (DataLoaded(data: final lecture), DataLoaded(data: final ids)):
+        emit(LectureLoaded(lecture, isBookmarked: ids.contains(id)));
         return .handled;
       default:
         return .unhandled;
@@ -120,192 +227,266 @@ class ProfileTloc extends Tloc<ProfileEvent, ProfileState> {
   }
 
   @override
-  void onAnyLoading(Emit<ProfileState> emit) {
-    emit(const ProfileLoadingState());
-  }
+  void onAnyLoading(Emit<LectureState> emit) => emit(const LectureLoading());
 
   @override
-  void onAnyError(Object error, StackTrace? stackTrace, Emit<ProfileState> emit) {
-    emit(ProfileErrorState(error));
-  }
+  void onAnyError(
+    Object error,
+    StackTrace? stackTrace,
+    Emit<LectureState> emit,
+  ) => emit(LectureFailed(error));
+}
+```
+
+Start with a `Tubit`. Choose a `Tloc` if you need event transformers such as `debounce`, or a
+log of what the user did.
+
+## One-off effects
+
+A snackbar or a navigation happens once and does not belong in the state. Declare the
+effects, add the mixin `Effects` to a `Tloc` or `Tubit`, and call `emitEffect` as above:
+
+<!-- snippet: packages/trooper_bloc/example/main.dart#effects -->
+```dart
+sealed class LectureEffect {
+  const LectureEffect();
+}
+
+final class ShowMessage extends LectureEffect {
+  const ShowMessage(this.text);
+  final String text;
+}
+```
+
+Handle them in the widget tree:
+
+<!-- snippet: packages/trooper_bloc/example/main.dart#view -->
+```dart
+class LectureView extends StatelessWidget {
+  const LectureView({super.key});
 
   @override
-  void handlers() {
-    on<RefreshProfileEvent>((event, emit) async {
-      await userAccessor.refresh(());
-      await settingsAccessor.refresh(());
-    });
+  Widget build(BuildContext context) {
+    final tloc = context.read<LectureTloc>();
+    return TlocEffectListener<LectureTloc, LectureEffect>(
+      onEffect: (context, effect) => switch (effect) {
+        ShowMessage(:final text) => ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(text))),
+      },
+      child: BlocBuilder<LectureTloc, LectureState>(
+        builder: (context, state) => switch (state) {
+          LectureLoading() => const Center(child: CircularProgressIndicator()),
+          LectureFailed(:final error) => Center(child: Text('$error')),
+          LectureLoaded(:final lecture, :final isBookmarked) => ListTile(
+            title: Text(lecture.title),
+            subtitle: Text(lecture.room),
+            trailing: IconButton(
+              tooltip: 'Bookmark',
+              icon: Icon(isBookmarked ? Icons.bookmark : Icons.bookmark_border),
+              onPressed: () => tloc.add(const LectureBookmarkToggled()),
+            ),
+          ),
+        },
+      ),
+    );
   }
 }
 ```
 
----
+Effects are not stored. If nobody listens at that moment, the effect is dropped.
 
-## Key Concepts
+## Load on demand
 
-### Snapshot-Locking
+A search has nothing to load until the user types. `observe` it and load with `trigger`:
 
-In asynchronous architectures, awaiting an HTTP request or database write inside a state derivation can result in race conditions if background streams update while suspended.
-
-`trooper_bloc` solves this with snapshot-locking:
-- When `matchSources` begins, every watched source snapshot is frozen.
-- Reading `source.state` after an `await` is guaranteed to return the exact snapshot captured when `matchSources` began.
-- When `matchSources` finishes, the snapshot lock is released.
-- If newer data arrived while `matchSources` was awaiting, generational tracking aborts the stale run and re-executes `matchSources` with fresh snapshots.
-
-### Fallback Cascade
-
-`matchSources` returns `FutureOr<MatchResult>`. When returning `.unhandled`:
-1. **Error Check**: If any source is in `DataError`, `onAnyError(error, stackTrace, emit)` is automatically invoked.
-2. **Loading Check**: If any source is in `DataLoading` or `DataInitial`, `onAnyLoading(emit)` is automatically invoked.
-3. If no fallback applies, the previous state is preserved.
-
-### SWR (Stale-While-Revalidate) Guarantee
-
-When background revalidation occurs, Trooper sources emit `DataRefreshing<T>`. Because `DataRefreshing` retains existing data, `matchSources` continues to match `DataLoaded` patterns and never reverts to a loading spinner during background refreshes.
-
----
-
-## One-off Presentation Effects
-
-Use the `Effects<F>` mixin to emit one-off side effects (e.g. snackbars, toasts, navigation dialogs) without storing transient events in persistent BLoC state:
-
+<!-- snippet: packages/trooper_bloc/test/docs/snippets.dart#search -->
 ```dart
-sealed class ProfileEffect {
-  const ProfileEffect();
-}
+class SearchTubit extends Tubit<SearchState> {
+  SearchTubit(this.results) : super(const SearchIdle());
 
-final class ShowToastEffect extends ProfileEffect {
-  const ShowToastEffect(this.message);
-  final String message;
-}
-
-class ProfileTloc extends Tloc<ProfileEvent, ProfileState>
-    with Effects<ProfileEffect> {
-  // ...
-  void showSuccess() {
-    emitEffect(const ShowToastEffect('Profile updated successfully!'));
-  }
-}
-```
-
-Listen to effects in the widget tree using `TlocEffectListener`:
-
-```dart
-TlocEffectListener<ProfileTloc, ProfileEffect>(
-  listenWhen: (effect) => effect is ShowToastEffect,
-  onEffect: (context, effect) => switch (effect) {
-    ShowToastEffect(:final message) => ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message)),
-    ),
-  },
-  child: const ProfileView(),
-)
-```
-
----
-
-## Parameterized Accessors
-
-For parameterized queries (such as search filters or pagination), declare `watch(itemAccessor)` to passively observe state updates. Triggering fetches with different parameters from event handlers automatically emits to the single underlying stream and updates `matchSources`:
-
-```dart
-class SearchTloc extends Tloc<SearchEvent, SearchState> {
-  SearchTloc(this.itemAccessor) : super(const SearchInitialState());
-
-  final Accessor<ItemList, ({String query})> itemAccessor;
-  late final Watched<ItemList> items = watch(itemAccessor);
+  final Accessor<List<String>, ({String query})> results;
+  late final found = observe(results);
 
   @override
-  List<Watched<Object?>> get sources => [items];
+  List<Watched<Object?>> get sources => [found];
+
+  void search(String query) => results.trigger((query: query));
 
   @override
-  void handlers() {
-    on<SearchQueryChangedEvent>((event, emit) {
-      itemAccessor.trigger((query: event.query));
-    });
+  MatchResult matchSources(Emit<SearchState> emit) {
+    switch (found.state) {
+      case DataInitial():
+        emit(const SearchIdle());
+        return .handled;
+      case DataLoaded(:final data):
+        emit(SearchFound(data));
+        return .handled;
+      default:
+        return .unhandled;
+    }
   }
+
+  @override
+  void onAnyLoading(Emit<SearchState> emit) => emit(const SearchRunning());
+
+  @override
+  void onAnyError(
+    Object error,
+    StackTrace? stackTrace,
+    Emit<SearchState> emit,
+  ) => emit(SearchFailed(error));
 }
 ```
 
----
+`trigger` reports errors through the state. `get` and `refresh` return a future that throws,
+so use them only where you handle the error.
 
-## Load More (Infinite Scroll)
+## Endless lists
 
-A `LoadMore` feed from `trooper` is a regular `Accessor`, so a Tloc watches it like any other source and calls `fetchNextPage()` from an event handler:
+A `LoadMore` feed is watched like any other resource:
 
+<!-- snippet: packages/trooper_bloc/test/docs/snippets.dart#feed -->
 ```dart
-class ArticleFeedTloc extends Tloc<ArticleFeedEvent, ArticleFeedState> {
-  ArticleFeedTloc(this.feed) : super(const ArticleFeedLoadingState());
+class FeedTloc extends Tloc<FeedEvent, FeedState> {
+  FeedTloc(this.feed) : super(const FeedState());
 
-  final LoadMore<Page<Article>, ({String category}), int> feed;
-  late final Watched<LoadMoreData<Page<Article>, int>> pages =
-      watch(feed, initialParameter: (category: 'tech'), eager: true);
+  final LoadMore<List<String>, ({String category}), int> feed;
+  late final pages = watch(feed.at((category: 'tech')));
 
   @override
   List<Watched<Object?>> get sources => [pages];
 
   @override
-  FutureOr<MatchResult> matchSources(Emit<ArticleFeedState> emit) {
-    switch (pages.state) {
-      case DataLoaded(:final data):
-        emit(ArticleFeedLoadedState(
-          articles: [for (final page in data.pages) ...page.items],
-          isLoadingMore: data.isFetchingNextPage,
-          loadMoreError: data.nextPageError,
-          hasMore: data.hasNextPage,
-        ));
-        return .handled;
-      default:
-        return .unhandled;
-    }
+  void handlers() {
+    on<FeedEndReached>((_, _) => feed.fetchNextPage());
   }
 
   @override
-  void handlers() {
-    on<ArticleFeedScrolledToEndEvent>((_, _) => feed.fetchNextPage());
-    on<ArticleFeedRetryEvent>((_, _) => feed.retryNextPage());
+  MatchResult matchSources(Emit<FeedState> emit) {
+    if (pages.state case DataLoaded(:final data)) {
+      emit(
+        FeedState(
+          articles: data.items,
+          isLoadingMore: data.isFetchingNextPage,
+          hasMore: data.hasNextPage,
+          error: data.nextPageError,
+        ),
+      );
+      return .handled;
+    }
+    return .unhandled;
+  }
+
+  @override
+  void onAnyLoading(Emit<FeedState> emit) => emit(const FeedState());
+
+  @override
+  void onAnyError(Object error, StackTrace? stackTrace, Emit<FeedState> emit) =>
+      emit(FeedState(error: error));
+}
+```
+
+## Refreshing and being offline
+
+A background refresh changes the source to `DataRefreshing`. That is a `DataLoaded`, so
+`case DataLoaded(:final data)` keeps matching and the content stays on screen. To show a small
+progress bar meanwhile, read `isRefreshing` in the same pattern.
+
+A refresh that fails changes the source to `DataError`, and `onAnyError` decides what to show.
+`DataError` still carries the previous data. Match it to keep showing that data:
+
+<!-- snippet: packages/trooper_bloc/test/docs/snippets.dart#stale -->
+```dart
+@override
+MatchResult matchSources(Emit<LectureState> emit) {
+  switch (lecture.state) {
+    case DataLoaded(data: final lecture):
+    case DataError(staleData: final lecture?):
+      emit(LectureLoaded(lecture, isBookmarked: false));
+      return .handled;
+    default:
+      return .unhandled;
   }
 }
 ```
 
----
+## What you can rely on
 
-## Testing Utilities
+- **Consistent data.** During one run of `matchSources`, `source.state` does not change, even
+  after an `await`.
+- **The newest data wins.** If a source changes while an async `matchSources` waits, a new run
+  starts and the old one can no longer emit.
+- **One run per change.** Sources that change together lead to one run, not one each.
+- **Errors do not crash the bloc.** An exception in `matchSources` is reported to
+  `BlocObserver.onError` and passed to `onAnyError`.
+- **Closing is safe.** After `close()`, `emit` and `emitEffect` of a `Tubit` do nothing, so a
+  method that still waits for a request does not throw. `add` on a closed `Tloc` throws, as on
+  every `Bloc`.
 
-`package:trooper_bloc/testing.dart` exports `FakeAccessor<T, P>`, allowing you to simulate and manipulate accessor states in unit tests without complex mocks:
+To stop updating while the app is in the background, call `pause()` and `resume()`. A resumed
+bloc shows the current data at once and skips what happened in between.
 
+## Testing
+
+`package:trooper_bloc/testing.dart` contains `FakeAccessor` and `FakeKeyedAccessor`. A fake
+shows the state you give it and counts calls. Let your bloc take an `Accessor`, and it accepts
+both the real resource and the fake:
+
+<!-- snippet: packages/trooper_bloc/test/docs/snippets_test.dart#testing -->
 ```dart
-import 'package:flutter_test/flutter_test.dart';
-import 'package:trooper_bloc/testing.dart';
+group('SearchTubit', () {
+  late FakeAccessor<List<String>, ({String query})> results;
 
-void main() {
-  test('emits loaded state when fake resolves', () async {
-    final fake = FakeAccessor<String, ()>(initialData: 'cached');
-    final bloc = MyTloc(fake);
+  setUp(() => results = FakeAccessor());
 
-    await pumpEventQueue();
-    expect(bloc.state, isA<MyLoadedState>());
+  blocTest<SearchTubit, SearchState>(
+    'shows the results',
+    build: () => SearchTubit(results),
+    act: (tubit) => results.emitData(['Dart']),
+    expect: () => [
+      isA<SearchFound>().having((s) => s.items, 'items', ['Dart']),
+    ],
+  );
 
-    fake.emitData('fresh');
-    await pumpEventQueue();
-    expect((bloc.state as MyLoadedState).data, 'fresh');
+  blocTest<SearchTubit, SearchState>(
+    'shows an error',
+    build: () => SearchTubit(results),
+    act: (tubit) => results.emitError('offline'),
+    expect: () => [isA<SearchFailed>()],
+  );
 
-    await bloc.close();
-  });
-}
+  blocTest<SearchTubit, SearchState>(
+    'starts a search',
+    build: () => SearchTubit(results),
+    act: (tubit) => tubit.search('Dart'),
+    verify: (_) => expect(results.triggerCount, 1),
+  );
+});
 ```
 
----
+In `testWidgets`, close blocs with `addTearDown(bloc.close)`. `await bloc.close()` never
+returns there, because the test clock is stopped. This applies to every bloc.
 
-## Extending `Tloc`, `Tubit` and `TlocEvent`
+## Common mistakes
 
-Extend these classes; do not `implements` them. Implementing them is not supported, and
-new members can be added in minor releases. The internal event `Tloc` uses to emit derived
-states is not exported, but it still reaches `BlocObserver.onEvent` and `onTransition`.
+| Symptom | Cause |
+|---|---|
+| The screen keeps loading | `observe` never loads. Use `watch`, or call `trigger`. |
+| A whole collection stays empty | `controller.lectures` has no request of its own. Watch the entries, such as `controller.lectures[id]`. |
+| A source changes, but nothing happens | It is missing in `sources`. `late final` fields are created when they are first read. |
+| `LateInitializationError` | `sources` or `matchSources` uses a field that the constructor body sets. Set it in the initializer list or as `this.field`. |
+| Uncaught exception after a refresh | `refresh` throws if the request fails. Use `trigger((), forceRefresh: true)`. |
 
----
+## Versions
+
+`trooper` and `trooper_bloc` share the same major version. Symbols are removed only in a major
+release, after having been `@Deprecated` for at least one minor release. See the
+[deprecation policy](https://github.com/ParceApp/trooper#versioning--deprecation).
+
+Extend `Tloc`, `Tubit` and `TlocEvent`; do not `implements` them, because minor releases can add
+members. States derived by a `Tloc` reach `BlocObserver` through an internal event.
 
 ## License
 
-MIT License. See LICENSE for details.
+MIT, see [LICENSE](LICENSE).

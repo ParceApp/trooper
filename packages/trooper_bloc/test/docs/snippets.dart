@@ -1,5 +1,7 @@
 // Code shown in README.md and SKILL.md. The regions are copied from here, so
 // the documentation only contains code that is analyzed and tested.
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trooper_bloc/trooper_bloc.dart';
 
 import '../../example/main.dart';
@@ -144,3 +146,17 @@ class OfflineLectureTubit extends LectureTubit {
 
   // #endregion
 }
+
+Widget lecturePage(LectureController controller) =>
+    // #region provide_tubit
+    BlocProvider(
+      create: (_) => LectureTubit(controller, '42'),
+      child: BlocBuilder<LectureTubit, LectureState>(
+        builder: (context, state) => switch (state) {
+          LectureLoading() => const CircularProgressIndicator(),
+          LectureLoaded(:final lecture) => Text(lecture.title),
+          LectureFailed(:final error) => Text('$error'),
+        },
+      ),
+    );
+// #endregion

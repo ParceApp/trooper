@@ -1,4 +1,5 @@
 import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trooper_bloc/testing.dart';
 import 'package:trooper_bloc/trooper_bloc.dart';
@@ -76,5 +77,15 @@ void main() {
     expect(tubit.state, isA<LectureLoaded>());
     await tubit.close();
     await controller.dispose();
+  });
+
+  testWidgets('the quick start shows the lecture', (tester) async {
+    final controller = LectureController(LectureApi());
+    await tester.pumpWidget(MaterialApp(home: lecturePage(controller)));
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.text('Lecture 42'), findsOneWidget);
   });
 }
