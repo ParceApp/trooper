@@ -19,8 +19,10 @@ void main(List<String> args) {
   final docs = <File>[
     File('README.md'),
     ...Directory('docs/guide').listSync().whereType<File>(),
-    for (final package in Directory('packages').listSync())
+    for (final package in Directory('packages').listSync()) ...[
       File('${package.path}/README.md'),
+      ..._skills(Directory('${package.path}/skills')),
+    ],
   ].where((file) => file.path.endsWith('.md') && file.existsSync());
 
   var checked = 0;
@@ -60,6 +62,14 @@ void main(List<String> args) {
   }
   stdout.writeln('$checked snippets ${fix ? 'updated' : 'up to date'}.');
 }
+
+/// The SKILL.md files of the agent skills a package ships.
+Iterable<File> _skills(Directory directory) => directory.existsSync()
+    ? directory
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('SKILL.md'))
+    : const [];
 
 /// The lines of region [name] in [path], without nested region markers and
 /// without the common indentation.
