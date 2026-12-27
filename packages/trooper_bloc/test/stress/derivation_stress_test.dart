@@ -107,6 +107,36 @@ void main() {
     expect(state, '2');
   });
 
+  test('an invalidated, still watched feed loads again', () async {
+    final pages = QueryTrooper<List<String>, ({() filter, int page})>(
+      namespace: 'pages',
+      fetch: (p) async => ['item ${p.page}'],
+    );
+    final feed = LoadMore<List<String>, (), int>(
+      source: pages,
+      initialPageParam: 0,
+      nextPageParam: (_, _) => null,
+    );
+    final tubit = _FlexTubit((tubit, emit) {
+      if (!tubit.a.hasData) return .unhandled;
+      emit('data');
+      return .handled;
+    }, a: (t) => t.watch(feed));
+    await pumpEventQueue();
+    expect(tubit.state, 'data');
+    final states = <String>[];
+    final sub = tubit.stream.listen(states.add);
+    feed.invalidate();
+    await pumpEventQueue();
+    final state = tubit.state;
+    await sub.cancel();
+    await tubit.close();
+    await feed.dispose();
+    await pages.dispose();
+    expect(state, 'data', reason: 'the screen shows a spinner forever');
+    expect(states, isEmpty, reason: 'invalidate() keeps data visible');
+  });
+
   test('reopening a screen retries a failed uncached query', () async {
     var fetches = 0;
     final query = QueryTrooper<String, ()>(
