@@ -56,6 +56,10 @@ final class StatefulStreamController<T> with LifecycleAware {
       multiStream,
       currentStateProvider: () => _currentState,
       rawBroadcastStream: _broadcastController.stream,
+      observe: (onState) {
+        _observers.add(onState);
+        return () => _observers.remove(onState);
+      },
     );
   }
 
@@ -63,6 +67,7 @@ final class StatefulStreamController<T> with LifecycleAware {
   late final StatefulStream<T> _statefulStream;
   StatefulData<T> _currentState;
   final bool _distinct;
+  final List<void Function(StatefulData<T> state)> _observers = [];
 
   /// The current state held by this controller.
   StatefulData<T> get currentState => _currentState;
@@ -102,6 +107,9 @@ final class StatefulStreamController<T> with LifecycleAware {
 
     _currentState = state;
     _broadcastController.add(state);
+    for (final observer in List.of(_observers)) {
+      observer(state);
+    }
   }
 
   /// Convenience method to emit a [DataLoaded] state.
@@ -124,7 +132,9 @@ final class StatefulStreamController<T> with LifecycleAware {
   void emitInitial() => emit(DataInitial<T>());
 
   /// Closes the controller and terminates the stream.
-  Future<void> close() => _broadcastController.close();
+  ///
+  /// Does not wait for listeners, because a paused one would block it forever.
+  Future<void> close() async => _broadcastController.close().ignore();
 
   @override
   Future<void> dispose() => close();

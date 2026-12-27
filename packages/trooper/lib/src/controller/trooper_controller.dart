@@ -11,6 +11,8 @@ import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/keyed_local_trooper.dart';
 import 'package:trooper/src/core/keyed_stream_trooper.dart';
 import 'package:trooper/src/core/keyed_query_trooper.dart';
+import 'package:trooper/src/core/keyed_trooper.dart';
+import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/core/local_trooper.dart';
 import 'package:trooper/src/core/stream_trooper.dart';
 import 'package:trooper/src/core/trooper_mutation.dart';
@@ -650,31 +652,13 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     ),
   );
 
-  Iterable<LifecycleAware> _allLifecycleChildren({
-    bool reversed = false,
-  }) sync* {
-    final seen = <LifecycleAware>{};
-    final first = reversed ? extraLifecycleChildren.reversed : _managedChildren;
-    final second = reversed
-        ? _managedChildren.reversed
-        : extraLifecycleChildren;
-    for (final child in first) {
-      if (seen.add(child)) yield child;
-    }
-    for (final child in second) {
-      if (seen.add(child)) yield child;
-    }
-  }
+  // Both return copies: a `late final` trooper that is used for the first time
+  // while the children are visited registers itself.
+  List<LifecycleAware> _allLifecycleChildren() =>
+      {..._managedChildren, ...extraLifecycleChildren}.toList();
 
-  Iterable<Invalidatable> _allInvalidatables() sync* {
-    final seen = <Invalidatable>{};
-    for (final inv in _managedInvalidatables) {
-      if (seen.add(inv)) yield inv;
-    }
-    for (final inv in extraInvalidatables) {
-      if (seen.add(inv)) yield inv;
-    }
-  }
+  List<Invalidatable> _allInvalidatables() =>
+      {..._managedInvalidatables, ...extraInvalidatables}.toList();
 
   /// Invalidates all managed [Invalidatable] child components and [extraInvalidatables].
   @override
@@ -697,15 +681,23 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   void clearAll() {
     defaultCache?.clear();
     for (final child in _allLifecycleChildren()) {
-      if (child is KeyedQueryTrooper) {
-        child.clearAll().ignore();
-      } else if (child is KeyedLocalTrooper) {
-        child.clearAll().ignore();
-      } else if (child is KeyedStreamTrooper) {
-        child.clearAll().ignore();
+      if (child is KeyedTrooper) child.clearAll().ignore();
+    }
+    for (final target in _allInvalidatables()) {
+      try {
+        // Unlike invalidate(), this must not load anything again.
+        switch (target) {
+          case Trooper():
+            target.purge();
+          case KeyedTrooper():
+            target.purge();
+          default:
+            target.invalidate();
+        }
+      } catch (error, stackTrace) {
+        Zone.current.handleUncaughtError(error, stackTrace);
       }
     }
-    invalidate();
   }
 
   /// Initializes this controller via [onInit], followed by all managed
@@ -877,45 +869,28 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
       firstStackTrace ??= st;
     }
 
-    final childrenToDispose = _allLifecycleChildren(reversed: true).toList();
+    final children = _allLifecycleChildren().reversed.toList();
     _managedChildren.clear();
     _managedInvalidatables.clear();
 
-    for (final child in childrenToDispose) {
-      try {
-        final result = child.dispose();
-        if (result is Future) {
-          await result;
-        }
-      } catch (e, st) {
-        firstError ??= e;
-        firstStackTrace ??= st;
-      }
-    }
-
-    try {
-      await defaultQueryQueue?.dispose();
-    } catch (e, st) {
-      firstError ??= e;
-      firstStackTrace ??= st;
-    }
-
-    try {
-      await defaultMutationQueue?.dispose();
-    } catch (e, st) {
-      firstError ??= e;
-      firstStackTrace ??= st;
-    }
-
-    try {
-      await defaultCache?.dispose();
-    } catch (e, st) {
-      firstError ??= e;
-      firstStackTrace ??= st;
-    }
+    // Started in order but not awaited one by one, so a child that never
+    // finishes keeps neither its siblings nor the shared resources alive.
+    await Future.wait([
+      for (final resource in <LifecycleAware?>[
+        ...children,
+        defaultQueryQueue,
+        defaultMutationQueue,
+        defaultCache,
+      ])
+        if (resource != null)
+          Future.sync(resource.dispose).catchError((Object e, StackTrace st) {
+            firstError ??= e;
+            firstStackTrace ??= st;
+          }),
+    ]);
 
     if (firstError != null) {
-      Error.throwWithStackTrace(firstError, firstStackTrace!);
+      Error.throwWithStackTrace(firstError!, firstStackTrace!);
     }
   }
 

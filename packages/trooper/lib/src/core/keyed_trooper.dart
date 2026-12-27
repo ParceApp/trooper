@@ -125,10 +125,8 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
 
   /// Builds the unique [QueryKey] for [key] and [parameter] and records the parameter.
   @internal
-  QueryKey buildQueryKey(K key, P parameter) {
-    recordParam(key, parameter);
-    return QueryKey.keyed(namespace, key: key, parameter: parameter);
-  }
+  QueryKey buildQueryKey(K key, P parameter) =>
+      QueryKey.keyed(namespace, key: key, parameter: parameter);
 
   /// Checks whether [parameter] differs from the last parameter used for [key].
   @internal
@@ -234,9 +232,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// are cancelled with a [TrooperCancelledException].
   void invalidateKey(K key) {
     if (isDisposed) return;
-    queryQueue.cancelWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
-    );
+    queryQueue.cancelSlot(namespace, key, reason: 'Key was invalidated');
     final param = lastParams.remove(key);
     if (param != null && telemetry.hasListeners) {
       telemetry.emit(
@@ -259,7 +255,12 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// with a [TrooperCancelledException].
   @override
   void invalidate() {
-    if (isDisposed) return;
+    if (!isDisposed) purge();
+  }
+
+  /// Drops all cached and persisted data without loading it again.
+  @internal
+  void purge() {
     queryQueue.cancelNamespace(namespace);
     for (final key in stream.activeKeys) {
       stream.emitInitial(key);
@@ -307,9 +308,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// those written in earlier sessions.
   Future<void> removeKey(K key) async {
     if (isDisposed) return;
-    queryQueue.cancelWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
-    );
+    queryQueue.cancelSlot(namespace, key, reason: 'Key was removed');
     lastParams.remove(key);
     cache.removeWhere(
       (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
@@ -371,6 +370,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// entries of the namespace (also from earlier sessions), and the stream.
   Future<void> clearAll() async {
     if (isDisposed) return;
+    queryQueue.cancelNamespace(namespace);
     lastParams.clear();
     cache.removeName(namespace);
     purgeStorage();
@@ -382,6 +382,8 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    // A shared queue lives on, so end this trooper's requests and retries.
+    queryQueue.cancelNamespace(namespace, reason: '"$namespace" was disposed');
     lastParams.clear();
     await stream.dispose();
     if (_ownsQueryQueue) {

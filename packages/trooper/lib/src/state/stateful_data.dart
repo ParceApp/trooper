@@ -157,10 +157,12 @@ final class DataInitial<T> extends StatefulData<T> {
 
   @override
   bool operator ==(Object other) =>
-      identical(this, other) || other is DataInitial<T>;
+      identical(this, other) || other is DataInitial;
 
+  // Carries no data, so the type argument must not matter: untyped constants
+  // are DataInitial<Never>.
   @override
-  int get hashCode => runtimeType.hashCode;
+  int get hashCode => (DataInitial).hashCode;
 
   @override
   String toString() => 'DataInitial<$T>()';
@@ -177,10 +179,10 @@ final class DataLoading<T> extends StatefulData<T> {
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is DataLoading<T> && other.progress == progress;
+      other is DataLoading && other.progress == progress;
 
   @override
-  int get hashCode => Object.hash(runtimeType, progress);
+  int get hashCode => Object.hash(DataLoading, progress);
 
   @override
   String toString() => 'DataLoading<$T>(progress: $progress)';

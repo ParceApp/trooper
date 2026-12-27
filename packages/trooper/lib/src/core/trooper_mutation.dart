@@ -5,6 +5,7 @@ import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/mutation_queue.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/effects/trooper_mutation_side_effects.dart';
+import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/data_metadata.dart';
@@ -90,6 +91,7 @@ final class TrooperMutation<T, P extends Parameter>
   final TelemetryHub telemetry;
 
   final StatefulStreamController<T> _streamController;
+  final Set<TrooperCancelToken> _runningTokens = {};
   bool _isDisposed = false;
 
   /// Reactive stream reflecting the lifecycle state of this mutation.
@@ -118,6 +120,13 @@ final class TrooperMutation<T, P extends Parameter>
     final key = QueryKey(namespace, parameter);
 
     return queue.add<T>(() async {
+      // Both may have happened while waiting in the queue.
+      cancelToken?.throwIfCancelled();
+      if (_isDisposed) {
+        throw TrooperCancelledException(
+          message: 'The mutation "$namespace" was disposed before it ran.',
+        );
+      }
       _streamController.emitLoading();
       if (telemetry.hasListeners) {
         telemetry.emit(RequestStartedEvent(key));
@@ -129,13 +138,18 @@ final class TrooperMutation<T, P extends Parameter>
       }
 
       final stopwatch = Stopwatch()..start();
-      final effectiveCancelToken = cancelToken ?? TrooperCancelToken();
+      // Also cancelled by dispose(), which must not cancel the caller's token.
+      final actionToken = TrooperCancelToken();
+      final removeListener = cancelToken?.onCancel(
+        () => actionToken.cancel(reason: cancelToken.reason),
+      );
+      _runningTokens.add(actionToken);
 
       try {
-        final result = await action(parameter, effectiveCancelToken);
+        final result = await action(parameter, actionToken);
         // An action may ignore its token; a cancelled mutation must not
         // apply its result, invalidate targets or report success.
-        effectiveCancelToken.throwIfCancelled();
+        cancelToken?.throwIfCancelled();
         stopwatch.stop();
 
         _streamController.emitData(result);
@@ -153,7 +167,12 @@ final class TrooperMutation<T, P extends Parameter>
         // Invalidate targets declaratively
         if (invalidateOnSuccess != null) {
           for (final target in invalidateOnSuccess!) {
-            target.invalidate();
+            try {
+              target.invalidate();
+            } catch (error, stackTrace) {
+              // The action succeeded; report, and invalidate the others.
+              Zone.current.handleUncaughtError(error, stackTrace);
+            }
           }
         }
 
@@ -186,6 +205,9 @@ final class TrooperMutation<T, P extends Parameter>
         }
 
         rethrow;
+      } finally {
+        removeListener?.call();
+        _runningTokens.remove(actionToken);
       }
     });
   }
@@ -211,6 +233,9 @@ final class TrooperMutation<T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    for (final token in _runningTokens.toList()) {
+      token.cancel(reason: 'The mutation "$namespace" was disposed.');
+    }
     await _streamController.dispose();
     if (_ownsQueue) {
       await queue.dispose();

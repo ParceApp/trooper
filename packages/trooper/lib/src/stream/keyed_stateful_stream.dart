@@ -149,15 +149,30 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Returns an isolated [StatefulStream] for the given [key].
   ///
   /// The stream is lazily initialized if it does not yet exist.
-  StatefulStream<T> streamOf(K key) {
-    final isNew = !_controllers.containsKey(key);
-    final controller = _getOrCreateController(key);
-    if (isNew) {
-      _notifyKeys();
-      _notifyAll();
-    }
-    return controller.stream;
-  }
+  StatefulStream<T> streamOf(K key) => StatefulStream<T>(
+    Stream<StatefulData<T>>.multi((listener) {
+      if (_isClosed) {
+        listener
+          ..addSync(stateOf(key))
+          ..closeSync();
+        return;
+      }
+      final isNew = !_controllers.containsKey(key);
+      final subscription = _getOrCreateController(key).stream.listen(
+        listener.addSync,
+        onError: listener.addErrorSync,
+        onDone: listener.closeSync,
+      );
+      listener.onCancel = subscription.cancel;
+      if (isNew) {
+        _notifyKeys();
+        _notifyAll();
+      }
+    }, isBroadcast: true),
+    currentStateProvider: () => stateOf(key),
+    observe: (onState) =>
+        _getOrCreateController(key).stream.observe(onState) ?? () {},
+  );
 
   /// Returns a stream emitting the entire map of all keys and their states
   /// whenever any single key's state changes.
@@ -236,6 +251,7 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Removes [key] from tracking, closes its isolated stream, and notifies aggregate listeners.
   Future<void> removeKey(K key) async {
     if (_isClosed) return;
+    if (hasKeyListeners(key)) return emitInitial(key);
     final controller = _controllers.remove(key);
     if (controller != null) {
       _notifyKeys();
@@ -247,8 +263,12 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Clears all tracked keys, resets the collection to empty, and awaits closing of all child streams.
   Future<void> clearAll() async {
     if (_isClosed) return;
-    final toClose = _controllers.values.toList();
-    _controllers.clear();
+    final unwatched = [
+      for (final MapEntry(:key, :value) in _controllers.entries)
+        if (!value.hasListeners) key,
+    ];
+    final toClose = [for (final key in unwatched) _controllers.remove(key)!];
+    _controllers.keys.toList().forEach(emitInitial);
     _notifyKeys();
     _notifyAll();
     await Future.wait(toClose.map((c) => c.close()));
@@ -267,12 +287,12 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
     if (_isEmittingAll) {
       scheduleMicrotask(() => _allController.close());
     } else {
-      await _allController.close();
+      _allController.close().ignore();
     }
     if (_isEmittingKeys) {
       scheduleMicrotask(() => _keysController.close());
     } else {
-      await _keysController.close();
+      _keysController.close().ignore();
     }
   }
 

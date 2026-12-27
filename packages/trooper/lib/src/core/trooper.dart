@@ -187,7 +187,12 @@ abstract base class Trooper<T, P extends Parameter>
 
   @override
   void invalidate() {
-    if (isDisposed) return;
+    if (!isDisposed) purge();
+  }
+
+  /// Drops all cached and persisted data without loading it again.
+  @internal
+  void purge() {
     queryQueue.cancelNamespace(namespace);
     cache.removeName(namespace);
     purgeStorage();
@@ -235,8 +240,7 @@ abstract base class Trooper<T, P extends Parameter>
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
     final param = _lastParam;
-    queryQueue.cancelNamespace(namespace);
-    invalidate();
+    purge();
     if (config.refreshAfterChangeDependencies &&
         streamController.hasListeners &&
         param != null) {
@@ -255,6 +259,8 @@ abstract base class Trooper<T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    // A shared queue lives on, so end this trooper's requests and retries.
+    queryQueue.cancelNamespace(namespace, reason: '"$namespace" was disposed');
     await streamController.dispose();
     if (_ownsQueryQueue) {
       await queryQueue.dispose();
