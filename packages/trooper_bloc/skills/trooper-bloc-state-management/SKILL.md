@@ -21,9 +21,12 @@ not export `flutter_bloc`: import that for `BlocProvider`, `BlocBuilder` and `Em
 3. `watch(accessor)` loads. `observe(accessor)` only listens. Neither takes other arguments.
    To follow another resource later, use a field without `final`: `unwatch(x)`, then
    `x = watch(...)`.
-4. Bind a parameter with `at`: `watch(controller.search.at((query: 'dart')))`. Keyed resources use
-   `watch(controller.lectures[id])`. Do not watch a whole keyed collection: nothing loads it.
-5. A resource without keys has one state for all parameters. Use a keyed one to show several.
+4. A key says which object, and each has its own state: `watch(controller.lectures[id])`. IDs,
+   and anything that can be on screen twice, are keys. Do not watch a whole keyed collection:
+   nothing loads it.
+5. A parameter says how to request the object, such as a language or filter. Bind it with
+   `withParams`: `watch(controller.lectures[id].withParams((language: 'de')))`. All parameters
+   share one state, and a new one replaces the data. Never pass an ID as a parameter.
 6. `matchSources` returns `.handled` after emitting and `.unhandled` otherwise. Its return type
    is `MatchResult`; only async implementations need `Future<MatchResult>`.
 7. Do not handle loading and errors in `matchSources`. Return `.unhandled`, and `onAnyError` or
@@ -248,7 +251,7 @@ class FeedTloc extends Tloc<FeedEvent, FeedState> {
   FeedTloc(this.feed) : super(const FeedState());
 
   final LoadMore<List<String>, ({String category}), int> feed;
-  late final pages = watch(feed.at((category: 'tech')));
+  late final pages = watch(feed.withParams((category: 'tech')));
 
   @override
   List<Watched<Object?>> get sources => [pages];

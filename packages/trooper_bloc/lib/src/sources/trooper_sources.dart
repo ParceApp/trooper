@@ -56,10 +56,10 @@ mixin TrooperSources<S> {
   /// Data that is still fresh is used as it is, and several blocs watching the
   /// same resource share one request. If loading fails, [onAnyError] is called.
   ///
-  /// Fill in the parameter of a parameterized resource with `at`:
+  /// Choose an entry by its key, and fill in a parameter with `withParams`:
   /// ```dart
   /// late final user = watch(store.users[id]);
-  /// late final results = watch(store.search.at((query: 'dart')));
+  /// late final lecture = watch(store.lectures[id].withParams((language: 'de')));
   /// ```
   ///
   /// To react to a resource that something else loads, use [observe]. That also

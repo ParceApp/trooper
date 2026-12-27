@@ -71,7 +71,7 @@ class FeedTloc extends Tloc<FeedEvent, FeedState> {
   FeedTloc(this.feed) : super(const FeedState());
 
   final LoadMore<List<String>, ({String category}), int> feed;
-  late final pages = watch(feed.at((category: 'tech')));
+  late final pages = watch(feed.withParams((category: 'tech')));
 
   @override
   List<Watched<Object?>> get sources => [pages];

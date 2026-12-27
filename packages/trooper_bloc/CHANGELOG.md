@@ -21,8 +21,8 @@ The public API is stable and follows semantic versioning (see "Versioning & Depr
 ### Sources and derivation
 
 * **`watch(accessor)`**: loads a resource and derives a new state whenever it changes. Takes only
-  resources without an open parameter; fill it in with `at`:
-  `watch(store.search.at((query: 'dart')))`. A missing or wrong parameter is a compile error.
+  resources without an open parameter; fill it in with `withParams`:
+  `watch(store.lectures[id].withParams((language: 'de')))`. A missing or wrong parameter is a compile error.
 * **`observe(accessor)`**: derives a new state whenever a resource changes, but never loads it.
 * **`unwatch(source)`**: stops watching a source, for example to follow another one.
 * **`Watched<T>`**: synchronous view of a source (`state`, `hasData`, `isLoading`, `isError`,

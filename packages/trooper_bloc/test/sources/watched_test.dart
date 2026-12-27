@@ -65,7 +65,7 @@ void main() {
     test(
       'passively listens to parameterized accessor and receives background updates',
       () async {
-        final fake = FakeAccessor<String, ({int id})>();
+        final fake = FakeAccessor<String, ({String language})>();
         var updateCalls = 0;
         final handle = WatchedHandle<String>(
           accessor: fake,

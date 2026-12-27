@@ -34,12 +34,12 @@ void main() {
       await users.dispose();
     });
 
-    test('follows its key after clearAll', () async {
+    test('follows its key after clear', () async {
       await users[1].get(());
       final tubit = TextTubit([users[1]]);
       await pumpEventQueue();
 
-      await users.clearAll();
+      await users.clear();
       await users[1].get(());
       await pumpEventQueue();
 

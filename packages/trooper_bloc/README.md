@@ -144,10 +144,11 @@ BlocProvider(
 |---|---|
 | load a resource and show it | `watch(controller.settings)` |
 | load one entry of a keyed resource | `watch(controller.lectures[id])` |
-| load with a parameter | `watch(controller.search.at((query: 'dart')))` |
+| load it with a parameter | `watch(controller.lectures[id].withParams((language: 'de')))` |
 | show what something else loads, for example a search | `observe(controller.search)` |
 | reload after pull-to-refresh | `controller.settings.trigger((), forceRefresh: true)` |
 | reload after a write | `invalidateOnSuccess: [settings]` on the mutation |
+| delete everything on logout | `controller.clear()` |
 | follow another entry in the same bloc | `unwatch(lecture)`, then `lecture = watch(controller.lectures[other])` |
 | run `matchSources` again, for example after a filter in the bloc changed | `rederive()` |
 
@@ -155,12 +156,17 @@ BlocProvider(
 share one request. `observe` never sends a request.
 
 `()` is the empty parameter: the resource needs no further input. A resource with a parameter
-does not fit into `watch` until you fill it in with `at`, so a forgotten or misspelled
+does not fit into `watch` until you fill it in with `withParams`, so a forgotten or misspelled
 parameter is a compile error.
 
-A resource without keys has one state, whatever its parameter: after `at((query: 'dart'))` and
-`at((query: 'bloc'))`, both watchers show the result requested last. To show several at the
-same time, use a keyed resource.
+### Key or parameter?
+
+- A **key** says *which* object: `lectures[1]` and `lectures[2]` are two lectures, each with its
+  own state. IDs are keys.
+- A **parameter** says *how* to request it, such as a language, a filter or a page. All parameters
+  of an object share one state, so the data of a new parameter replaces the old data.
+
+If two values can be on screen at the same time, make them keys.
 
 ## Tloc: when you want events
 
@@ -353,7 +359,7 @@ class FeedTloc extends Tloc<FeedEvent, FeedState> {
   FeedTloc(this.feed) : super(const FeedState());
 
   final LoadMore<List<String>, ({String category}), int> feed;
-  late final pages = watch(feed.at((category: 'tech')));
+  late final pages = watch(feed.withParams((category: 'tech')));
 
   @override
   List<Watched<Object?>> get sources => [pages];

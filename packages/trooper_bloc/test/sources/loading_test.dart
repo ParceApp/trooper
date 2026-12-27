@@ -73,9 +73,9 @@ void main() {
       await users.dispose();
     });
 
-    test('loads with the parameter bound by at()', () async {
+    test('loads with the parameter bound by withParams()', () async {
       final search = searchQuery();
-      final tubit = TextTubit([search.at((text: 'dart'))]);
+      final tubit = TextTubit([search.withParams((text: 'dart'))]);
       await pumpEventQueue();
       expect(tubit.state, 'result for dart');
       expect(requests, ['dart']);

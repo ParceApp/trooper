@@ -364,18 +364,20 @@ void main() {
     });
 
     test(
-      'watch accepts a parameterized accessor bound with at() and receives subsequent background updates',
+      'watch accepts a parameterized accessor bound with withParams() and receives subsequent background updates',
       () async {
-        final fake = FakeAccessor<String, ({int id})>(initialData: 'first_id');
+        final fake = FakeAccessor<String, ({String language})>(
+          initialData: 'first',
+        );
         final bloc = ParameterizedTloc(fake);
         await pumpEventQueue();
 
-        expect((bloc.state as TestLoadedState).data, 'first_id');
+        expect((bloc.state as TestLoadedState).data, 'first');
 
-        fake.emitData('second_id');
+        fake.emitData('second');
         await pumpEventQueue();
 
-        expect((bloc.state as TestLoadedState).data, 'second_id');
+        expect((bloc.state as TestLoadedState).data, 'second');
 
         await bloc.close();
       },
@@ -598,11 +600,13 @@ class MinimalTloc extends Tloc<TestEvent, int> {
 class ParameterizedTloc extends Tloc<TestEvent, TestState> {
   ParameterizedTloc(this.accessor) : super(const TestLoadingState());
 
-  final FakeAccessor<String, ({int id})> accessor;
+  final FakeAccessor<String, ({String language})> accessor;
   late final Watched<String> item;
 
   @override
-  List<Watched<Object?>> get sources => [item = watch(accessor.at((id: 1)))];
+  List<Watched<Object?>> get sources => [
+    item = watch(accessor.withParams((language: 'de'))),
+  ];
 
   @override
   FutureOr<MatchResult> matchSources(Emit<TestState> emit) {
