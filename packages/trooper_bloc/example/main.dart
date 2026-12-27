@@ -27,7 +27,7 @@ class LectureController extends TrooperController {
     fetch: (id, _) => api.lecture(id),
   );
 
-  late final bookmarks = local<Set<String>, ()>(
+  late final bookmarks = local<Set<String>>(
     namespace: 'bookmarks',
     initialValue: const {},
   );
@@ -166,7 +166,6 @@ class LectureTloc extends Tloc<LectureEvent, LectureState>
       final isBookmarked = ids.contains(id);
       controller.bookmarks.set(
         isBookmarked ? ids.difference({id}) : {...ids, id},
-        (),
       );
       emitEffect(
         ShowMessage(isBookmarked ? 'Bookmark removed' : 'Bookmark added'),

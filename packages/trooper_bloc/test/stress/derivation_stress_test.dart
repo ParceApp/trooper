@@ -7,7 +7,7 @@ import 'package:trooper_bloc/trooper_bloc.dart';
 
 import '../helpers/text_blocs.dart';
 
-LocalTrooper<String, ()> local(String name) =>
+LocalTrooper<String> local(String name) =>
     LocalTrooper(namespace: name, initialValue: '0');
 
 void main() {
@@ -18,9 +18,9 @@ void main() {
     final states = <String>[];
     final sub = tubit.stream.listen(states.add);
     source
-      ..set('1', ())
-      ..set('2', ())
-      ..set('3', ());
+      ..set('1')
+      ..set('2')
+      ..set('3');
     await pumpEventQueue();
     await sub.cancel();
     await tubit.close();
@@ -36,9 +36,9 @@ void main() {
     final sub = tubit.stream.listen(states.add);
     tubit.pause();
     source
-      ..set('1', ())
-      ..set('2', ())
-      ..set('3', ());
+      ..set('1')
+      ..set('2')
+      ..set('3');
     tubit.resume();
     await pumpEventQueue();
     await sub.cancel();
@@ -48,10 +48,10 @@ void main() {
   });
 
   test('a collection and one of its keys never disagree', () async {
-    final users = KeyedLocalTrooper<int, String, ()>(
+    final users = KeyedLocalTrooper<int, String>(
       namespace: 'users',
       initialValue: '',
-    )..setKey(1, 'old', ());
+    )..setKey(1, 'old');
     final tubit = _FlexTubit(
       (tubit, emit) {
         emit('${tubit.a.dataOrNull} ${tubit.b.dataOrNull}');
@@ -63,7 +63,7 @@ void main() {
     await pumpEventQueue();
     final states = <String>[];
     final sub = tubit.stream.listen(states.add);
-    users.setKey(1, 'new', ());
+    users.setKey(1, 'new');
     await pumpEventQueue();
     await sub.cancel();
     await tubit.close();
@@ -97,7 +97,7 @@ void main() {
     final tubit = TextTubit([counter]);
     await pumpEventQueue();
     void increment() =>
-        counter.set('${int.parse(tubit.watched.single.dataOrNull!) + 1}', ());
+        counter.set('${int.parse(tubit.watched.single.dataOrNull!) + 1}');
     increment();
     increment();
     await pumpEventQueue();
@@ -194,7 +194,7 @@ void main() {
       listed: (t) => [t.a],
     );
     await pumpEventQueue();
-    details.set('1', ());
+    details.set('1');
     await pumpEventQueue();
     gate.complete();
     await pumpEventQueue();
@@ -231,10 +231,10 @@ void main() {
   });
 
   test('a disposed collection keeps its last state', () async {
-    final users = KeyedLocalTrooper<int, String, ()>(
+    final users = KeyedLocalTrooper<int, String>(
       namespace: 'users',
       initialValue: '',
-    )..setKey(1, 'Ada', ());
+    )..setKey(1, 'Ada');
     final tubit = _FlexTubit((tubit, emit) {
       if (!tubit.a.hasData) return .unhandled;
       emit('${tubit.a.dataOrNull}');

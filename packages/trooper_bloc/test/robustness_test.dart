@@ -176,7 +176,7 @@ void main() {
   });
 
   test('Tloc emits derived states in order under rapid updates', () async {
-    final source = LocalTrooper<String, ()>(
+    final source = LocalTrooper<String>(
       namespace: 'counter',
       initialValue: '0',
     );
@@ -186,7 +186,7 @@ void main() {
     final sub = tloc.stream.listen((state) => emitted.add(int.parse(state)));
 
     for (var i = 1; i <= 200; i++) {
-      source.set('$i', ());
+      source.set('$i');
       if (i.isEven) await null;
     }
     await pumpEventQueue();

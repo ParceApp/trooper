@@ -135,7 +135,6 @@ class LectureTloc extends Tloc<LectureEvent, LectureState>
       final isBookmarked = ids.contains(id);
       controller.bookmarks.set(
         isBookmarked ? ids.difference({id}) : {...ids, id},
-        (),
       );
       emitEffect(
         ShowMessage(isBookmarked ? 'Bookmark removed' : 'Bookmark added'),
