@@ -168,7 +168,7 @@ Trooper supports two pagination styles: classic numbered pages and load more (in
 
 ### Classic Pages
 
-Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh, and its default `forward` conflict policy drops the stale result when users tap through pages quickly:
+Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh. When users tap through pages quickly, the stream shows only the page they asked for last:
 
 ```dart
 class ArticleController extends TrooperController {
@@ -326,10 +326,10 @@ class UserFeatureController extends TrooperController {
    - Keyed troopers use `query.currentKey(key)` and `query.currentKeyData(key)` to inspect an individual key.
 2. **`eager` Defaults to `false`**:
    - `trooper.watch()` does not trigger a network call. Pass both `initialParameter` and `eager: true` (for `P == ()`: `watch(initialParameter: (), eager: true)`); without `initialParameter`, `eager` has no effect.
-3. **Invalidation Scope**:
-   - `trooper.invalidate()` clears all cache entries for that namespace across all parameters.
-   - `keyedTrooper.invalidate()` clears all keys and parameters in that namespace.
-   - `keyedTrooper.invalidateKey(key)` clears that specific key across all parameters.
+3. **Invalidate or clear**:
+   - `invalidate()` means "the server has newer data": it drops cache and storage of the namespace for all parameters and loads again if someone watches. The old data stays visible as `DataRefreshing`. `keyed.invalidateKey(key)` does this for one key.
+   - `controller.clearAll()` means "forget everything", e.g. on logout: nothing is loaded again. Do not use `invalidateOnSuccess: [this]` for a logout.
+   - `controller.invalidate()` and `didChangeDependencies()` leave local troopers alone.
 4. **Named Parameters for Optionals**:
    - Always use named parameters for optional arguments (e.g. `cancel({String? reason})`, `watch({P? initialParameter, bool eager = false})`).
 5. **Class Naming Consistency**:
@@ -337,12 +337,13 @@ class UserFeatureController extends TrooperController {
    - Always use `KeyedQueryTrooper` (not `KeyedTrooperQuery`).
 6. **Keyed access**:
    - Read a single key through the subscript operator: `keyed[id].get(())` returns via an `Accessor<T, P>`. There is no `key(id)` alias.
+   - `accessor.at(parameter)` binds the parameter and returns an `Accessor<T, ()>` for widgets and blocs. A query without a key still has one state: use a keyed query to show several parameters at once.
 7. **After `dispose()`**:
    - Loading, writing, emitting, connecting, executing and watching throw a `StateError`; `current()`/`currentData()` return the last state; `invalidate()` and lifecycle calls are no-ops.
 8. **Open-ended catalogues**:
    - `TrooperEvent` and `TrooperException` can gain subtypes in minor releases: give every `switch` over them a default case. Codec failures are `TrooperCodecException`, backend failures `TrooperStorageException`.
 9. **Testing**:
-   - Concrete troopers are `final` and cannot be mocked with `implements`. Depend on `Accessor`/`KeyedAccessor` and use `FakeAccessor` (`package:trooper_bloc/testing.dart`), or use a real controller with a fake API.
+   - Concrete troopers are `final` and cannot be mocked with `implements`. Depend on `Accessor`/`KeyedAccessor` and use `FakeAccessor` or `FakeKeyedAccessor` (`package:trooper/testing.dart`), or use a real controller with a fake API.
 10. **`StorageBackend`** has exactly `read`, `write`, `delete` (returns `Future<void>`) and `getAllKeys`. Methods may throw; Trooper reports and continues without L2.
 
 ---
