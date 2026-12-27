@@ -273,7 +273,7 @@ void main() {
       expect(value, 'page-2');
     });
 
-    test('S-15 clearAll stops a key that is still connecting', () async {
+    test('S-15 clear stops a key that is still connecting', () async {
       final gate = Completer<Stream<int>>();
       final source = StreamController<int>.broadcast();
       final t = KeyedStreamTrooper<int, int, ()>(
@@ -283,7 +283,7 @@ void main() {
       );
       t.connectKey(1, ()).ignore();
       await settle();
-      await t.clearAll();
+      await t.clear();
       gate.complete(source.stream);
       await settle();
       final (keys, open) = (t.activeKeys, source.hasListener);

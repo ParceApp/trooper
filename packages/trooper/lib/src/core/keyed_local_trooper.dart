@@ -470,34 +470,14 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
       ? stream.stateOf(key).dataOrNull
       : initialValueFactory(key);
 
-  /// Drops the cached and persisted values of [keys] and shows their initial
-  /// values again.
+  /// Does nothing: local state is never out of date. Use [removeKeys] or
+  /// [clear] to delete it.
   @override
-  void invalidateKeys(Iterable<K> keys) {
-    if (isDisposed) return;
-    final all = keys.toSet();
-    super.invalidateKeys(all);
-    _forgetUnwatched(all);
-    _hydratedKeys.removeAll(all);
-    all.forEach(_hydrationTokens.remove);
-  }
+  void invalidateKeys(Iterable<K> keys) {}
 
-  /// Drops all cached and persisted values and shows the initial values again.
+  /// Does nothing, see [invalidateKeys].
   @override
-  void invalidate() {
-    if (isDisposed) return;
-    super.invalidate();
-    _forgetUnwatched(stream.activeKeys);
-    _hydratedKeys.clear();
-    _hydrationTokens.clear();
-  }
-
-  /// Removes [keys] nobody listens to, so that collections do not list an entry
-  /// that only has its initial value.
-  void _forgetUnwatched(Set<K> keys) => stream.removeKeys([
-    for (final key in keys)
-      if (!stream.hasKeyListeners(key)) key,
-  ]).ignore();
+  void invalidate() {}
 
   @override
   Future<void> removeKeys(Iterable<K> keys) async {
@@ -509,11 +489,11 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   }
 
   @override
-  Future<void> clearAll() async {
+  Future<void> clear() async {
     if (isDisposed) return;
     _hydratedKeys.clear();
     _hydrationTokens.clear();
-    await super.clearAll();
+    await super.clear();
   }
 
   /// Does nothing: local state has no source that could give another answer,
