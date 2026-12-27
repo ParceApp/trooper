@@ -133,7 +133,7 @@ void main() {
     testWidgets('shows null as data', (tester) async {
       await tester.show(TrooperBuilder(c.session, data: text));
       expect(find.text('Ann'), findsOneWidget);
-      c.session.set(null, ());
+      c.session.set(null);
       await tester.pump();
       await tester.pump();
       expect(find.text('null'), findsOneWidget);
@@ -335,9 +335,9 @@ void main() {
           data: builds.text(),
         ),
       );
-      c.cart.set(['a'], ());
+      c.cart.set(['a']);
       await tester.pumpAndSettle();
-      c.cart.set(['b'], ());
+      c.cart.set(['b']);
       await tester.pumpAndSettle();
       expect(find.text('1'), findsOneWidget);
       expect(builds.count, 2);
@@ -373,7 +373,7 @@ void main() {
     testWidgets('select() uses the closure of the latest build', (
       tester,
     ) async {
-      c.cart.set(['a', 'b'], ());
+      c.cart.set(['a', 'b']);
       for (final index in [0, 1]) {
         await tester.show(
           TrooperBuilder(c.cart.select((cart) => cart[index]), data: text),

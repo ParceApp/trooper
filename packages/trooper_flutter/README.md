@@ -132,7 +132,7 @@ class LibraryController extends TrooperController {
   );
 
   /// The books on the wish list of this device.
-  late final wishList = local<Set<int>, ()>(
+  late final wishList = local<Set<int>>(
     namespace: 'wish-list',
     initialValue: const {},
   );
@@ -140,7 +140,6 @@ class LibraryController extends TrooperController {
   /// Puts a book on the wish list, or takes it off.
   void toggleWish(int id) => wishList.update(
     (wishes) => wishes.contains(id) ? wishes.difference({id}) : {...wishes, id},
-    (),
   );
 }
 ```
@@ -329,12 +328,9 @@ State that never leaves the device needs no mutation. Change it with `set` or `u
 
 <!-- snippet: packages/trooper_flutter/example/lib/readme_snippets.dart#local -->
 ```dart
-late final session = local<String?, ()>(
-  namespace: 'session',
-  initialValue: null,
-);
+late final session = local<String?>(namespace: 'session', initialValue: null);
 
-void login(String name) => session.set(name, ());
+void login(String name) => session.set(name);
 
 /// Deletes all data, so the next user never sees it. The session is `null`.
 void logout() => clear();

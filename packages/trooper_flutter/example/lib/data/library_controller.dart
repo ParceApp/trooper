@@ -52,7 +52,7 @@ class LibraryController extends TrooperController {
   );
 
   /// The books on the wish list of this device.
-  late final wishList = local<Set<int>, ()>(
+  late final wishList = local<Set<int>>(
     namespace: 'wish-list',
     initialValue: const {},
   );
@@ -60,7 +60,6 @@ class LibraryController extends TrooperController {
   /// Puts a book on the wish list, or takes it off.
   void toggleWish(int id) => wishList.update(
     (wishes) => wishes.contains(id) ? wishes.difference({id}) : {...wishes, id},
-    (),
   );
 }
 

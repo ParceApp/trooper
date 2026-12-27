@@ -36,7 +36,7 @@ class StressController extends TrooperController {
     config: _config,
     releaseUnwatchedKeys: true,
   );
-  late final count = local<int, ()>(namespace: 'count', initialValue: 0);
+  late final count = local<int>(namespace: 'count', initialValue: 0);
   late final _page = query<List<String>, ({() filter, int page})>(
     namespace: 'pages',
     fetch: (p) async => [await api('u$user page ${p.page}')],
@@ -143,7 +143,7 @@ void main() {
           case 5:
             c.items.invalidate();
           case 6:
-            c.count.update((n) => n + 1, ());
+            c.count.update((n) => n + 1);
           case 7:
             c.feed.reload().ignore();
           case 8:

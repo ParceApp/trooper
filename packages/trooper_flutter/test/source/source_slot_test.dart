@@ -154,7 +154,7 @@ void main() {
     testWidgets('clear() returns local state to its initial value', (
       tester,
     ) async {
-      c.cart.set(['a'], ());
+      c.cart.set(['a']);
       await tester.show(TrooperBuilder(c.cart, data: text));
       await tester.pumpAndSettle();
       expect(find.text('[a]'), findsOneWidget);

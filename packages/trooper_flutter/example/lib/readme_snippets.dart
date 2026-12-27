@@ -75,12 +75,9 @@ class ArchivePage extends StatelessWidget {
 
 class SessionController extends TrooperController {
   // #region local
-  late final session = local<String?, ()>(
-    namespace: 'session',
-    initialValue: null,
-  );
+  late final session = local<String?>(namespace: 'session', initialValue: null);
 
-  void login(String name) => session.set(name, ());
+  void login(String name) => session.set(name);
 
   /// Deletes all data, so the next user never sees it. The session is `null`.
   void logout() => clear();

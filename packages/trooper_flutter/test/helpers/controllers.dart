@@ -86,11 +86,11 @@ class ShopController extends TrooperController {
     fetch: (id, _) => api('item $id'),
     config: config,
   );
-  late final cart = local<List<String>, ()>(
+  late final cart = local<List<String>>(
     namespace: 'cart',
     initialValue: const [],
   );
-  late final session = local<String?, ()>(
+  late final session = local<String?>(
     namespace: 'session',
     initialValue: 'Ann',
   );
