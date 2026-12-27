@@ -58,8 +58,8 @@ void main() {
 
   test('invalidate() keeps local values, clear() resets them', () async {
     final c = _Editor();
-    c.draft.set('text', ());
-    c.drafts.setKey(1, 'text', ());
+    c.draft.set('text');
+    c.drafts.setKey(1, 'text');
     c.invalidate();
     expect(c.draft.currentData(), 'text');
     expect(c.drafts.currentKeyData(1), 'text');
@@ -136,8 +136,8 @@ class _WithCache extends TrooperController {
 }
 
 class _Editor extends TrooperController {
-  late final draft = local<String, ()>(namespace: 'draft', initialValue: '');
-  late final drafts = keyedLocal<int, String, ()>(
+  late final draft = local<String>(namespace: 'draft', initialValue: '');
+  late final drafts = keyedLocal<int, String>(
     namespace: 'drafts',
     initialValue: '',
   );

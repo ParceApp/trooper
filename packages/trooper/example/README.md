@@ -100,14 +100,14 @@ import 'package:trooper/trooper.dart';
 
 class CounterController extends TrooperController {
   // Local state container initialized to 0
-  late final count = local<int, ()>(
+  late final count = local<int>(
     namespace: 'counter_value',
     initialValue: 0,
   );
 
-  void increment() => count.update((val) => val + 1, const ());
-  void decrement() => count.update((val) => val - 1, const ());
-  void reset() => count.reset(const ());
+  void increment() => count.update((val) => val + 1);
+  void decrement() => count.update((val) => val - 1);
+  void reset() => count.reset();
 }
 
 void main() async {
@@ -115,7 +115,7 @@ void main() async {
   await controller.initialize();
 
   // Watch state changes
-  controller.count.watch(initialParameter: ()).listen((state) {
+  controller.count.watch().listen((state) {
     if (state case DataLoaded(:final data)) {
       print('Current count: $data');
     }

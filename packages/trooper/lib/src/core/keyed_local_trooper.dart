@@ -9,7 +9,6 @@ import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/telemetry/trooper_event.dart';
-import 'package:trooper/types/parameter.dart';
 
 /// A [KeyedTrooper] managing in-memory mutable local application or UI state per key.
 ///
@@ -21,7 +20,7 @@ import 'package:trooper/types/parameter.dart';
 ///
 /// ### Example:
 /// ```dart
-/// final drafts = KeyedLocalTrooper<String, String, ()>(
+/// final drafts = KeyedLocalTrooper<String, String>(
 ///   namespace: 'chat_drafts',
 ///   initialValue: '',
 ///   codec: TrooperCodec.string,
@@ -29,20 +28,20 @@ import 'package:trooper/types/parameter.dart';
 ///
 /// // Access single chat draft via subscript operator:
 /// final chatDraft = drafts['room-101'];
-/// print(chatDraft.currentData(())); // ''
+/// print(chatDraft.currentData()); // ''
 ///
 /// // Mutate:
-/// drafts.setKey('room-101', 'Hello world', ());
-/// drafts.updateKey('room-101', (text) => '$text!', ());
-/// drafts.resetKey('room-101', ());
+/// drafts.setKey('room-101', 'Hello world');
+/// drafts.updateKey('room-101', (text) => '$text!');
+/// drafts.resetKey('room-101');
 ///
 /// // Watch all drafts:
 /// drafts.watchAll().listen((map) {
 ///   print('Active drafts: ${map.length}');
 /// });
 /// ```
-final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
-    extends KeyedTrooper<K, T, P> {
+final class KeyedLocalTrooper<K extends Object, T>
+    extends KeyedTrooper<K, T, ()> {
   /// Creates a [KeyedLocalTrooper] with a static [initialValue] for all keys.
   KeyedLocalTrooper({
     required super.namespace,
@@ -77,6 +76,9 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     metadata: DataMetadata.now(source: DataSource.local),
   );
 
+  // Local state is loaded from nowhere, so it has no parameter.
+  static const _none = ();
+
   /// Function generating baseline initial value for any given key.
   final T Function(K key) initialValueFactory;
 
@@ -99,8 +101,8 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
 
   /// Convenient subscript operator to acquire a bound [Accessor] for [key].
   @override
-  Accessor<T, P> operator [](K key) =>
-      _KeyedLocalBoundAccessor<K, T, P>(this, key);
+  Accessor<T, ()> operator [](K key) =>
+      _KeyedLocalBoundAccessor<K, T>(this, key);
 
   /// Updates the local state for [key] to [value] and returns the updated value.
   ///
@@ -111,11 +113,11 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// read that is still running is discarded and no new one starts. To build
   /// [value] from persisted state, await [getKey] first; otherwise the persisted
   /// state is replaced without having been seen.
-  T setKey(K key, T value, P parameter) {
+  T setKey(K key, T value) {
     ensureNotDisposed('setKey');
     _hydratedKeys.add(key);
-    recordParam(key, parameter);
-    final qKey = buildQueryKey(key, parameter);
+    recordParam(key, _none);
+    final qKey = buildQueryKey(key, _none);
 
     cache.put(
       qKey,
@@ -131,7 +133,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
       telemetry.emit(DataSetEvent(qKey, source: DataSource.local));
     }
 
-    runSideEffect(() => sideEffects?.onData?.call(key, value, parameter));
+    runSideEffect(() => sideEffects?.onData?.call(key, value, _none));
 
     final storage = storageFor(qKey);
     final currentCodec = codec;
@@ -163,9 +165,9 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// Sets [value] for [key] in memory and awaits asynchronous persistence to [StorageBackend],
   /// throwing a [TrooperStorageException] if writing to persistent storage fails
   /// or a [TrooperCodecException] if the codec cannot encode [value].
-  Future<T> setKeyAsync(K key, T value, P parameter) async {
-    setKey(key, value, parameter);
-    final qKey = buildQueryKey(key, parameter);
+  Future<T> setKeyAsync(K key, T value) async {
+    setKey(key, value);
+    final qKey = buildQueryKey(key, _none);
     final storage = storageFor(qKey);
     final currentCodec = codec;
     if (storage != null && currentCodec != null) {
@@ -199,21 +201,21 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// Before hydration the current value is not yet the persisted one, and the
   /// result replaces it as described on [setKey]. Await [getKey] first to
   /// transform persisted state.
-  T updateKey(K key, T Function(T current) transform, P parameter) {
+  T updateKey(K key, T Function(T current) transform) {
     final current = currentKeyData(key) ?? initialValueFactory(key);
     final updated = transform(current);
-    setKey(key, updated, parameter);
+    setKey(key, updated);
     return updated;
   }
 
   /// Resets the state for [key] back to its initial value, deletes persistent storage,
   /// and returns the initial value.
-  T resetKey(K key, P parameter) {
+  T resetKey(K key) {
     ensureNotDisposed('resetKey');
     final initial = initialValueFactory(key);
-    setKey(key, initial, parameter);
+    setKey(key, initial);
 
-    final qKey = buildQueryKey(key, parameter);
+    final qKey = buildQueryKey(key, _none);
     final storage = storageFor(qKey);
     if (storage != null) {
       deleteStored(storage, qKey);
@@ -223,9 +225,9 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
 
   /// Resets state for [key] back to its initial value and awaits deletion from persistent storage,
   /// throwing a [TrooperStorageException] if storage deletion fails.
-  Future<T> resetKeyAsync(K key, P parameter) async {
-    resetKey(key, parameter);
-    final qKey = buildQueryKey(key, parameter);
+  Future<T> resetKeyAsync(K key) async {
+    resetKey(key);
+    final qKey = buildQueryKey(key, _none);
     final storage = storageFor(qKey);
     if (storage != null) {
       try {
@@ -244,18 +246,13 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// Resets all currently tracked keys back to their initial values.
   void resetAll() {
     ensureNotDisposed('resetAll');
-    for (final key in activeKeys) {
-      final param = lastParamOf(key);
-      if (param != null) {
-        resetKey(key, param);
-      }
-    }
+    activeKeys.forEach(resetKey);
   }
 
   /// Sets multiple key-value pairs in memory and fires asynchronous persistence for each.
-  Map<K, T> setAll(Map<K, T> entries, P parameter) {
+  Map<K, T> setAll(Map<K, T> entries) {
     entries.forEach((key, value) {
-      setKey(key, value, parameter);
+      setKey(key, value);
     });
     return entries;
   }
@@ -263,28 +260,26 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// Sets multiple key-value pairs in memory and awaits asynchronous persistence for all of them.
   ///
   /// Throws a [TrooperStorageException] if writing to persistent storage fails for any entry.
-  Future<Map<K, T>> setAllAsync(Map<K, T> entries, P parameter) async {
-    await Future.wait(
-      entries.entries.map((e) => setKeyAsync(e.key, e.value, parameter)),
-    );
+  Future<Map<K, T>> setAllAsync(Map<K, T> entries) async {
+    await Future.wait(entries.entries.map((e) => setKeyAsync(e.key, e.value)));
     return entries;
   }
 
   /// Updates multiple keys using their corresponding [transforms] functions.
-  Map<K, T> updateAll(Map<K, T Function(T current)> transforms, P parameter) {
+  Map<K, T> updateAll(Map<K, T Function(T current)> transforms) {
     final results = <K, T>{};
     transforms.forEach((key, transform) {
-      results[key] = updateKey(key, transform, parameter);
+      results[key] = updateKey(key, transform);
     });
     return results;
   }
 
   /// Resets the specified [keys] back to their initial values, deletes persistent storage,
   /// and returns a map of their initial values.
-  Map<K, T> resetKeys(Iterable<K> keys, P parameter) {
+  Map<K, T> resetKeys(Iterable<K> keys) {
     final results = <K, T>{};
     for (final key in keys) {
-      results[key] = resetKey(key, parameter);
+      results[key] = resetKey(key);
     }
     return results;
   }
@@ -292,33 +287,31 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// Resets the specified [keys] back to their initial values and awaits deletion from persistent storage.
   ///
   /// Throws a [TrooperStorageException] if storage deletion fails.
-  Future<Map<K, T>> resetKeysAsync(Iterable<K> keys, P parameter) async {
+  Future<Map<K, T>> resetKeysAsync(Iterable<K> keys) async {
     final keyList = keys.toList();
-    final results = await Future.wait(
-      keyList.map((k) => resetKeyAsync(k, parameter)),
-    );
+    final results = await Future.wait(keyList.map((k) => resetKeyAsync(k)));
     return Map<K, T>.fromIterables(keyList, results);
   }
 
   @override
   Future<Map<K, T>> getAll(
     Iterable<K> keys,
-    P parameter, {
+    () parameter, {
     bool forceRefresh = false,
   }) async {
     final keyList = keys.toList();
     final results = await Future.wait(
-      keyList.map((k) => getKey(k, parameter, forceRefresh: forceRefresh)),
+      keyList.map((k) => getKey(k, forceRefresh: forceRefresh)),
     );
     return Map<K, T>.fromIterables(keyList, results);
   }
 
   /// Reads the value for [key], returning cached data if fresh, hydrating from L2
   /// storage if configured, or falling back to [initialValueFactory].
-  Future<T> getKey(K key, P parameter, {bool forceRefresh = false}) async {
+  Future<T> getKey(K key, {bool forceRefresh = false}) async {
     ensureNotDisposed('getKey');
-    recordParam(key, parameter);
-    final qKey = buildQueryKey(key, parameter);
+    recordParam(key, _none);
+    final qKey = buildQueryKey(key, _none);
 
     // 1. Check L1 Memory Cache (local state is always kept in memory)
     if (!forceRefresh) {
@@ -374,9 +367,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
               );
             }
             stream.emitData(key, decoded, metadata: entry.metadata);
-            runSideEffect(
-              () => sideEffects?.onData?.call(key, decoded, parameter),
-            );
+            runSideEffect(() => sideEffects?.onData?.call(key, decoded, _none));
             _hydratedKeys.add(key);
             return decoded;
           }
@@ -409,46 +400,36 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   }
 
   /// Refreshes the value for [key] by re-reading from storage.
-  Future<T> refreshKey(K key, P parameter) =>
-      getKey(key, parameter, forceRefresh: true);
+  Future<T> refreshKey(K key) => getKey(key, forceRefresh: true);
 
   /// Triggers reading or hydrating data for [key] without awaiting the result.
-  void triggerKey(K key, P parameter, {bool forceRefresh = false}) {
+  void triggerKey(K key, {bool forceRefresh = false}) {
     ensureNotDisposed('triggerKey');
-    getKey(key, parameter, forceRefresh: forceRefresh).ignore();
+    getKey(key, forceRefresh: forceRefresh).ignore();
   }
 
   /// Watches state updates for a single [key].
-  StatefulStream<T> watchKey(K key, {P? initialParameter, bool eager = false}) {
+  ///
+  /// With [eager], a persisted value is read from storage right away.
+  StatefulStream<T> watchKey(K key, {bool eager = false}) {
     ensureNotDisposed('watchKey');
     if (!stream.containsKey(key)) {
-      final initial = initialValueFactory(key);
-      if (initialParameter != null) {
-        recordParam(key, initialParameter);
-        final qKey = buildQueryKey(key, initialParameter);
-        cache.put(
-          qKey,
-          initial,
-          timeToLive: config.timeToLive,
-          source: DataSource.local,
-        );
-        final entry = cache.getEntry<T>(qKey);
-        stream.emitData(key, initial, metadata: entry?.metadata);
-      } else {
-        stream.emitData(
-          key,
-          initial,
-          metadata: DataMetadata.now(source: DataSource.local),
-        );
-      }
+      recordParam(key, _none);
+      final qKey = buildQueryKey(key, _none);
+      cache.put(
+        qKey,
+        initialValueFactory(key),
+        timeToLive: config.timeToLive,
+        source: DataSource.local,
+      );
+      stream.emit(key, _initialStateOf(key));
     }
 
     if (eager &&
-        initialParameter != null &&
         !_hydratedKeys.contains(key) &&
         config.storage != null &&
         codec != null) {
-      getKey(key, initialParameter).ignore();
+      getKey(key).ignore();
     }
 
     return stream.streamOf(key);
@@ -508,16 +489,15 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   }
 }
 
-class _KeyedLocalBoundAccessor<K extends Object, T, P extends Parameter>
-    implements Accessor<T, P> {
+class _KeyedLocalBoundAccessor<K extends Object, T> implements Accessor<T, ()> {
   const _KeyedLocalBoundAccessor(this._parent, this._key);
-  final KeyedLocalTrooper<K, T, P> _parent;
+  final KeyedLocalTrooper<K, T> _parent;
   final K _key;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
-      other is _KeyedLocalBoundAccessor<K, T, P> &&
+      other is _KeyedLocalBoundAccessor<K, T> &&
           identical(other._parent, _parent) &&
           other._key == _key;
 
@@ -528,19 +508,19 @@ class _KeyedLocalBoundAccessor<K extends Object, T, P extends Parameter>
   StatefulStream<T> get stream => _parent.stream.streamOf(_key);
 
   @override
-  StatefulStream<T> watch({P? initialParameter, bool eager = false}) =>
-      _parent.watchKey(_key, initialParameter: initialParameter, eager: eager);
+  StatefulStream<T> watch({()? initialParameter, bool eager = false}) =>
+      _parent.watchKey(_key, eager: eager);
 
   @override
-  Future<T> get(P parameter, {bool forceRefresh = false}) =>
-      _parent.getKey(_key, parameter, forceRefresh: forceRefresh);
+  Future<T> get(() parameter, {bool forceRefresh = false}) =>
+      _parent.getKey(_key, forceRefresh: forceRefresh);
 
   @override
-  void trigger(P parameter, {bool forceRefresh = false}) =>
-      _parent.triggerKey(_key, parameter, forceRefresh: forceRefresh);
+  void trigger(() parameter, {bool forceRefresh = false}) =>
+      _parent.triggerKey(_key, forceRefresh: forceRefresh);
 
   @override
-  Future<T> refresh(P parameter) => _parent.refreshKey(_key, parameter);
+  Future<T> refresh(() parameter) => _parent.refreshKey(_key);
 
   @override
   StatefulData<T> current() => _parent.currentKey(_key);

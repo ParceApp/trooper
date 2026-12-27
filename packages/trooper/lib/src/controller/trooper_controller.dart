@@ -425,23 +425,23 @@ abstract class TrooperController
   ///
   /// ```dart
   /// class SettingsController extends TrooperController {
-  ///   late final theme = local<String, ()>(
+  ///   late final theme = local<String>(
   ///     namespace: 'theme',
   ///     initialValue: 'system',
   ///   );
   /// }
   /// ```
-  LocalTrooper<T, P> local<T, P extends Record>({
+  LocalTrooper<T> local<T>({
     required String namespace,
     required T initialValue,
     TrooperCodec<T>? codec,
     TrooperConfig? config,
-    TrooperSideEffects<T, P>? sideEffects,
+    TrooperSideEffects<T, ()>? sideEffects,
     CacheStore? cache,
     TrooperQueryQueue? queryQueue,
     TelemetryHub? telemetry,
   }) {
-    final trooper = LocalTrooper<T, P>(
+    final trooper = LocalTrooper<T>(
       namespace: namespace,
       initialValue: initialValue,
       codec: codec,
@@ -460,23 +460,23 @@ abstract class TrooperController
   ///
   /// ```dart
   /// class ChatController extends TrooperController {
-  ///   late final drafts = keyedLocal<String, String, ()>(
+  ///   late final drafts = keyedLocal<String, String>(
   ///     namespace: 'drafts',
   ///     initialValue: '',
   ///   );
   /// }
   /// ```
-  KeyedLocalTrooper<K, T, P> keyedLocal<K extends Object, T, P extends Record>({
+  KeyedLocalTrooper<K, T> keyedLocal<K extends Object, T>({
     required String namespace,
     required T initialValue,
     TrooperCodec<T>? codec,
     TrooperConfig? config,
-    KeyedTrooperSideEffects<K, T, P>? sideEffects,
+    KeyedTrooperSideEffects<K, T, ()>? sideEffects,
     CacheStore? cache,
     TrooperQueryQueue? queryQueue,
     TelemetryHub? telemetry,
   }) => manage(
-    KeyedLocalTrooper<K, T, P>(
+    KeyedLocalTrooper<K, T>(
       namespace: namespace,
       initialValue: initialValue,
       codec: codec,
@@ -493,24 +493,23 @@ abstract class TrooperController
   ///
   /// ```dart
   /// class CartController extends TrooperController {
-  ///   late final quantities = keyedLocalBuilder<String, int, ()>(
+  ///   late final quantities = keyedLocalBuilder<String, int>(
   ///     namespace: 'quantities',
   ///     initialValueFactory: (sku) => 1,
   ///   );
   /// }
   /// ```
-  KeyedLocalTrooper<K, T, P>
-  keyedLocalBuilder<K extends Object, T, P extends Record>({
+  KeyedLocalTrooper<K, T> keyedLocalBuilder<K extends Object, T>({
     required String namespace,
     required T Function(K key) initialValueFactory,
     TrooperCodec<T>? codec,
     TrooperConfig? config,
-    KeyedTrooperSideEffects<K, T, P>? sideEffects,
+    KeyedTrooperSideEffects<K, T, ()>? sideEffects,
     CacheStore? cache,
     TrooperQueryQueue? queryQueue,
     TelemetryHub? telemetry,
   }) => manage(
-    KeyedLocalTrooper<K, T, P>.builder(
+    KeyedLocalTrooper<K, T>.builder(
       namespace: namespace,
       initialValueFactory: initialValueFactory,
       codec: codec,
