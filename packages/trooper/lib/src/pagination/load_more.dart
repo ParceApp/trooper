@@ -160,10 +160,20 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     required this.initialPageParam,
     required this.nextPageParam,
   }) {
-    _sourceSubscription = source.stream.listen(
-      _onSourceState,
-      onError: (Object _) {},
+    final stream = source.stream;
+    _sourceHadState = !stream.isInitial;
+    // Following the source must not count as watching it: an invalidated source
+    // would otherwise reload its last page in addition to this feed.
+    final stopObserving = stream.observe(
+      (state) => scheduleMicrotask(() => _onSourceState(state)),
     );
+    if (stopObserving != null) {
+      _stopFollowingSource = () async => stopObserving();
+    } else {
+      _stopFollowingSource = stream
+          .listen(_onSourceState, onError: (Object _) {})
+          .cancel;
+    }
   }
 
   /// The wrapped page query.
@@ -177,7 +187,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
 
   final StatefulStreamController<LoadMoreData<TPage, PP>> _controller =
       StatefulStreamController<LoadMoreData<TPage, PP>>();
-  late final StreamSubscription<StatefulData<TPage>> _sourceSubscription;
+  late final Future<void> Function() _stopFollowingSource;
 
   F? _filter;
   int _generation = 0;
@@ -331,7 +341,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     if (_isDisposed) return;
     _isDisposed = true;
     _resetRequests();
-    await _sourceSubscription.cancel();
+    await _stopFollowingSource();
     await _controller.dispose();
   }
 

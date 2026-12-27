@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 
 /// A specialized [Stream] emitting [StatefulData] transitions with synchronous state inspection
@@ -31,7 +32,20 @@ final class StatefulStream<T> extends StreamView<StatefulData<T>> {
     required this._currentStateProvider,
     this.rawBroadcastStream,
     this.skipInitialState = false,
+    this._observe,
   });
+
+  final void Function() Function(void Function(StatefulData<T> state) onState)?
+  _observe;
+
+  /// Calls [onState] with every new state, without counting as a listener.
+  ///
+  /// For parts of Trooper that follow a stream but must not keep it alive.
+  /// Returns a function that ends the observation, or `null` if this stream
+  /// does not support it.
+  @internal
+  void Function()? observe(void Function(StatefulData<T> state) onState) =>
+      _observe?.call(onState);
 
   /// Function supplying the current state synchronously.
   final StatefulData<T> Function() _currentStateProvider;

@@ -1,23 +1,20 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
-import 'package:trooper/src/concurrency/request_sequencer.dart';
 import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/keyed_trooper.dart';
+import 'package:trooper/src/core/query_engine.dart';
 import 'package:trooper/src/effects/trooper_keyed_side_effects.dart';
-import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
-import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
-import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/cache_store.dart';
-import 'package:trooper/src/storage/storage_envelope.dart';
+import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
-import 'package:trooper/src/telemetry/trooper_event.dart';
 import 'package:trooper/types/parameter.dart';
 
 /// A query-based [KeyedTrooper] managing keyed collections of asynchronous resources.
@@ -89,7 +86,13 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   /// Optional codec for L2 storage serialization.
   final TrooperCodec<T>? codec;
 
-  final RequestSequencer _sequencer = RequestSequencer();
+  late final QueryEngine<T> _engine = QueryEngine<T>(
+    config: config,
+    cache: cache,
+    queue: queryQueue,
+    telemetry: telemetry,
+    stored: StoredValues<T>(this, codec),
+  );
 
   /// Subscript operator to acquire a bound [Accessor] targeting [key].
   @override
@@ -98,154 +101,12 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   /// Reads the value for [key], returning cached data if fresh or fetching from source.
   Future<T> getKey(K key, P parameter, {bool forceRefresh = false}) async {
     ensureNotDisposed('getKey');
-    final paramChanged = isParamChanged(key, parameter);
-    final qKey = buildQueryKey(key, parameter);
-
-    // 1. Check L1 Cache
-    if (!forceRefresh && !paramChanged && config.hasCache) {
-      final entry = cache.getEntry<T>(qKey);
-      if (entry != null) {
-        if (entry.isFresh) {
-          if (telemetry.hasListeners) {
-            telemetry.emit(
-              CacheHitEvent(qKey, isFresh: true, metadata: entry.metadata),
-            );
-          }
-          stream.emitData(key, entry.data, metadata: entry.metadata);
-          return entry.data;
-        }
-
-        // Stale entry found
-        if (telemetry.hasListeners) {
-          telemetry.emit(
-            CacheHitEvent(qKey, isFresh: false, metadata: entry.metadata),
-          );
-        }
-
-        if (config.stalePolicy == StalePolicy.keepStaleWhileRevalidate) {
-          if (telemetry.hasListeners) {
-            telemetry.emit(SWRTriggeredEvent(qKey));
-          }
-          stream.emitRefreshing(key, entry.data, metadata: entry.metadata);
-
-          // Background revalidation
-          _executeFetch(
-            key: key,
-            param: parameter,
-            qKey: qKey,
-            forceNew: false,
-            staleData: entry.data,
-          ).ignore();
-
-          return entry.data;
-        }
-      }
-
-      // 2. Check L2 Storage only if L1 missed (entry == null)
-      if (entry == null) {
-        final storage = storageFor(qKey);
-        final currentCodec = codec;
-        if (storage != null && currentCodec != null) {
-          try {
-            final serialized = await storage.read(qKey.storageKey);
-            if (serialized != null) {
-              final envelope = StorageEnvelope.tryDecode(serialized);
-              if (envelope == null) {
-                discardStored(storage, qKey);
-              } else if (envelope.isExpired) {
-                if (config.stalePolicy ==
-                    StalePolicy.keepStaleWhileRevalidate) {
-                  final restoredData = currentCodec.decode(envelope.payload);
-                  final restoredEntry = CacheEntry<T>(
-                    restoredData,
-                    createdAt: envelope.createdAt,
-                    expiresAt: envelope.expiresAt,
-                    timeToLive: envelope.timeToLive,
-                    source: DataSource.storage,
-                  );
-                  cache.putEntry(qKey, restoredEntry);
-
-                  if (telemetry.hasListeners) {
-                    telemetry.emit(
-                      CacheHitEvent(
-                        qKey,
-                        isFresh: false,
-                        metadata: restoredEntry.metadata,
-                      ),
-                    );
-                    telemetry.emit(SWRTriggeredEvent(qKey));
-                  }
-
-                  stream.emitRefreshing(
-                    key,
-                    restoredData,
-                    metadata: restoredEntry.metadata,
-                  );
-
-                  _executeFetch(
-                    key: key,
-                    param: parameter,
-                    qKey: qKey,
-                    forceNew: false,
-                    staleData: restoredData,
-                  ).ignore();
-
-                  return restoredData;
-                } else {
-                  deleteStored(storage, qKey);
-                }
-              } else {
-                final restoredData = currentCodec.decode(envelope.payload);
-                final restoredEntry = CacheEntry<T>(
-                  restoredData,
-                  createdAt: envelope.createdAt,
-                  expiresAt: envelope.expiresAt,
-                  timeToLive: envelope.timeToLive,
-                  source: DataSource.storage,
-                );
-                cache.putEntry(qKey, restoredEntry);
-
-                if (telemetry.hasListeners) {
-                  telemetry.emit(
-                    CacheHitEvent(
-                      qKey,
-                      isFresh: true,
-                      metadata: restoredEntry.metadata,
-                    ),
-                  );
-                }
-
-                stream.emitData(
-                  key,
-                  restoredData,
-                  metadata: restoredEntry.metadata,
-                );
-                return restoredData;
-              }
-            }
-          } catch (error, stackTrace) {
-            discardStored(storage, qKey, error, stackTrace);
-          }
-        }
-      }
-    }
-
-    // 3. Fall through to network fetch
-    final staleData = cache.get<T>(qKey) ?? stream.dataOf(key);
-    if (forceRefresh &&
-        staleData != null &&
-        config.stalePolicy == StalePolicy.keepStaleWhileRevalidate) {
-      stream.emitRefreshing(key, staleData);
-    } else {
-      stream.emitLoading(key);
-    }
-
-    return await _executeFetch(
-      key: key,
-      param: parameter,
-      qKey: qKey,
-      forceNew: forceRefresh,
-      staleData: staleData,
+    final parameterChanged = isParamChanged(key, parameter);
+    recordParam(key, parameter);
+    return _engine.get(
+      _KeyedQueryRequest(this, key, parameter),
+      forceRefresh: forceRefresh,
+      parameterChanged: parameterChanged,
     );
   }
 
@@ -289,17 +150,24 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
     P parameter, {
     bool forceRefresh = false,
   }) async {
-    await Future.wait(
-      keys.map(
-        (key) => getKey(
-          key,
-          parameter,
-          forceRefresh: forceRefresh,
-        ).then<void>((_) => null).catchError((_) => null),
-      ),
+    final states = await Future.wait(
+      keys.map((key) async {
+        try {
+          final data = await getKey(key, parameter, forceRefresh: forceRefresh);
+          // With releaseUnwatchedKeys the state may be gone already.
+          final state = stream.stateOf(key);
+          return state.isLoaded ? state : DataLoaded<T>(data);
+        } catch (error, stackTrace) {
+          final state = stream.stateOf(key);
+          return state.isError
+              ? state
+              : DataError<T>(error, stackTrace: stackTrace);
+        }
+      }),
     );
-
-    return Map.unmodifiable({for (final key in keys) key: stream.stateOf(key)});
+    return Map.unmodifiable(
+      Map<K, StatefulData<T>>.fromIterables(keys, states),
+    );
   }
 
   /// Watches state updates for a single [key].
@@ -320,45 +188,80 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   /// Manually sets data for [key] in cache and stream, returning the set [data].
   T setKey(K key, T data, P parameter) {
     ensureNotDisposed('setKey');
-    final qKey = buildQueryKey(key, parameter);
-
-    if (config.hasCache) {
-      cache.put(
-        qKey,
-        data,
-        timeToLive: config.timeToLive,
-        source: DataSource.local,
-      );
-    }
-
-    final entry = config.hasCache ? cache.getEntry<T>(qKey) : null;
-    stream.emitData(key, data, metadata: entry?.metadata);
-    if (telemetry.hasListeners) {
-      telemetry.emit(DataSetEvent(qKey, source: DataSource.local));
-    }
-
-    final storage = storageFor(qKey);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(data);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        writeStored(storage, qKey, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(qKey, error, stackTrace);
-      }
-    }
-
-    runSideEffect(() => sideEffects?.onData?.call(key, data, parameter));
+    recordParam(key, parameter);
+    _engine.set(_KeyedQueryRequest(this, key, parameter), data);
     return data;
+  }
+
+  bool get _keepsStaleData =>
+      config.stalePolicy == StalePolicy.keepStaleWhileRevalidate;
+
+  /// Drops the cached and persisted data of [key] and cancels its requests in
+  /// flight.
+  ///
+  /// While someone listens to [key], it loads again with its last parameter.
+  /// The old data stays visible as [DataRefreshing] until then, unless the
+  /// [TrooperConfig.stalePolicy] discards stale data.
+  @override
+  void invalidateKey(K key) {
+    if (isDisposed) return;
+    final parameter = lastParamOf(key);
+    if (parameter == null || !stream.hasKeyListeners(key)) {
+      purgeKey(key);
+      return;
+    }
+    purgeKey(key, keepState: _keepsStaleData);
+    refreshKey(key, parameter).ignore();
+  }
+
+  /// Drops the cached and persisted data of all keys and cancels requests in
+  /// flight.
+  ///
+  /// Keys that someone listens to load again, see [invalidateKey].
+  @override
+  void invalidate() {
+    if (isDisposed) return;
+    final watched = _watchedParameters();
+    purge(keepStateOf: _keepsStaleData ? watched.keys.toSet() : const {});
+    watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());
+  }
+
+  /// The last parameters of all keys that someone listens to.
+  Map<K, P> _watchedParameters() => {
+    for (final MapEntry(:key, value: parameter) in lastParams.entries)
+      if (stream.hasKeyListeners(key)) key: parameter,
+  };
+
+  @internal
+  @override
+  void purgeKey(K key, {bool keepState = false}) {
+    _engine.abandon((k) => k.matchesKey(key));
+    super.purgeKey(key, keepState: keepState);
+  }
+
+  @internal
+  @override
+  void purge({Set<Object> keepStateOf = const {}}) {
+    _engine.abandon();
+    super.purge(keepStateOf: keepStateOf);
+  }
+
+  @override
+  Future<void> removeKey(K key) {
+    _engine.abandon((k) => k.matchesKey(key));
+    return super.removeKey(key);
+  }
+
+  @override
+  Future<void> clearAll() {
+    _engine.abandon();
+    return super.clearAll();
+  }
+
+  @override
+  Future<void> dispose() {
+    _engine.abandon();
+    return super.dispose();
   }
 
   /// Recovers all keys that are currently in an error state by triggering [refreshKey].
@@ -379,134 +282,63 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   @override
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
-    final params = Map<K, P>.of(lastParams);
-    invalidate();
-    queryQueue.cancelNamespace(namespace);
-    if (config.refreshAfterChangeDependencies) {
-      for (final key in stream.activeKeys) {
-        if (stream.hasKeyListeners(key)) {
-          final param = params[key];
-          if (param != null) {
-            refreshKey(key, param).ignore();
-          }
-        }
-      }
-    }
+    final watched = _watchedParameters();
+    purge();
+    if (!config.refreshAfterChangeDependencies) return null;
+    watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());
+  }
+}
+
+/// One read of a [KeyedQueryTrooper] with a fixed key and parameter.
+final class _KeyedQueryRequest<K extends Object, T, P extends Parameter>
+    implements QueryRequest<T> {
+  _KeyedQueryRequest(this._trooper, this._entityKey, this._parameter);
+
+  final KeyedQueryTrooper<K, T, P> _trooper;
+  final K _entityKey;
+  final P _parameter;
+
+  @override
+  late final QueryKey key = _trooper.buildQueryKey(_entityKey, _parameter);
+
+  @override
+  bool get isActive => !_trooper.isParamChanged(_entityKey, _parameter);
+
+  @override
+  StatefulData<T> get state => _trooper.stream.stateOf(_entityKey);
+
+  @override
+  set state(StatefulData<T> value) => _trooper.stream.emit(_entityKey, value);
+
+  @override
+  Future<T> fetch(TrooperCancelToken token) =>
+      _trooper.fetch(_entityKey, _parameter, token);
+
+  @override
+  FutureOr<T> transform(T data) {
+    final transform = _trooper.sideEffects?.transformRequestResult;
+    return transform == null ? data : transform(_entityKey, data, _parameter);
   }
 
-  Future<T> _executeFetch({
-    required K key,
-    required P param,
-    required QueryKey qKey,
-    required bool forceNew,
-    T? staleData,
-  }) async {
-    final stopwatch = Stopwatch()..start();
-    if (telemetry.hasListeners) {
-      telemetry.emit(RequestStartedEvent(qKey));
-    }
-    runSideEffect(() => sideEffects?.onRequestStarted?.call(key, param));
+  @override
+  void onStarted() => _trooper.runSideEffect(
+    () => _trooper.sideEffects?.onRequestStarted?.call(_entityKey, _parameter),
+  );
 
-    final sequence = _sequencer.begin(qKey);
-    bool? isLatest;
-    // Settles exactly once; false if a newer request was applied already.
-    bool claim() => isLatest ??= _sequencer.settle(qKey, sequence);
+  @override
+  void onData(T data) => _trooper.runSideEffect(
+    () => _trooper.sideEffects?.onData?.call(_entityKey, data, _parameter),
+  );
 
-    try {
-      var result = await queryQueue.execute<T>(
-        key: qKey,
-        forceRefresh: forceNew,
-        deduplicate: config.deduplicate,
-        conflictPolicy: config.conflictPolicy,
-        timeout: config.timeout,
-        retryPolicy: config.retryPolicy,
-        action: (token) => fetch(key, param, token),
-      );
-      stopwatch.stop();
-
-      if (claim() && !isParamChanged(key, param)) {
-        if (config.hasCache) {
-          cache.put(
-            qKey,
-            result,
-            timeToLive: config.timeToLive,
-            source: DataSource.network,
-          );
-        }
-
-        final entry = config.hasCache ? cache.getEntry<T>(qKey) : null;
-
-        // Persist to L2 storage asynchronously if configured
-        final storage = storageFor(qKey);
-        final currentCodec = codec;
-        if (storage != null && currentCodec != null) {
-          try {
-            final serialized = currentCodec.encode(result);
-            final now = DateTime.now();
-            final envelope = StorageEnvelope(
-              payload: serialized,
-              createdAt: now,
-              expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-              timeToLiveMillis: config.hasCache
-                  ? config.timeToLive.inMilliseconds
-                  : null,
-            );
-            writeStored(storage, qKey, envelope.encode(), stopwatch: stopwatch);
-          } catch (error, stackTrace) {
-            reportPersistenceError(qKey, error, stackTrace, stopwatch.elapsed);
-          }
-        }
-
-        stream.emitData(key, result, metadata: entry?.metadata);
-      }
-
-      if (telemetry.hasListeners) {
-        telemetry.emit(
-          RequestCompletedEvent(
-            qKey,
-            duration: stopwatch.elapsed,
-            source: DataSource.network,
-          ),
-        );
-      }
-
-      runSideEffect(() => sideEffects?.onData?.call(key, result, param));
-
-      return result;
-    } catch (error, stackTrace) {
-      stopwatch.stop();
-
-      if (telemetry.hasListeners) {
-        telemetry.emit(
-          RequestErrorEvent(
-            qKey,
-            error: error,
-            duration: stopwatch.elapsed,
-            stackTrace: stackTrace,
-          ),
-        );
-      }
-
-      runSideEffect(
-        () => sideEffects?.onError?.call(key, error, stackTrace, param),
-      );
-
-      if (error is! TrooperCancelledException &&
-          claim() &&
-          !isParamChanged(key, param)) {
-        stream.emitError(
-          key,
-          error,
-          stackTrace: stackTrace,
-          staleData: staleData,
-        );
-      }
-
-      rethrow;
-    } finally {
-      claim();
-    }
-  }
+  @override
+  void onError(Object error, StackTrace stackTrace) => _trooper.runSideEffect(
+    () => _trooper.sideEffects?.onError?.call(
+      _entityKey,
+      error,
+      stackTrace,
+      _parameter,
+    ),
+  );
 }
 
 class _KeyedBoundAccessor<K extends Object, T, P extends Parameter>
@@ -514,6 +346,16 @@ class _KeyedBoundAccessor<K extends Object, T, P extends Parameter>
   const _KeyedBoundAccessor(this._parent, this._key);
   final KeyedQueryTrooper<K, T, P> _parent;
   final K _key;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _KeyedBoundAccessor<K, T, P> &&
+          identical(other._parent, _parent) &&
+          other._key == _key;
+
+  @override
+  int get hashCode => Object.hash(_parent, _key);
 
   @override
   StatefulStream<T> get stream => _parent.stream.streamOf(_key);

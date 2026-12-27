@@ -1,21 +1,20 @@
 import 'dart:async';
-import 'package:trooper/src/storage/cache_store.dart';
-import 'package:trooper/src/storage/cache_entry.dart';
-import 'package:trooper/src/storage/storage_envelope.dart';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
 import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
+import 'package:trooper/src/core/stream_connection.dart';
 import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/effects/trooper_side_effects.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
-import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
-import 'package:trooper/src/telemetry/trooper_event.dart';
 import 'package:trooper/types/parameter.dart';
 
 /// Function signature for creating an upstream push stream.
@@ -135,388 +134,52 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// If `false` (default), the upstream stream cancels when the last listener unsubscribes.
   final bool keepAlive;
 
-  StreamSubscription<T>? _subscription;
-  TrooperCancelToken? _cancelToken;
-  P? _currentParam;
-  T? _lastLoadedData;
-  int _activeWatchers = 0;
-  bool _isPaused = false;
-  bool _isConnecting = false;
+  late final StreamConnection<T, P> _connection = StreamConnection<T, P>(
+    _TrooperStreamSource<T, P>(this),
+  );
 
   /// Whether upstream streaming is temporarily paused via [pause].
-  bool get isPaused => _isPaused;
+  bool get isPaused => _connection.isPaused;
 
   /// Whether an upstream subscription is currently active or connecting.
-  bool get isConnected => _subscription != null || _isConnecting;
+  bool get isConnected => _connection.isConnected;
 
   /// Manually connects to the upstream stream using [parameter].
+  ///
+  /// Does nothing if it is connected with an equal parameter. Another
+  /// parameter replaces the connection.
   Future<void> connect(P parameter) async {
     ensureNotDisposed('connect');
     recordParam(parameter);
-
-    // If already connected or connecting with the same parameter, keep existing connection
-    if ((_subscription != null || _isConnecting) &&
-        _currentParam == parameter) {
-      return;
-    }
-
-    _isConnecting = true;
-    _cancelToken?.cancel(reason: 'Stream reconnected');
-    _cancelToken = null;
-    final oldSub = _subscription;
-    _subscription = null;
-    oldSub?.cancel().ignore();
-    _currentParam = parameter;
-
-    final token = TrooperCancelToken();
-    _cancelToken = token;
-    final qKey = buildQueryKey(parameter);
-
-    // Emit loading if no current data or if stale policy discards stale data,
-    // otherwise emit refreshing (SWR).
-    final current = streamController.currentData;
-    if (current != null &&
-        config.stalePolicy == StalePolicy.keepStaleWhileRevalidate) {
-      streamController.emitRefreshing(current);
-    } else if (current == null &&
-        config.hasCache &&
-        storageFor(qKey) != null &&
-        codec != null) {
-      final storage = storageFor(qKey)!;
-      final currentCodec = codec!;
-      try {
-        final raw = await storage.read(qKey.storageKey);
-        if (raw != null) {
-          final envelope = StorageEnvelope.tryDecode(raw);
-          if (envelope == null) {
-            discardStored(storage, qKey);
-            streamController.emitLoading();
-          } else if (envelope.isExpired) {
-            if (config.stalePolicy == StalePolicy.keepStaleWhileRevalidate) {
-              final restoredData = currentCodec.decode(envelope.payload);
-              final restoredEntry = CacheEntry<T>(
-                restoredData,
-                createdAt: envelope.createdAt,
-                expiresAt: envelope.expiresAt,
-                timeToLive: envelope.timeToLive,
-                source: DataSource.storage,
-              );
-              cache.putEntry(qKey, restoredEntry);
-              streamController.emitRefreshing(
-                restoredData,
-                metadata: restoredEntry.metadata,
-              );
-            } else {
-              deleteStored(storage, qKey);
-              streamController.emitLoading();
-            }
-          } else {
-            final restoredData = currentCodec.decode(envelope.payload);
-            final restoredEntry = CacheEntry<T>(
-              restoredData,
-              createdAt: envelope.createdAt,
-              expiresAt: envelope.expiresAt,
-              timeToLive: envelope.timeToLive,
-              source: DataSource.storage,
-            );
-            cache.putEntry(qKey, restoredEntry);
-            streamController.emitData(
-              restoredData,
-              metadata: restoredEntry.metadata,
-            );
-          }
-        } else {
-          streamController.emitLoading();
-        }
-      } catch (error, stackTrace) {
-        discardStored(storage, qKey, error, stackTrace);
-        streamController.emitLoading();
-      }
-    } else {
-      streamController.emitLoading();
-    }
-
-    if (telemetry.hasListeners) {
-      telemetry.emit(RequestStartedEvent(qKey));
-    }
-    runSideEffect(() => sideEffects?.onRequestStarted?.call(parameter));
-
-    try {
-      _isConnecting = true;
-      if (onConnect != null) {
-        final connectResult = onConnect!(parameter, token);
-        if (connectResult is Future) {
-          await connectResult;
-        }
-        if (token.isCancelled) return;
-      }
-
-      await _resolveAndSubscribeUpstream(parameter, token, qKey);
-    } catch (error, stackTrace) {
-      if (!token.isCancelled) {
-        _handleUpstreamError(error, stackTrace, qKey, parameter);
-      }
-    } finally {
-      if (_cancelToken == token) {
-        _isConnecting = false;
-      }
-    }
+    await _connection.connect(parameter);
   }
 
-  Future<void> _resolveAndSubscribeUpstream(
-    P param,
-    TrooperCancelToken token,
-    QueryKey qKey,
-  ) async {
-    final upstreamOrFuture = streamFactory(param, token);
-    final Stream<T> upstream;
-    if (upstreamOrFuture is Future<Stream<T>>) {
-      upstream = await upstreamOrFuture;
-    } else {
-      upstream = upstreamOrFuture;
-    }
-    if (token.isCancelled) return;
-    _subscribeUpstream(upstream, qKey, param);
-  }
+  /// Disconnects the upstream stream subscription and cancels the associated
+  /// [TrooperCancelToken].
+  ///
+  /// A [get] that still waits for data fails with a
+  /// [TrooperCancelledException].
+  Future<void> disconnect() => _connection.disconnect();
 
-  void _subscribeUpstream(Stream<T> upstream, QueryKey qKey, P param) {
-    _subscription = upstream.listen(
-      (data) async {
-        if (sideEffects != null &&
-            sideEffects?.transformRequestResult != null) {
-          T transformation = await sideEffects!.transformRequestResult!.call(
-            data,
-            param,
-          );
-          data = transformation;
-        }
-        _lastLoadedData = data;
-        if (config.hasCache) {
-          cache.put(
-            qKey,
-            data,
-            timeToLive: config.timeToLive,
-            source: DataSource.network,
-          );
-        }
-        final entry = config.hasCache ? cache.getEntry<T>(qKey) : null;
-        streamController.emitData(data, metadata: entry?.metadata);
-
-        // Persist to L2 storage asynchronously if configured
-        final storage = storageFor(qKey);
-        final currentCodec = codec;
-        if (storage != null && currentCodec != null) {
-          try {
-            final serialized = currentCodec.encode(data);
-            final now = DateTime.now();
-            final envelope = StorageEnvelope(
-              payload: serialized,
-              createdAt: now,
-              expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-              timeToLiveMillis: config.hasCache
-                  ? config.timeToLive.inMilliseconds
-                  : null,
-            );
-            writeStored(storage, qKey, envelope.encode());
-          } catch (error, stackTrace) {
-            reportPersistenceError(qKey, error, stackTrace);
-          }
-        }
-
-        if (telemetry.hasListeners) {
-          telemetry.emit(
-            RequestCompletedEvent(
-              qKey,
-              duration: Duration.zero,
-              source: DataSource.network,
-            ),
-          );
-        }
-        runSideEffect(() => sideEffects?.onData?.call(data, param));
-      },
-      onError: (Object error, StackTrace stackTrace) {
-        _handleUpstreamError(error, stackTrace, qKey, param);
-      },
-      onDone: () {
-        _subscription = null;
-        _cancelToken = null;
-      },
-      cancelOnError: false,
-    );
-  }
-
-  void _handleUpstreamError(
-    Object error,
-    StackTrace stackTrace,
-    QueryKey qKey,
-    P param,
-  ) {
-    streamController.emitError(
-      error,
-      stackTrace: stackTrace,
-      staleData: _lastLoadedData ?? streamController.currentData,
-    );
-    if (telemetry.hasListeners) {
-      telemetry.emit(
-        RequestErrorEvent(
-          qKey,
-          error: error,
-          duration: Duration.zero,
-          stackTrace: stackTrace,
-        ),
-      );
-    }
-    runSideEffect(() => sideEffects?.onError?.call(error, stackTrace, param));
-  }
-
-  /// Disconnects the upstream stream subscription and cancels the associated [TrooperCancelToken].
-  Future<void> disconnect() async {
-    onDisconnect?.call();
-    _cancelToken?.cancel(reason: 'Stream disconnected');
-    _cancelToken = null;
-    _isConnecting = false;
-    final sub = _subscription;
-    _subscription = null;
-    _currentParam = null;
-    await sub?.cancel();
-  }
-
+  /// Watches the state and connects for [initialParameter].
+  ///
+  /// The connection opens on the first listener (at once if [eager]) and closes
+  /// with the last one, unless [keepAlive] is set.
   @override
   StatefulStream<T> watch({P? initialParameter, bool eager = false}) {
     ensureNotDisposed('watch');
-    if (eager && initialParameter != null && !isConnected) {
-      connect(initialParameter).ignore();
-    }
-
-    // Wrap the returned stream to track active watcher lifecycle
-    return StatefulStream<T>(
-      Stream<StatefulData<T>>.multi((listener) {
-        _activeWatchers++;
-        if (initialParameter != null && !isConnected) {
-          connect(initialParameter).ignore();
-        }
-        final sub = streamController.stream.listen(
-          listener.addSync,
-          onError: listener.addError,
-          onDone: listener.close,
-        );
-
-        listener.onCancel = () async {
-          await sub.cancel();
-          _activeWatchers--;
-          if (_activeWatchers <= 0 && !keepAlive) {
-            _activeWatchers = 0;
-            await disconnect();
-          }
-        };
-      }, isBroadcast: true),
-      currentStateProvider: () => streamController.currentState,
-      rawBroadcastStream: streamController.stream.rawBroadcastStream,
-    );
+    return _connection.watch(initialParameter: initialParameter, eager: eager);
   }
 
+  /// Returns the cached value, or the next one that the stream delivers.
+  ///
+  /// Fails with a [TrooperCancelledException] if the stream closes or
+  /// disconnects before that.
   @override
   Future<T> get(P parameter, {bool forceRefresh = false}) async {
     ensureNotDisposed('get');
     recordParam(parameter);
-    final qKey = buildQueryKey(parameter);
-
-    if (!forceRefresh && config.hasCache) {
-      final cached = cache.get<T>(qKey);
-      if (cached != null && !cache.isStale(qKey)) {
-        return cached;
-      }
-
-      final storage = storageFor(qKey);
-      final currentCodec = codec;
-      if (storage != null && currentCodec != null) {
-        final raw = await storage.read(qKey.storageKey);
-        if (raw != null) {
-          try {
-            final envelope = StorageEnvelope.tryDecode(raw);
-            if (envelope == null) {
-              discardStored(storage, qKey);
-            } else if (envelope.isExpired) {
-              if (config.stalePolicy == StalePolicy.keepStaleWhileRevalidate) {
-                final restoredData = currentCodec.decode(envelope.payload);
-                final restoredEntry = CacheEntry<T>(
-                  restoredData,
-                  createdAt: envelope.createdAt,
-                  expiresAt: envelope.expiresAt,
-                  timeToLive: envelope.timeToLive,
-                  source: DataSource.storage,
-                );
-                cache.putEntry(qKey, restoredEntry);
-                streamController.emitRefreshing(
-                  restoredData,
-                  metadata: restoredEntry.metadata,
-                );
-              } else {
-                deleteStored(storage, qKey);
-              }
-            } else {
-              final restoredData = currentCodec.decode(envelope.payload);
-              final restoredEntry = CacheEntry<T>(
-                restoredData,
-                createdAt: envelope.createdAt,
-                expiresAt: envelope.expiresAt,
-                timeToLive: envelope.timeToLive,
-                source: DataSource.storage,
-              );
-              cache.putEntry(qKey, restoredEntry);
-              streamController.emitData(
-                restoredData,
-                metadata: restoredEntry.metadata,
-              );
-              return restoredData;
-            }
-          } catch (error, stackTrace) {
-            discardStored(storage, qKey, error, stackTrace);
-          }
-        }
-      }
-    }
-
-    final streamToAwait = forceRefresh
-        ? streamController.stream.skipCurrent()
-        : streamController.stream;
-
-    final stateFuture = streamToAwait.firstWhere(
-      (s) =>
-          (s is DataLoaded<T> && s is! DataRefreshing<T>) || s is DataError<T>,
-      orElse: () => throw const TrooperCancelledException(
-        message: 'Stream closed before data was received',
-      ),
-    );
-
-    final shouldDisconnectAfterRead = _activeWatchers == 0 && !keepAlive;
-
-    try {
-      if (forceRefresh && onRefresh != null) {
-        if (!isConnected) {
-          await connect(parameter);
-        }
-        await onRefresh!(parameter);
-      } else if (forceRefresh || !isConnected) {
-        await connect(parameter);
-      }
-
-      final state = await stateFuture;
-
-      if (state is DataLoaded<T>) {
-        return state.data;
-      }
-
-      final errorState = state as DataError<T>;
-      Error.throwWithStackTrace(
-        errorState.error,
-        errorState.stackTrace ?? StackTrace.current,
-      );
-    } finally {
-      if (shouldDisconnectAfterRead) {
-        await disconnect();
-      }
-    }
+    return _connection.read(parameter, forceRefresh: forceRefresh);
   }
 
   @override
@@ -525,97 +188,148 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   T set(T data, P parameter) {
     ensureNotDisposed('set');
-    super.set(data, parameter);
-    final qKey = buildQueryKey(parameter);
-    final storage = storageFor(qKey);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(data);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        writeStored(storage, qKey, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(qKey, error, stackTrace);
-      }
-    }
+    recordParam(parameter);
+    _connection.writeState(data, parameter);
     return data;
   }
 
-  /// Invalidates cache, disconnects upstream, clears persistent storage, and resets state to [DataInitial].
+  /// Drops cached and persisted data and disconnects from the upstream.
+  ///
+  /// While the stream is in use, it connects again. The old data stays visible
+  /// as [DataRefreshing] until then, unless the [TrooperConfig.stalePolicy]
+  /// discards stale data.
   @override
   void invalidate() {
     if (isDisposed) return;
-    _lastLoadedData = null;
-    disconnect().ignore();
-    super.invalidate();
+    _reconnect(
+      keepState: config.stalePolicy == StalePolicy.keepStaleWhileRevalidate,
+    );
+  }
+
+  void _reconnect({required bool keepState}) {
+    final parameter = _connection.parameterInUse;
+    purge(keepState: keepState && parameter != null);
+    if (parameter != null) connect(parameter).ignore();
+  }
+
+  @internal
+  @override
+  void purge({bool keepState = false}) {
+    _connection.forget(reason: 'Stream invalidated', keepState: keepState);
+    super.purge(keepState: keepState);
   }
 
   /// Temporarily disconnects the upstream stream (e.g. app sent to background).
   @override
-  Future<void> pause() async {
+  void pause() {
     if (isDisposed) return;
-    cache.pause();
-    if (isConnected) {
-      _isPaused = true;
-      await disconnect();
-    }
+    super.pause();
+    _connection.pause();
   }
 
-  /// Resumes the upstream connection if previously paused and watchers exist.
+  /// Resumes the upstream connection if it was closed by [pause].
   @override
   FutureOr<void> resume() {
     if (isDisposed) return null;
-    cache.resume();
-    if (_isPaused) {
-      _isPaused = false;
-      if (_activeWatchers > 0 || keepAlive) {
-        final param = lastParam;
-        if (param != null) {
-          connect(param).ignore();
-        }
-      }
-    }
+    super.resume();
+    _connection.resume();
   }
 
   /// Reconnects the upstream stream if disconnected or in an error state.
   @override
   FutureOr<void> recover() {
-    if (isDisposed) return null;
-    if ((!isConnected && (_activeWatchers > 0 || keepAlive)) ||
-        streamController.isError) {
-      final param = lastParam;
-      if (param != null) {
-        connect(param).ignore();
-      }
-    }
+    if (!isDisposed) _connection.recover();
   }
 
   /// Purges cache and re-establishes upstream connection with updated dependencies.
   @override
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
-    final shouldReconnect = isConnected || _activeWatchers > 0 || keepAlive;
-    invalidate();
-    if (config.refreshAfterChangeDependencies && shouldReconnect) {
-      final param = lastParam;
-      if (param != null) {
-        connect(param).ignore();
-      }
+    if (config.refreshAfterChangeDependencies) {
+      _reconnect(keepState: false);
+    } else {
+      purge();
     }
   }
 
   @override
-  Future<void> dispose() async {
-    await _subscription?.cancel();
-    await disconnect();
-    await super.dispose();
+  Future<void> dispose() {
+    _connection.dispose();
+    return super.dispose();
   }
+}
+
+/// Connects a [StreamTrooper] to its [StreamConnection].
+final class _TrooperStreamSource<T, P extends Parameter>
+    implements StreamSource<T, P> {
+  _TrooperStreamSource(this._trooper);
+
+  final StreamTrooper<T, P> _trooper;
+
+  @override
+  late final StoredValues<T> stored = StoredValues<T>(_trooper, _trooper.codec);
+
+  @override
+  TrooperConfig get config => _trooper.config;
+
+  @override
+  CacheStore get cache => _trooper.cache;
+
+  @override
+  TelemetryHub get telemetry => _trooper.telemetry;
+
+  @override
+  bool get keepAlive => _trooper.keepAlive;
+
+  @override
+  bool get canRefresh => _trooper.onRefresh != null;
+
+  @override
+  StatefulData<T> get state => _trooper.streamController.currentState;
+
+  @override
+  set state(StatefulData<T> value) => _trooper.streamController.emit(value);
+
+  @override
+  StatefulStream<T> get states => _trooper.streamController.stream;
+
+  @override
+  QueryKey keyOf(P parameter) => _trooper.buildQueryKey(parameter);
+
+  @override
+  FutureOr<Stream<T>> open(P parameter, TrooperCancelToken token) {
+    // A watch() connects without going through the trooper.
+    _trooper.recordParam(parameter);
+    return _trooper.streamFactory(parameter, token);
+  }
+
+  @override
+  FutureOr<void> onConnect(P parameter, TrooperCancelToken token) =>
+      _trooper.onConnect?.call(parameter, token);
+
+  @override
+  FutureOr<void> onRefresh(P parameter) => _trooper.onRefresh?.call(parameter);
+
+  @override
+  FutureOr<void> onDisconnect() => _trooper.onDisconnect?.call();
+
+  @override
+  FutureOr<T> Function(T data, P parameter)? get transform =>
+      _trooper.sideEffects?.transformRequestResult;
+
+  @override
+  void onStarted(P parameter) => _trooper.runSideEffect(
+    () => _trooper.sideEffects?.onRequestStarted?.call(parameter),
+  );
+
+  @override
+  void onData(T data, P parameter) => _trooper.runSideEffect(
+    () => _trooper.sideEffects?.onData?.call(data, parameter),
+  );
+
+  @override
+  void onError(Object error, StackTrace stackTrace, P parameter) =>
+      _trooper.runSideEffect(
+        () => _trooper.sideEffects?.onError?.call(error, stackTrace, parameter),
+      );
 }

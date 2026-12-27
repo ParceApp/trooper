@@ -11,6 +11,7 @@ import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/keyed_local_trooper.dart';
 import 'package:trooper/src/core/keyed_stream_trooper.dart';
 import 'package:trooper/src/core/keyed_query_trooper.dart';
+import 'package:trooper/src/core/keyed_trooper.dart';
 import 'package:trooper/src/core/local_trooper.dart';
 import 'package:trooper/src/core/stream_trooper.dart';
 import 'package:trooper/src/core/trooper_mutation.dart';
@@ -77,7 +78,21 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     this.defaultTelemetry,
     this.defaultQueryQueue,
     this.defaultMutationQueue,
-  });
+  }) {
+    for (final resource in _sharedResources) {
+      _users[resource] = (_users[resource] ?? 0) + 1;
+    }
+  }
+
+  /// How many controllers use a shared cache or queue. The last one that is
+  /// disposed disposes it.
+  static final Expando<int> _users = Expando();
+
+  late final List<LifecycleAware> _sharedResources = [
+    ?defaultQueryQueue,
+    ?defaultMutationQueue,
+    ?defaultCache,
+  ];
 
   /// Default configuration used by child troopers unless explicitly overridden.
   final TrooperConfig? defaultConfig;
@@ -100,6 +115,13 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   final List<LifecycleAware> _managedChildren = [];
   final List<Invalidatable> _managedInvalidatables = [];
   bool _isDisposed = false;
+
+  /// The running or finished [initialize].
+  Future<void>? _initialization;
+  bool _isInitialized = false;
+
+  /// What the last call of [pause] or [resume] asked for.
+  bool _isPaused = false;
 
   /// Whether this controller has been disposed.
   bool get isDisposed => _isDisposed;
@@ -203,6 +225,13 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     }
     if (child is LifecycleAware && !_managedChildren.contains(child)) {
       _managedChildren.add(child);
+      if (_isInitialized) {
+        // Used for the first time after initialize(), e.g. a `late final`.
+        // Deferred, because this controller may still be building the field.
+        scheduleMicrotask(() async {
+          if (!_isDisposed) await child.initialize();
+        });
+      }
     }
     if (child is Invalidatable && !_managedInvalidatables.contains(child)) {
       _managedInvalidatables.add(child);
@@ -650,214 +679,183 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     ),
   );
 
-  Iterable<LifecycleAware> _allLifecycleChildren({
-    bool reversed = false,
-  }) sync* {
-    final seen = <LifecycleAware>{};
-    final first = reversed ? extraLifecycleChildren.reversed : _managedChildren;
-    final second = reversed
-        ? _managedChildren.reversed
-        : extraLifecycleChildren;
-    for (final child in first) {
-      if (seen.add(child)) yield child;
-    }
-    for (final child in second) {
-      if (seen.add(child)) yield child;
-    }
-  }
+  // Both return copies: a `late final` trooper that is used for the first time
+  // while the children are visited registers itself.
+  List<LifecycleAware> _allLifecycleChildren() =>
+      {..._managedChildren, ...extraLifecycleChildren}.toList();
 
-  Iterable<Invalidatable> _allInvalidatables() sync* {
-    final seen = <Invalidatable>{};
-    for (final inv in _managedInvalidatables) {
-      if (seen.add(inv)) yield inv;
-    }
-    for (final inv in extraInvalidatables) {
-      if (seen.add(inv)) yield inv;
-    }
-  }
+  List<Invalidatable> _allInvalidatables() =>
+      {..._managedInvalidatables, ...extraInvalidatables}.toList();
 
   /// Invalidates all managed [Invalidatable] child components and [extraInvalidatables].
+  ///
+  /// Local troopers keep their value: it has no source to load it from again,
+  /// so `invalidateOnSuccess: [this]` would delete what the user entered. Call
+  /// `invalidate()` on them, or [clearAll], to reset them.
   @override
-  void invalidate() {
+  void invalidate() => _forEachInvalidatable((target) {
+    if (target is! LocalTrooper && target is! KeyedLocalTrooper) {
+      target.invalidate();
+    }
+  });
+
+  /// Drops all data of the managed troopers without loading it again, e.g. on
+  /// logout.
+  ///
+  /// Clears [defaultCache] and removes the persisted entries of every managed
+  /// namespace, including those of earlier sessions.
+  ///
+  /// A `late final` trooper that was not used yet is unknown to this
+  /// controller. Pass troopers that persist private data to [manageAll] in the
+  /// constructor, so that their data is removed as well.
+  void clearAll() {
+    defaultCache?.clear();
+    _forEachInvalidatable((target) {
+      switch (target) {
+        case KeyedTrooper():
+          target.clearAll().ignore();
+        // Unlike invalidate(), this does not load anything again.
+        case QueryTrooper():
+          target.purge();
+        case StreamTrooper():
+          target.purge();
+        case TrooperController():
+          target.clearAll();
+        default:
+          target.invalidate();
+      }
+    });
+  }
+
+  /// Runs [action] for every target, even if one of them throws.
+  void _forEachInvalidatable(void Function(Invalidatable target) action) {
     for (final target in _allInvalidatables()) {
       try {
-        target.invalidate();
+        action(target);
       } catch (error, stackTrace) {
-        // Report, but keep invalidating the remaining targets.
         Zone.current.handleUncaughtError(error, stackTrace);
       }
     }
   }
 
-  /// Clears the default cache store, propagates clearAll to keyed troopers, and invalidates all managed troopers.
+  /// Runs [step] for all children one after another, including those that
+  /// register meanwhile, and rethrows the first error at the end.
   ///
-  /// Persisted L2 entries of every managed namespace are removed as well,
-  /// including entries written in earlier sessions, so `clearAll()` on logout
-  /// leaves no user data in storage.
-  void clearAll() {
-    defaultCache?.clear();
-    for (final child in _allLifecycleChildren()) {
-      if (child is KeyedQueryTrooper) {
-        child.clearAll().ignore();
-      } else if (child is KeyedLocalTrooper) {
-        child.clearAll().ignore();
-      } else if (child is KeyedStreamTrooper) {
-        child.clearAll().ignore();
+  /// Stops early once [isOutdated].
+  Future<void> _visitChildren(
+    FutureOr<void> Function(LifecycleAware child) step, {
+    bool Function()? isOutdated,
+  }) async {
+    Object? firstError;
+    StackTrace? firstStackTrace;
+    final visited = <LifecycleAware>{};
+    var next = _allLifecycleChildren();
+    while (next.isNotEmpty) {
+      for (final child in next) {
+        if (_isDisposed || (isOutdated?.call() ?? false)) return;
+        visited.add(child);
+        try {
+          final result = step(child);
+          if (result is Future) await result;
+        } catch (error, stackTrace) {
+          firstError ??= error;
+          firstStackTrace ??= stackTrace;
+        }
       }
+      next = _allLifecycleChildren()..removeWhere(visited.contains);
     }
-    invalidate();
+    if (firstError != null) {
+      Error.throwWithStackTrace(firstError, firstStackTrace!);
+    }
   }
 
   /// Initializes this controller via [onInit], followed by all managed
   /// [LifecycleAware] child components and [extraLifecycleChildren].
+  ///
+  /// Runs once: further calls return the same future, unless it failed.
+  /// Children that register later are initialized when they do.
   @override
   @nonVirtual
-  FutureOr<void> initialize() async {
-    if (_isDisposed) return;
-    final initResult = onInit();
-    if (initResult is Future) {
-      await initResult;
-    }
+  Future<void> initialize() {
+    if (_isDisposed) return Future.value();
+    return _initialization ??= _initialize();
+  }
 
-    Object? firstError;
-    StackTrace? firstStackTrace;
-    for (final child in _allLifecycleChildren()) {
-      try {
-        final result = child.initialize();
-        if (result is Future) {
-          await result;
-        }
-      } catch (e, st) {
-        firstError ??= e;
-        firstStackTrace ??= st;
-      }
-    }
-    if (firstError != null) {
-      Error.throwWithStackTrace(firstError, firstStackTrace!);
+  Future<void> _initialize() async {
+    try {
+      final initResult = onInit();
+      if (initResult is Future) await initResult;
+      await _visitChildren((child) => child.initialize());
+      _isInitialized = true;
+    } catch (_) {
+      _initialization = null;
+      rethrow;
     }
   }
 
   /// Pauses this controller via [onPause], followed by all managed
   /// [LifecycleAware] child components and [extraLifecycleChildren].
+  ///
+  /// A [resume] that is called meanwhile ends it early.
   @override
   @nonVirtual
-  FutureOr<void> pause() async {
+  Future<void> pause() async {
     if (_isDisposed) return;
+    _isPaused = true;
     defaultCache?.pause();
     final pauseResult = onPause();
-    if (pauseResult is Future) {
-      await pauseResult;
-    }
-
-    Object? firstError;
-    StackTrace? firstStackTrace;
-    for (final child in _allLifecycleChildren()) {
-      try {
-        final result = child.pause();
-        if (result is Future) {
-          await result;
-        }
-      } catch (e, st) {
-        firstError ??= e;
-        firstStackTrace ??= st;
-      }
-    }
-    if (firstError != null) {
-      Error.throwWithStackTrace(firstError, firstStackTrace!);
-    }
+    if (pauseResult is Future) await pauseResult;
+    await _visitChildren(
+      (child) => child.pause(),
+      isOutdated: () => !_isPaused,
+    );
   }
 
   /// Resumes this controller via [onResume], followed by all managed
   /// [LifecycleAware] child components and [extraLifecycleChildren].
+  ///
+  /// A [pause] that is called meanwhile ends it early.
   @override
   @nonVirtual
-  FutureOr<void> resume() async {
+  Future<void> resume() async {
     if (_isDisposed) return;
+    _isPaused = false;
     final resumeResult = onResume();
-    if (resumeResult is Future) {
-      await resumeResult;
-    }
+    if (resumeResult is Future) await resumeResult;
+    if (_isPaused || _isDisposed) return;
     defaultCache?.resume();
-
-    Object? firstError;
-    StackTrace? firstStackTrace;
-    for (final child in _allLifecycleChildren()) {
-      try {
-        final result = child.resume();
-        if (result is Future) {
-          await result;
-        }
-      } catch (e, st) {
-        firstError ??= e;
-        firstStackTrace ??= st;
-      }
-    }
-    if (firstError != null) {
-      Error.throwWithStackTrace(firstError, firstStackTrace!);
-    }
+    await _visitChildren(
+      (child) => child.resume(),
+      isOutdated: () => _isPaused,
+    );
   }
 
   /// Recovers this controller via [onRecover], followed by all managed
   /// [LifecycleAware] child components and [extraLifecycleChildren].
   @override
   @nonVirtual
-  FutureOr<void> recover() async {
+  Future<void> recover() async {
     if (_isDisposed) return;
     final recoverResult = onRecover();
-    if (recoverResult is Future) {
-      await recoverResult;
-    }
-
-    Object? firstError;
-    StackTrace? firstStackTrace;
-    for (final child in _allLifecycleChildren()) {
-      try {
-        final result = child.recover();
-        if (result is Future) {
-          await result;
-        }
-      } catch (e, st) {
-        firstError ??= e;
-        firstStackTrace ??= st;
-      }
-    }
-    if (firstError != null) {
-      Error.throwWithStackTrace(firstError, firstStackTrace!);
-    }
+    if (recoverResult is Future) await recoverResult;
+    await _visitChildren((child) => child.recover());
   }
 
   /// Propagates dependency changes via [onDependenciesChanged], followed by
   /// all managed [LifecycleAware] child components and [extraLifecycleChildren].
   @override
   @nonVirtual
-  FutureOr<void> didChangeDependencies() async {
+  Future<void> didChangeDependencies() async {
     if (_isDisposed) return;
-    final depResult = onDependenciesChanged();
-    if (depResult is Future) {
-      await depResult;
-    }
-
-    Object? firstError;
-    StackTrace? firstStackTrace;
-    for (final child in _allLifecycleChildren()) {
-      try {
-        final result = child.didChangeDependencies();
-        if (result is Future) {
-          await result;
-        }
-      } catch (e, st) {
-        firstError ??= e;
-        firstStackTrace ??= st;
-      }
-    }
-    if (firstError != null) {
-      Error.throwWithStackTrace(firstError, firstStackTrace!);
-    }
+    final changeResult = onDependenciesChanged();
+    if (changeResult is Future) await changeResult;
+    await _visitChildren((child) => child.didChangeDependencies());
   }
 
   /// Disposes this controller via [onDispose], then disposes all managed
   /// children and [extraLifecycleChildren] in reverse registration order (LIFO),
-  /// followed by shared orchestrator, mutation queue, and cache store.
+  /// followed by the default queues and cache, unless another controller that
+  /// got the same ones is still in use.
   @override
   @nonVirtual
   Future<void> dispose() async {
@@ -877,47 +875,30 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
       firstStackTrace ??= st;
     }
 
-    final childrenToDispose = _allLifecycleChildren(reversed: true).toList();
+    final children = _allLifecycleChildren().reversed.toList();
     _managedChildren.clear();
     _managedInvalidatables.clear();
 
-    for (final child in childrenToDispose) {
-      try {
-        final result = child.dispose();
-        if (result is Future) {
-          await result;
-        }
-      } catch (e, st) {
-        firstError ??= e;
-        firstStackTrace ??= st;
-      }
-    }
-
-    try {
-      await defaultQueryQueue?.dispose();
-    } catch (e, st) {
-      firstError ??= e;
-      firstStackTrace ??= st;
-    }
-
-    try {
-      await defaultMutationQueue?.dispose();
-    } catch (e, st) {
-      firstError ??= e;
-      firstStackTrace ??= st;
-    }
-
-    try {
-      await defaultCache?.dispose();
-    } catch (e, st) {
-      firstError ??= e;
-      firstStackTrace ??= st;
-    }
+    // Started in order but not awaited one by one, so a child that never
+    // finishes keeps neither its siblings nor the shared resources alive.
+    await Future.wait([
+      for (final resource in [...children, ..._releaseSharedResources()])
+        Future.sync(resource.dispose).catchError((Object e, StackTrace st) {
+          firstError ??= e;
+          firstStackTrace ??= st;
+        }),
+    ]);
 
     if (firstError != null) {
-      Error.throwWithStackTrace(firstError, firstStackTrace!);
+      Error.throwWithStackTrace(firstError!, firstStackTrace!);
     }
   }
+
+  /// The shared resources that no other controller uses any more.
+  List<LifecycleAware> _releaseSharedResources() => [
+    for (final resource in _sharedResources)
+      if ((_users[resource] = _users[resource]! - 1) == 0) resource,
+  ];
 
   /// Complete purge of all caches and managed state.
   /// Fancy alias for [clearAll].

@@ -75,6 +75,9 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// Optional codec used for persistent L2 storage synchronization.
   final TrooperCodec<T>? codec;
 
+  /// The parameter of a parameterless trooper, known without any call.
+  P? get _emptyParam => const () is P ? const () as P : null;
+
   bool _isHydrated = false;
   int _invalidations = 0;
 
@@ -303,7 +306,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   Future<void> initialize() async {
     if (isDisposed) return;
     if (!_isHydrated && config.storage != null && codec != null) {
-      final param = lastParam;
+      final param = lastParam ?? _emptyParam;
       if (param != null) {
         await get(param);
       }
@@ -327,11 +330,16 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
+    final param = lastParam ?? _emptyParam;
     invalidate();
     if (config.refreshAfterChangeDependencies) {
-      final param = lastParam;
       if (param != null) {
         reset(param);
+      } else {
+        streamController.emitData(
+          initialValue,
+          metadata: DataMetadata.now(source: DataSource.local),
+        );
       }
     }
   }
