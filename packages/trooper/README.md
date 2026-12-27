@@ -1,9 +1,7 @@
 # Trooper
 
-[![pub package](https://img.shields.io/pub/v/trooper.svg)](https://pub.dev/packages/trooper)
-[![Dart SDK](https://img.shields.io/badge/Dart-3.5%2B-blue.svg)](https://dart.dev)
+[![Dart SDK](https://img.shields.io/badge/Dart-3.12%2B-blue.svg)](https://dart.dev)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![style: very good analysis](https://img.shields.io/badge/style-very_good_analysis-B22C89.svg)](https://pub.dev/packages/very_good_analysis)
 
 Trooper is an architectural blueprint and reactive data-flow framework for Dart, designed specifically for medium to large-scale applications.
 
@@ -73,7 +71,20 @@ In growing codebases, data handling often fragments when every feature invents i
 
 ## Quickstart
 
-Add `trooper` to your `pubspec.yaml`!
+New here? Start with [Getting started](https://github.com/ParceApp/trooper/blob/main/docs/guide/getting-started.md), which
+explains each idea on the way. There are also guides for
+[team architecture](https://github.com/ParceApp/trooper/blob/main/docs/guide/team-architecture.md) and
+[performance and freshness](https://github.com/ParceApp/trooper/blob/main/docs/guide/performance-and-freshness.md).
+
+Add `trooper` to your `pubspec.yaml`. It is not on pub.dev yet, so use a git dependency:
+
+```yaml
+dependencies:
+  trooper:
+    git:
+      url: https://github.com/ParceApp/trooper.git
+      path: packages/trooper
+```
 
 ### 1. Define a Feature Controller
 
@@ -139,7 +150,7 @@ void main() async {
 
   // 4. Update state via mutation
   await controller.updateBio((id: 42, newBio: 'Dart enthusiast'));
-  // 'userProfile' cache for user 42 was invalidated automatically!
+  // The 'userProfile' cache was invalidated automatically.
 
   // 5. Clean up all resources when finished
   await controller.dispose();
@@ -237,13 +248,14 @@ Trooper handles common concurrency hazards out of the box:
 If 10 components call `userProfile.get((id: 42))` at the exact same moment, `TrooperQueryQueue` coalesces them into a single in-flight `Future`. All 10 callers receive the same result without hammering your backend.
 
 ### Cooperative Cancellation
-Queries and mutations support `TrooperCancelToken`. If the user leaves a screen or initiates a new query, cancel the token:
+Queries and mutations support `TrooperCancelToken`. Trooper cancels the token when a request is superseded, invalidated or disposed:
 
 ```dart
-final token = TrooperCancelToken();
-
-// Cancel if user navigates away
-token.cancel(reason: 'User navigated away');
+late final search = cancellableQuery<List<Item>, ({String text})>(
+  namespace: 'search',
+  // Pass the token on to your HTTP client, or check it between steps.
+  fetch: (param, token) => api.search(param.text, token),
+);
 ```
 
 ### Sequential Mutation Queuing
@@ -429,7 +441,10 @@ class EncryptedStorageBackend implements StorageBackend {
       inner.write(key, await encrypt(value));
 
   @override
-  Future<void> delete(String key) => inner.delete(key);
+  Future<String?> delete(String key) async {
+    final stored = await inner.delete(key);
+    return stored == null ? null : decrypt(stored);
+  }
 
   @override
   Future<Set<String>> getAllKeys() => inner.getAllKeys();
@@ -459,7 +474,11 @@ class SecureStorageBackend implements StorageBackend {
       _storage.write(key: key, value: value);
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<String?> delete(String key) async {
+    final stored = await _storage.read(key: key);
+    await _storage.delete(key: key);
+    return stored;
+  }
 
   @override
   Future<Set<String>> getAllKeys() async =>
@@ -469,7 +488,8 @@ class SecureStorageBackend implements StorageBackend {
 
 ### The `StorageBackend` contract
 
-`StorageBackend` has four methods: `read`, `write`, `delete` and `getAllKeys`.
+`StorageBackend` has four methods: `read`, `write`, `delete` (which returns the removed
+value, or `null`) and `getAllKeys`.
 
 - Every method may throw. Trooper reports the failure as a `PersistenceErrorEvent` and
   continues without L2; a failing backend never fails a read.
@@ -612,7 +632,7 @@ From 1.0 on, `trooper` follows semantic versioning:
 ## Ecosystem
 
 - **`trooper`**: Core data-flow, caching, and state management engine (Pure Dart).
-- **`trooper_flutter`**: Flutter widgets (`TrooperBuilder`, `TrooperScope`) and lifecycle bindings.
+- **`trooper_flutter`**: Flutter bindings without BLoC. Planned, not available yet.
 - **`trooper_bloc`**: First-class adapters for BLoC and Cubit.
 
 ## License

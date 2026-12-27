@@ -1,0 +1,113 @@
+name: CI
+
+# Format, analysis, tests, documentation and publish checks. Public API changes
+# are checked separately in api-baseline.yml.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  checks:
+    name: Flutter ${{ matrix.flutter || 'latest stable' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # The version the repository is developed with, and the newest stable
+        # release (empty string), to notice breaking SDK changes early.
+        # Flutter 3.44 and older cannot resolve the workspace: they pin
+        # meta 1.18.0, the packages require 1.19.
+        flutter: ['3.47.6', '']
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ matrix.flutter }}
+          cache: true
+
+      - name: Resolve workspace dependencies
+        run: flutter pub get
+
+      # The formatter changes between SDK releases, so format is only checked
+      # with the development version.
+      - name: Check format
+        if: matrix.flutter == '3.47.6'
+        run: dart format --output=none --set-exit-if-changed .
+
+      # A newer SDK may deprecate APIs before we migrate. That is reported but
+      # only fails the job for the development version.
+      - name: Analyze
+        run: flutter analyze ${{ matrix.flutter == '' && '--no-fatal-infos' || '' }}
+
+      # Picks up every package under packages/ and its example app, so new ones
+      # are tested too.
+      - name: Test
+        run: |
+          for package in packages/*/ packages/*/example/; do
+            [ -d "${package}test" ] && [ -f "${package}pubspec.yaml" ] || continue
+            echo "::group::$package"
+            if grep -q 'sdk: flutter' "${package}pubspec.yaml"; then
+              (cd "$package" && flutter test --coverage)
+            else
+              (cd "$package" && dart test --coverage-path=coverage/lcov.info)
+            fi
+            echo "::endgroup::"
+          done
+
+      # Floors, not targets: raise them when coverage rises.
+      - name: Check line coverage
+        if: matrix.flutter == '3.47.6'
+        run: |
+          check() {
+            percent=$(awk -F: '/^LF:/{f+=$2} /^LH:/{h+=$2} END{printf "%d", 100*h/f}' "packages/$1/coverage/lcov.info")
+            echo "$1: $percent% of lines covered (minimum $2%)" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ "$percent" -ge "$2" ]
+          }
+          check trooper 85
+          check trooper_bloc 95
+          if [ -d packages/trooper_flutter ]; then check trooper_flutter 90; fi
+
+      - name: Run the pure Dart examples
+        working-directory: packages/trooper
+        run: |
+          dart run example/main.dart
+          dart run example/counter/main.dart
+          dart run example/guide/getting_started.dart
+
+  docs:
+    name: Docs and publish check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.6
+          cache: true
+
+      - name: Resolve workspace dependencies
+        run: flutter pub get
+
+      - name: Check that documented code matches the sources
+        run: dart run tool/docs/check_snippets.dart
+
+      - name: Check that the packages can be published
+        run: |
+          for package in packages/*/; do
+            (cd "$package" && dart pub publish --dry-run)
+          done
