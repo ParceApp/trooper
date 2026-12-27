@@ -424,32 +424,14 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     return stream.streamOf(key);
   }
 
-  /// Deletes the persisted values of [keys], which return to their initial
-  /// value.
+  /// Does nothing: local state is never out of date. Use [removeKeys] or
+  /// [clear] to delete it.
   @override
-  void invalidateKeys(Iterable<K> keys) {
-    if (isDisposed) return;
-    final all = keys.toSet();
-    super.invalidateKeys(all);
-    all.forEach(_values.remove);
-    _forgetUnwatched(all);
-  }
+  void invalidateKeys(Iterable<K> keys) {}
 
-  /// Deletes all persisted values; every key returns to its initial value.
+  /// Does nothing, see [invalidateKeys].
   @override
-  void invalidate() {
-    if (isDisposed) return;
-    super.invalidate();
-    _values.clear();
-    _forgetUnwatched(activeKeys);
-  }
-
-  /// Removes [keys] that nobody listens to, so that [currentDataMap] only
-  /// holds values that were set or are on screen.
-  void _forgetUnwatched(Set<K> keys) => stream.removeKeys([
-    for (final key in keys)
-      if (!stream.hasKeyListeners(key)) key,
-  ]).ignore();
+  void invalidate() {}
 
   @override
   Future<void> removeKeys(Iterable<K> keys) async {
@@ -460,10 +442,10 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   }
 
   @override
-  Future<void> clearAll() async {
+  Future<void> clear() async {
     if (isDisposed) return;
     _values.clear();
-    await super.clearAll();
+    await super.clear();
   }
 
   /// Does nothing: local state has no source that could give another answer,

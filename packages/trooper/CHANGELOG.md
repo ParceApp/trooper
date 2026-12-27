@@ -28,7 +28,8 @@ least one minor release before they are removed in the next major release
   `fetchNextPage()`, `retryNextPage()` and `hasNextPage`; `LoadMoreData.items` flattens list
   pages.
 * **Accessors**: read-only facades `Accessor<T, P>` and `KeyedAccessor<K, T, P>` for UI layers
-  and tests (`trooper.accessor`, `keyed[key]`). `accessor.at(parameter)` binds the parameter.
+  and tests (`trooper.accessor`, `keyed[key]`). `accessor.withParams(parameter)`
+  binds the parameter.
 * **Test doubles**: `FakeAccessor` and `FakeKeyedAccessor` in `package:trooper/testing.dart`.
 
 ### Controller
@@ -42,10 +43,11 @@ least one minor release before they are removed in the next major release
   `onPause`, `onResume`, `onRecover`, `onDependenciesChanged` and `onDispose`.
 * **`resume()` and `recover()`** load watched queries again whose data has expired
   (`refetchOnResume`, `refetchOnReconnect`); `recover()` also retries failed ones.
-* **`clearAll()`** removes all cached and persisted data of the controller's troopers without
-  loading it again, for example on logout.
-* **`invalidate()`** skips local troopers, whose value cannot be loaded again. Clearing or
-  invalidating a local trooper itself returns it to its initial value.
+* **`clear()`** deletes cached and persisted data without loading it again, for example on
+  logout. It exists on the controller and on every trooper; own classes implement `Clearable`.
+* **`invalidate()`** marks data as out of date and loads it again if it is watched. Local
+  troopers ignore it, because their value cannot be loaded again; `clear()` returns them to
+  their initial value.
 
 ### State model
 
@@ -99,7 +101,7 @@ least one minor release before they are removed in the next major release
   and fetched again; parameters without a stable `toString()` are not persisted
   (`QueryKey.hasStableStorageKey`). Timestamps are in UTC, so entries survive a change of the
   time zone.
-* **Invalidation**: `invalidate()`, `invalidateKey()`, `removeKey()` and `clearAll()` remove
+* **Invalidation**: `invalidate()`, `invalidateKey()`, `removeKey()` and `clear()` remove
   cached and persisted entries, including entries written in earlier sessions. Watched queries
   and streams load again after `invalidate()` and keep the old data visible until then.
 * **Sensitive data**: the README section "Persistence & Sensitive Data" shows how to encrypt

@@ -78,7 +78,7 @@ void main() {
     });
 
     test(
-      'clearAll, watchKey, watchAll and lifecycle in KeyedLocalTrooper',
+      'clear, watchKey, watchAll and lifecycle in KeyedLocalTrooper',
       () async {
         final trooper = KeyedLocalTrooper<String, String, ()>(
           namespace: 'workspace',
@@ -105,7 +105,7 @@ void main() {
         expect(activeSets.last, containsAll(['k1', 'k2']));
         expect(allStates.last['k1']?.dataOrNull, 'val1');
 
-        await trooper.clearAll();
+        await trooper.clear();
         expect(trooper.activeKeys, {'k1'}, reason: 'k1 is still watched');
 
         trooper.pause();

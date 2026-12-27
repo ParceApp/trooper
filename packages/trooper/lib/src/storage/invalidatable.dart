@@ -2,7 +2,8 @@
 /// and can be invalidated.
 ///
 /// Implemented by cache stores, query accessors, controllers, and mutation triggers
-/// to provide a uniform API for marking cached data as stale or purging it.
+/// to say that their data is out of date. What is in use loads again. To delete
+/// data instead, see `Clearable`.
 ///
 /// ### Example:
 /// ```dart
@@ -14,6 +15,6 @@
 /// }
 /// ```
 abstract interface class Invalidatable {
-  /// Invalidates cached data, marking it as stale or purging it.
+  /// Marks the data as out of date, so that it is loaded again when needed.
   void invalidate();
 }

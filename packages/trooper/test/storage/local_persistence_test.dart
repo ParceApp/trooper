@@ -186,12 +186,12 @@ void main() {
     });
   });
 
-  group('invalidate() shows the initial value and never DataInitial', () {
+  group('clear() shows the initial value and never DataInitial', () {
     test('LocalTrooper', () async {
       final trooper = theme()..set('dark', ());
       final states = <StatefulData<String>>[];
       final subscription = trooper.stream.listen(states.add);
-      trooper.invalidate();
+      trooper.clear();
       await pumpEventQueue();
       await subscription.cancel();
 
@@ -205,7 +205,7 @@ void main() {
         ..setKey('other', 'Hello', ());
       final states = <StatefulData<String>>[];
       final subscription = trooper.watchKey('watched').listen(states.add);
-      trooper.invalidate();
+      trooper.clear();
       await pumpEventQueue();
 
       expect(states.map((state) => state.dataOrNull), ['Hello', '']);

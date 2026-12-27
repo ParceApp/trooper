@@ -203,7 +203,7 @@
                 "relativePath": "lib/src/core/accessor.dart"
             },
             {
-                "name": "AccessorAt",
+                "name": "AccessorWithParams",
                 "isDeprecated": false,
                 "isExperimental": false,
                 "isSealed": false,
@@ -216,7 +216,7 @@
                 "executableDeclarations": [
                     {
                         "returnTypeName": "Accessor<T, ()>",
-                        "name": "at",
+                        "name": "withParams",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [
@@ -1302,6 +1302,48 @@
                     "trooper.dart"
                 ],
                 "relativePath": "lib/src/storage/cache_store.dart"
+            },
+            {
+                "name": "Clearable",
+                "isDeprecated": false,
+                "isExperimental": false,
+                "isSealed": false,
+                "isRequired": false,
+                "typeParameterNames": [],
+                "superTypeNames": [
+                    "Object"
+                ],
+                "executableDeclarations": [
+                    {
+                        "returnTypeName": "void",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
+                    },
+                    {
+                        "returnTypeName": "Clearable",
+                        "name": "new",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "constructor",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
+                    }
+                ],
+                "fieldDeclarations": [],
+                "entryPoints": [
+                    "trooper.dart"
+                ],
+                "relativePath": "lib/src/storage/clearable.dart"
             },
             {
                 "name": "ConsoleTrooperLogger",
@@ -5221,6 +5263,7 @@
                     "KeyedTrooper<K, T, P>",
                     "Object",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware",
                     "StorageAccess"
                 ],
@@ -5333,8 +5376,8 @@
                         "relativePath": "lib/src/core/keyed_local_trooper.dart"
                     },
                     {
-                        "returnTypeName": "Future<void>",
-                        "name": "clearAll",
+                        "returnTypeName": "void",
+                        "name": "clear",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [],
@@ -5342,7 +5385,7 @@
                         "type": "method",
                         "isStatic": false,
                         "entryPoints": [],
-                        "relativePath": "lib/src/core/keyed_trooper.dart"
+                        "relativePath": "lib/src/storage/clearable.dart"
                     },
                     {
                         "returnTypeName": "StatefulData<Map<K, T>>",
@@ -6673,6 +6716,7 @@
                     "KeyedTrooper<K, T, P>",
                     "Object",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware",
                     "StorageAccess"
                 ],
@@ -6794,8 +6838,8 @@
                         "relativePath": "lib/src/core/keyed_query_trooper.dart"
                     },
                     {
-                        "returnTypeName": "Future<void>",
-                        "name": "clearAll",
+                        "returnTypeName": "void",
+                        "name": "clear",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [],
@@ -6803,7 +6847,7 @@
                         "type": "method",
                         "isStatic": false,
                         "entryPoints": [],
-                        "relativePath": "lib/src/core/keyed_trooper.dart"
+                        "relativePath": "lib/src/storage/clearable.dart"
                     },
                     {
                         "returnTypeName": "StatefulData<Map<K, T>>",
@@ -7830,6 +7874,7 @@
                     "KeyedTrooper<K, T, P>",
                     "Object",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware",
                     "StorageAccess"
                 ],
@@ -7857,8 +7902,8 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
-                        "returnTypeName": "Future<void>",
-                        "name": "clearAll",
+                        "returnTypeName": "void",
+                        "name": "clear",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [],
@@ -7866,7 +7911,7 @@
                         "type": "method",
                         "isStatic": false,
                         "entryPoints": [],
-                        "relativePath": "lib/src/core/keyed_trooper.dart"
+                        "relativePath": "lib/src/storage/clearable.dart"
                     },
                     {
                         "returnTypeName": "Future<void>",
@@ -9193,6 +9238,7 @@
                 "superTypeNames": [
                     "Object",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware",
                     "StorageAccess"
                 ],
@@ -9220,8 +9266,8 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
-                        "returnTypeName": "Future<void>",
-                        "name": "clearAll",
+                        "returnTypeName": "void",
+                        "name": "clear",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [],
@@ -9229,7 +9275,7 @@
                         "type": "method",
                         "isStatic": false,
                         "entryPoints": [],
-                        "relativePath": "lib/src/core/keyed_trooper.dart"
+                        "relativePath": "lib/src/storage/clearable.dart"
                     },
                     {
                         "returnTypeName": "StatefulData<Map<K, T>>",
@@ -10138,9 +10184,22 @@
                     "Object",
                     "Accessor<LoadMoreData<TPage, PP>, F>",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware"
                 ],
                 "executableDeclarations": [
+                    {
+                        "returnTypeName": "void",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
+                    },
                     {
                         "returnTypeName": "StatefulData<T>",
                         "name": "current",
@@ -10784,10 +10843,23 @@
                     "Object",
                     "Accessor<T, P>",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware",
                     "StorageAccess"
                 ],
                 "executableDeclarations": [
+                    {
+                        "returnTypeName": "void",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
+                    },
                     {
                         "returnTypeName": "StatefulData<T>",
                         "name": "current",
@@ -11917,6 +11989,7 @@
                     "Object",
                     "Accessor<T, P>",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware",
                     "StorageAccess"
                 ],
@@ -12005,6 +12078,18 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/core/query_trooper.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
                     },
                     {
                         "returnTypeName": "StatefulData<T>",
@@ -14437,10 +14522,23 @@
                     "Object",
                     "Accessor<T, P>",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware",
                     "StorageAccess"
                 ],
                 "executableDeclarations": [
+                    {
+                        "returnTypeName": "void",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
+                    },
                     {
                         "returnTypeName": "Future<void>",
                         "name": "connect",
@@ -15432,10 +15530,23 @@
                     "Object",
                     "Accessor<T, P>",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware",
                     "StorageAccess"
                 ],
                 "executableDeclarations": [
+                    {
+                        "returnTypeName": "void",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
+                    },
                     {
                         "returnTypeName": "StatefulData<T>",
                         "name": "current",
@@ -16835,6 +16946,7 @@
                 "superTypeNames": [
                     "Object",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware"
                 ],
                 "executableDeclarations": [
@@ -17096,7 +17208,7 @@
                     },
                     {
                         "returnTypeName": "void",
-                        "name": "clearAll",
+                        "name": "clear",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [],
@@ -17104,7 +17216,7 @@
                         "type": "method",
                         "isStatic": false,
                         "entryPoints": [],
-                        "relativePath": "lib/src/controller/trooper_controller.dart"
+                        "relativePath": "lib/src/storage/clearable.dart"
                     },
                     {
                         "returnTypeName": "FutureOr<void>",

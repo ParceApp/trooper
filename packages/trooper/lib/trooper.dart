@@ -33,6 +33,7 @@ export 'src/state/data_metadata.dart';
 export 'src/state/stateful_data.dart';
 export 'src/storage/cache_entry.dart';
 export 'src/storage/cache_store.dart';
+export 'src/storage/clearable.dart';
 export 'src/storage/invalidatable.dart';
 export 'src/storage/persistable.dart';
 export 'src/storage/persistence.dart';

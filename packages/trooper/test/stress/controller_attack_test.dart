@@ -18,7 +18,7 @@ void main() {
       expect(storage.data, isNotEmpty);
 
       // Next app start: the user logs out before opening the orders screen.
-      final today = _Shop(storage)..clearAll();
+      final today = _Shop(storage)..clear();
       await storage.clearPersisted();
       await settle();
       await today.dispose();

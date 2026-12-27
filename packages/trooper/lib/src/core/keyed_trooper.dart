@@ -7,6 +7,7 @@ import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/keyed_accessor.dart';
 import 'package:trooper/src/core/keyed_trooper_accessor.dart';
 import 'package:trooper/src/effects/trooper_keyed_side_effects.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
@@ -30,7 +31,7 @@ import 'package:trooper/types/parameter.dart';
 /// - Per-key parameter tracking through [lastParams].
 abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     with LifecycleAware, StorageAccess
-    implements Invalidatable {
+    implements Invalidatable, Clearable {
   /// Creates a [KeyedTrooper] with the specified [namespace] and dependencies.
   @internal
   KeyedTrooper({
@@ -83,7 +84,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   ///
   /// By default (`false`) a keyed trooper keeps the latest state, the last
   /// parameter and similar per-key data of every key it has seen until
-  /// [removeKey], [clearAll] or [dispose], so memory grows with the key space.
+  /// [removeKey], [clear] or [dispose], so memory grows with the key space.
   ///
   /// With `true`, a key is released when it has no listener on its stream (and
   /// nobody listens to `stream.watchAll()` or `stream.watchKeys()`), no request
@@ -384,17 +385,18 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     cache.resume();
   }
 
-  /// Clears all keys from this query family, purging cache, persisted
-  /// entries of the namespace (also from earlier sessions), and the stream.
+  /// Deletes all keys with their cached and persisted data, including entries of
+  /// earlier sessions, without loading them again.
   ///
   /// Completes when the persisted entries are deleted.
-  Future<void> clearAll() async {
+  @override
+  Future<void> clear() async {
     if (isDisposed) return;
     queryQueue.cancelNamespace(namespace);
     lastParams.clear();
     cache.removeName(namespace);
     final purged = purgeStorage();
-    await stream.clearAll();
+    await stream.clear();
     await purged;
   }
 

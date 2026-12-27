@@ -333,7 +333,7 @@ void main() {
   });
 
   group('keyed', () {
-    test('Q-15 clearAll drops a request that is still running', () async {
+    test('Q-15 clear drops a request that is still running', () async {
       final gate = Completer<String>();
       final storage = GatedStorage();
       final q = KeyedQueryTrooper<int, String, ()>(
@@ -343,7 +343,7 @@ void main() {
       );
       q.getKey(1, ()).ignore();
       await settle();
-      await q.clearAll();
+      await q.clear();
       gate.complete('orders of the old user');
       await settle();
       final (states, stored) = (q.currentDataMap, storage.data);
@@ -482,13 +482,13 @@ void main() {
       expect(fetches, 2);
     });
 
-    test('Q-26 clearAll() at logout does not load again', () async {
+    test('Q-26 clear() at logout does not load again', () async {
       final c = _Session();
       final sub = c.profile
           .watch(initialParameter: (), eager: true)
           .listen((_) {});
       await settle();
-      c.clearAll();
+      c.clear();
       await settle();
       final state = c.profile.current();
       final fetches = c.fetches;

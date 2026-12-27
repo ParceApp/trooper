@@ -638,7 +638,7 @@ void main() {
     },
   );
 
-  test('KeyedTrooper.clearAll() drops requests in flight', () async {
+  test('KeyedTrooper.clear() drops requests in flight', () async {
     final gate = Completer<String>();
     final t = KeyedQueryTrooper<String, String, ()>(
       namespace: 'eg_kq',
@@ -647,7 +647,7 @@ void main() {
     final result = t
         .getKey('k', ())
         .then<Object?>((v) => v, onError: (Object e) => e);
-    await t.clearAll();
+    await t.clear();
     gate.complete('late');
     expect(await result, isA<TrooperCancelledException>());
     await pumpEventQueue();

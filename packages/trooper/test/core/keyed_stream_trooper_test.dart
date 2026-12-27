@@ -96,7 +96,7 @@ void main() {
       },
     );
 
-    test('setKey, reconnectKey, removeKey and clearAll', () async {
+    test('setKey, reconnectKey, removeKey and clear', () async {
       final trooper = KeyedStreamTrooper<String, String, ()>(
         namespace: 'channels',
         streamFactory: (ch, _, _) => getSource(ch).stream,
@@ -123,12 +123,12 @@ void main() {
       expect(trooper.isConnectedKey('general'), isFalse);
       expect(trooper.currentKeyData('general'), isNull);
 
-      // Add multiple and clearAll
+      // Add multiple and clear
       trooper.setKey('random', 'meme', const ());
       trooper.setKey('dev', 'pr merged', const ());
       expect(trooper.activeKeys, containsAll(['random', 'dev']));
 
-      await trooper.clearAll();
+      await trooper.clear();
       expect(trooper.activeKeys, isEmpty);
 
       trooper.dispose();

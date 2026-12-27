@@ -14,11 +14,11 @@ import 'package:trooper/src/storage/storage_envelope.dart';
 ///   catches each failure, reports it as a `PersistenceErrorEvent` (with a
 ///   [TrooperStorageException] where Trooper itself detects the problem) and
 ///   continues without L2; a failing backend never fails a read.
-/// - **Concurrency:** calls can overlap. Each trooper runs its writes and
-///   deletes of one key one after the other, so the last one wins; a read can
-///   overlap with them. A purge (`invalidate()`, `clearAll()`) waits for running
-///   writes, and later calls start once all its deletes have completed. Two
-///   troopers with the same namespace do not wait for each other.
+/// - **Concurrency:** calls can overlap. Trooper runs its writes and deletes of
+///   one key one after the other, so the last one wins; a read can overlap with
+///   them. A purge (`invalidate()`, `clear()`) waits for running writes, and
+///   later writes wait for the purge. Create one backend object and share it:
+///   two objects over the same store do not wait for each other.
 /// - **Shared backends:** the backend may also hold data of the app. Trooper
 ///   only reads, writes and deletes keys that start with
 ///   [QueryKey.storagePrefix] of one of its namespaces, and it never clears the
@@ -59,7 +59,7 @@ abstract interface class StorageBackend {
   /// Returns all currently stored keys.
   ///
   /// Trooper uses this to purge every entry of a namespace (keys starting
-  /// with [QueryKey.storagePrefix]) on `invalidate()` and `clearAll()`,
+  /// with [QueryKey.storagePrefix]) on `invalidate()` and `clear()`,
   /// including entries written in earlier sessions. It must return keys
   /// persisted by any session, not only by the current one. Keys that do not
   /// belong to Trooper are ignored.

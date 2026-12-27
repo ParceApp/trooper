@@ -20,7 +20,7 @@ Future<void> main(List<String> args) async {
     ('invalidateKeys(n)', 1000, _invalidateKeys),
     ('removeKeys(n) with storage', 250, _removeKeys),
     ('controller with n troopers: create, get, dispose', 1000, _controller),
-    ('controller.clearAll(): n troopers, shared cache', 250, _clearAll),
+    ('controller.clear(): n troopers, shared cache', 250, _clear),
     ('n cache hits on one query', 25000, _cacheHits),
     ('n listeners receive one update', 5000, _fanOut),
   ];
@@ -137,7 +137,7 @@ Future<Duration> _controller(int n) => _time(() async {
   await c.dispose();
 });
 
-Future<Duration> _clearAll(int n) async {
+Future<Duration> _clear(int n) async {
   final c = _Many(defaultCache: CacheStore());
   final queries = [
     for (final k in _keys(n))

@@ -91,7 +91,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   P? get _emptyParam => const () is P ? const () as P : null;
 
   /// The value of every parameter that was set or read from storage. A new map
-  /// after each [invalidate], so that a read still running notices it.
+  /// after each [clear], so that a read still running notices it.
   Map<P, T> _values = {};
 
   /// Whether hydration from L2 storage is over for the last used parameter,
@@ -262,12 +262,16 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   FutureOr<void> recover() {}
 
-  /// Deletes the persisted value and returns to [initialValue].
+  /// Does nothing: local state is never out of date. Use [clear] to delete it.
   @override
-  void invalidate() {
+  void invalidate() {}
+
+  /// Deletes the cached and persisted value and shows [initialValue] again.
+  @override
+  void clear() {
     if (isDisposed) return;
     _values = {};
-    super.invalidate();
+    super.clear();
   }
 
   /// Does nothing: local state has no source that could give another answer,

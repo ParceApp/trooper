@@ -284,7 +284,7 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   ///
   /// Keys that someone listens to stay and return to their
   /// initial state.
-  Future<void> clearAll() async {
+  Future<void> clear() async {
     if (_isClosed) return;
     final unwatched = [
       for (final MapEntry(:key, :value) in _controllers.entries)

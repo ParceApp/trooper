@@ -70,11 +70,11 @@ void main() {
       expect(trooper.isHydrated, isTrue);
     });
 
-    test('invalidate() forgets the values of every parameter', () async {
+    test('clear() forgets the values of every parameter', () async {
       final trooper = notes()
         ..set('one', (1,))
         ..set('two', (2,))
-        ..invalidate();
+        ..clear();
 
       expect(await trooper.get((1,)), '');
       expect(await trooper.get((2,)), '');
@@ -123,12 +123,12 @@ void main() {
       expect(trooper.isHydratedKey('b'), isFalse);
     });
 
-    test('invalidateKey() forgets the values of every parameter', () async {
+    test('removeKeys() forgets the values of every parameter', () async {
       final trooper = notes()
         ..setKey('a', 'one', (1,))
         ..setKey('a', 'two', (2,))
         ..setKey('b', 'one', (1,))
-        ..invalidateKeys(['a']);
+        ..removeKeys(['a']);
 
       expect(await trooper.getKey('a', (1,)), '');
       expect(await trooper.getKey('a', (2,)), '');

@@ -320,7 +320,7 @@ void main() {
       final today = _App(storage);
       addTearDown(today.dispose);
       today.draft.setKey('b', 'still being written', ());
-      today.clearAll();
+      today.clear();
       await storage.clearPersisted();
       await pumpEventQueue();
 
@@ -365,7 +365,7 @@ void main() {
     addTearDown(app.dispose);
 
     app.selection.set(1, ());
-    app.selection.invalidate();
+    app.selection.clear();
     await pumpEventQueue();
 
     expect(storage.count, 0);

@@ -71,11 +71,11 @@ void main() {
     },
   );
 
-  test('a write running during invalidate() is purged too', () async {
+  test('a write running during clear() is purged too', () async {
     final storage = _GatedWrites();
     final trooper = _theme(storage)
       ..set('dark', ())
-      ..invalidate();
+      ..clear();
     final read = trooper.get(());
 
     storage.gates.single.complete();
@@ -84,7 +84,7 @@ void main() {
     expect(await storage.inner.getAllKeys(), isEmpty);
   });
 
-  test('clearAll() completes when the entries are deleted', () async {
+  test('clear() completes when the entries are deleted', () async {
     final storage = _GatedWrites();
     final trooper = KeyedLocalTrooper<String, String, ()>(
       namespace: 'drafts',
@@ -93,7 +93,7 @@ void main() {
     )..setKey('a', 'Hello', ());
     addTearDown(trooper.dispose);
 
-    final cleared = trooper.clearAll();
+    final cleared = trooper.clear();
     storage.gates.single.complete();
     await cleared;
 
@@ -104,7 +104,7 @@ void main() {
     final storage = _GatedWrites();
     final trooper = _theme(storage)
       ..set('dark', ())
-      ..invalidate();
+      ..clear();
 
     expect(await trooper.get(()), 'system');
     expect(storage.gates.single.isCompleted, isFalse);
@@ -117,7 +117,7 @@ void main() {
       final trooper = _theme(storage)..set('dark', ());
       async.flushMicrotasks();
 
-      trooper.invalidate();
+      trooper.clear();
       async.elapse(const Duration(seconds: 4));
       expect(storage.inner.count, 1);
       async.elapse(const Duration(seconds: 1));

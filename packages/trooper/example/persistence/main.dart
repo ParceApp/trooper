@@ -76,7 +76,7 @@ void main() async {
   print('  tab:     ${await second.selectedTab.get(())}'); // 0
 
   print('Logout');
-  second.clearAll();
+  second.clear();
   await storage.clearPersisted();
   print('  entries: ${storage.count}'); // 0
   await second.dispose();

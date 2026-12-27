@@ -124,13 +124,13 @@ extension PersistIn on StorageBackend {
   /// Deletes everything that Trooper persisted in this storage, for example on
   /// logout. Other data in the storage stays.
   ///
-  /// `TrooperController.clearAll()` only knows the troopers that were used since
+  /// `TrooperController.clear()` only knows the troopers that were used since
   /// the app started. This also deletes what the others persisted earlier. Call
   /// both, the controllers first: that also drops the data in memory. Throws if
   /// the storage fails, because private data may then still be there.
   ///
   /// ```dart
-  /// controller.clearAll();
+  /// controller.clear();
   /// await storage.clearPersisted();
   /// ```
   Future<void> clearPersisted() async {
