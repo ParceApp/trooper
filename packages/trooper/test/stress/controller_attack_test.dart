@@ -61,15 +61,17 @@ void main() {
       expect(result, 1);
     });
 
-    test('C-05 same namespace with other types is rejected clearly', () async {
+    test('C-05 same namespace with other types never mixes up', () async {
+      // Two good answers: each query gets its own data, or the controller
+      // rejects the second one with a clear StateError.
       final c = _Twins();
       final a = c.numbers.get(());
-      final result = await c.texts
-          .get(())
-          .then<Object>((v) => v, onError: (Object e) => e);
+      final result = await Future.sync(
+        () => c.texts.get(()),
+      ).then<Object>((v) => v, onError: (Object e) => e);
       await a;
       await c.dispose();
-      expect(result, isNot(isA<TypeError>()));
+      expect(result, anyOf('text', isA<StateError>()));
     });
   });
 
@@ -247,7 +249,10 @@ class _Counter extends TrooperController {
 class _Twins extends TrooperController {
   _Twins() : super(defaultQueryQueue: TrooperQueryQueue());
   late final numbers = query<int, ()>(namespace: 'x', fetch: (_) async => 1);
-  late final texts = query<String, ()>(namespace: 'x', fetch: (_) async => '');
+  late final texts = query<String, ()>(
+    namespace: 'x',
+    fetch: (_) async => 'text',
+  );
 }
 
 class _Failing implements Invalidatable {
