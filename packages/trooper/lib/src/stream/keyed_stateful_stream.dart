@@ -255,15 +255,24 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Removes [key] from tracking, closes its isolated stream, and notifies aggregate listeners.
   ///
   /// While someone listens to [key], it stays and returns to [DataInitial].
-  Future<void> removeKey(K key) async {
+  Future<void> removeKey(K key) => removeKeys([key]);
+
+  /// Removes [keys] like [removeKey], but notifies aggregate listeners once.
+  Future<void> removeKeys(Iterable<K> keys) async {
     if (_isClosed) return;
-    if (hasKeyListeners(key)) return emitInitial(key);
-    final controller = _controllers.remove(key);
-    if (controller != null) {
-      _notifyKeys();
-      _notifyAll();
-      await controller.close();
+    final toClose = <StatefulStreamController<T>>[];
+    for (final key in keys) {
+      if (hasKeyListeners(key)) {
+        emitInitial(key);
+      } else {
+        final controller = _controllers.remove(key);
+        if (controller != null) toClose.add(controller);
+      }
     }
+    if (toClose.isEmpty) return;
+    _notifyKeys();
+    _notifyAll();
+    await Future.wait(toClose.map((controller) => controller.close()));
   }
 
   /// Removes all keys and closes their streams.

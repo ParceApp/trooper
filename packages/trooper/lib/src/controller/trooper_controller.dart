@@ -778,19 +778,19 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   @nonVirtual
   Future<void> initialize() {
     if (_isDisposed) return Future.value();
-    return _initialization ??= _initialize();
+    final running = _initialization;
+    if (running != null) return running;
+    final started = _initialization = _initialize();
+    // Allows another attempt after a failure.
+    started.then<void>((_) {}, onError: (_) => _initialization = null);
+    return started;
   }
 
   Future<void> _initialize() async {
-    try {
-      final initResult = onInit();
-      if (initResult is Future) await initResult;
-      await _visitChildren((child) => child.initialize());
-      _isInitialized = true;
-    } catch (_) {
-      _initialization = null;
-      rethrow;
-    }
+    final initResult = onInit();
+    if (initResult is Future) await initResult;
+    await _visitChildren((child) => child.initialize());
+    _isInitialized = true;
   }
 
   /// Pauses this controller via [onPause], followed by all managed
