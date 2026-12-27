@@ -17,7 +17,7 @@ least one minor release before they are removed in the next major release
   refresh and request deduplication.
 * **`KeyedQueryTrooper<K, T, P>`**: queries partitioned by an entity key `K` (ID, slug, …),
   with batch reads (`getAll`, `getMany`) and per-key invalidation.
-* **`LocalTrooper<T, P>`** and **`KeyedLocalTrooper<K, T, P>`**: reactive in-memory state with
+* **`LocalTrooper<T>`** and **`KeyedLocalTrooper<K, T>`**: reactive in-memory state with
   optional persistence and batch operations (`setAll`, `updateAll`, `resetKeys`).
 * **`StreamTrooper<T, P>`** and **`KeyedStreamTrooper<K, T, P>`**: push streams (WebSockets,
   SSE, event buses) mapped into `StatefulData`, with connection control (`connect`,

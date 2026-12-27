@@ -581,8 +581,7 @@ void main() {
 
   group('didChangeDependencies', () {
     test('LocalTrooper keeps what the user entered', () async {
-      final t = LocalTrooper<int, ()>(namespace: 'eg_l', initialValue: 1)
-        ..set(5, ());
+      final t = LocalTrooper<int>(namespace: 'eg_l', initialValue: 1)..set(5);
       await t.didChangeDependencies();
       expect(t.current(), isA<DataLoaded<int>>());
       expect(t.currentData(), 5);
@@ -590,10 +589,10 @@ void main() {
     });
 
     test('KeyedLocalTrooper keeps what the user entered', () async {
-      final t = KeyedLocalTrooper<String, int, ()>(
+      final t = KeyedLocalTrooper<String, int>(
         namespace: 'eg_kl',
         initialValue: 1,
-      )..setKey('k', 5, ());
+      )..setKey('k', 5);
       await t.didChangeDependencies();
       expect(t.currentKeyData('k'), 5);
       await t.dispose();
@@ -624,7 +623,7 @@ void main() {
     () async {
       final storage = _GatedStorage();
       await storage.seed(const QueryKey('eg_l', ()), 'saved');
-      final t = LocalTrooper<String, ()>(
+      final t = LocalTrooper<String>(
         namespace: 'eg_l',
         initialValue: 'x',
         codec: _codec,

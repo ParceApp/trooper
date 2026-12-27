@@ -116,7 +116,7 @@ class UserController extends TrooperController {
   );
 
   // In-memory reactive state (e.g. active UI tab)
-  late final activeTab = local<String, ()>(
+  late final activeTab = local<String>(
     namespace: 'active_tab',
     initialValue: 'overview',
   );
@@ -151,7 +151,7 @@ void main() async {
   final found = await controller.search.get((term: 'dart'));
 
   // 4. Set local state
-  controller.activeTab.set('settings', ());
+  controller.activeTab.set('settings');
 
   // 5. Change data via mutation
   await controller.updateBio((id: 42, newBio: 'Dart enthusiast'));
@@ -170,8 +170,8 @@ Trooper provides seven specialized building blocks depending on what kind of dat
 | :--- | :--- | :--- |
 | **`QueryTrooper<T, P>`** | `query(...)`, `cancellableQuery(...)` | Asynchronous reads with caching, SWR background refresh, and request deduplication. |
 | **`KeyedQueryTrooper<K, T, P>`** | `keyedQuery(...)`, `cancellableKeyedQuery(...)` | Queries partitioned dynamically by entity key `K` (e.g. ID, slug, category). |
-| **`LocalTrooper<T, P>`** | `local(...)` | In-memory reactive state with optional persistent storage backing. |
-| **`KeyedLocalTrooper<K, T, P>`** | `keyedLocal(...)`, `keyedLocalBuilder(...)` | In-memory state partitioned by key (e.g. drafts or dynamic filters per item). |
+| **`LocalTrooper<T>`** | `local(...)` | In-memory reactive state with optional persistent storage backing. |
+| **`KeyedLocalTrooper<K, T>`** | `keyedLocal(...)`, `keyedLocalBuilder(...)` | In-memory state partitioned by key (e.g. drafts or dynamic filters per item). |
 | **`StreamTrooper<T, P>`** | `stream(...)` | Connects push-based streams (WebSockets, SSE, event buses) into `StatefulData`. |
 | **`KeyedStreamTrooper<K, T, P>`** | `keyedStream(...)` | Multi-channel push streams partitioned by key (e.g. chat rooms, live sensors). |
 | **`TrooperMutation<T, P>`** | `mutation(...)`, `cancellableMutation(...)` | Command operations with sequential execution queuing and declarative cache invalidation. |
@@ -187,7 +187,8 @@ Keyed troopers are read per key through the subscript operator, which returns an
 ## Parameterless Troopers
 
 The types always come in the order key, data, parameter: `query<T, P>`, `keyedQuery<K, T, P>`,
-`local<T, P>`, `mutation<T, P>`. `T` is what you get back, `P` is the record you pass in.
+`mutation<T, P>`. `T` is what you get back, `P` is the record you pass in. Local state never
+has a parameter: `local<T>`, `keyedLocal<K, T>`, `set(value)`.
 
 When a trooper needs no parameter, declare `P` as `()` and pass the empty record
 explicitly. There is no shorthand: a forgotten parameter stays a compile-time error.
@@ -297,7 +298,7 @@ final refreshed = await controller.orders.refreshKeys([101, 102], const ());
 controller.orders.invalidateKeys([101, 102]);
 
 // Batch mutate and persist local state
-await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'}, const ());
+await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'});
 ```
 
 ## Invalidate or Clear

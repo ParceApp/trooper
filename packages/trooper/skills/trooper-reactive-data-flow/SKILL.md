@@ -77,8 +77,8 @@ final statusText = switch (state) {
 |---|---|---|
 | `QueryTrooper<T, P>` | Asynchronous data fetching | L1 memory cache, L2 disk cache, SWR, request coalescing |
 | `KeyedQueryTrooper<K, T, P>` | Dynamic collection of queries by key `K` | Per-key state, batch operations (`getAll`, `getMany`), subscript operator `[key]` |
-| `LocalTrooper<T, P>` | In-memory mutable state | Synchronous updates (`set`, `update`, `reset`), optional L2 persistence |
-| `KeyedLocalTrooper<K, T, P>` | Keyed collection of local state | Per-key state, batch operations (`setAll`, `updateAll`, `resetKeys`, `getAll`) |
+| `LocalTrooper<T>` | In-memory mutable state | Synchronous updates (`set`, `update`, `reset`), optional L2 persistence |
+| `KeyedLocalTrooper<K, T>` | Keyed collection of local state | Per-key state, batch operations (`setAll`, `updateAll`, `resetKeys`, `getAll`) |
 | `StreamTrooper<T, P>` | Push streams (WebSockets, SSE) | Lifecycle hooks (`onConnect`, `onDisconnect`, `onRefresh`), auto-disconnect |
 | `KeyedStreamTrooper<K, T, P>` | Multi-channel push streams | Keyed channels, batch connections (`connectKeys`, `disconnectKeys`) |
 | `TrooperMutation<T, P>` | Write operations / Commands | Strict FIFO queue, declarative invalidation (`invalidateOnSuccess`) |
@@ -109,6 +109,7 @@ When no arguments are required, declare `P` as `()` and pass the empty record ex
 - `query.trigger(())`
 - `query.watch(initialParameter: (), eager: true)`
 - `await keyed.getKey(42, ())`, `keyed.setKey(42, value, ())`
+- Local state takes no parameter: `local.set(value)`, `drafts.setKey(42, value)`
 - `await mutation(())`
 
 ### Synchronous Inspection (`current()` and `currentData()`)
@@ -228,20 +229,20 @@ controller.articleFeed.fetchNextPage();
 Used for local state that changes immediately upon user interaction:
 
 ```dart
-final counter = LocalTrooper<int, ()>(
+final counter = LocalTrooper<int>(
   namespace: 'counter',
   initialValue: 0,
 );
 
-counter.update((current) => current + 1, ());
-counter.set(10, ());
-counter.reset(());
+counter.update((current) => current + 1);
+counter.set(10);
+counter.reset();
 ```
 
 ### Persistent Storage Support
 Provide a `TrooperCodec` and `storage` backend to persist state across app restarts:
 ```dart
-final themeSetting = LocalTrooper<String, ()>(
+final themeSetting = LocalTrooper<String>(
   namespace: 'theme_mode',
   initialValue: 'system',
   codec: TrooperCodec.string,
