@@ -1,152 +1,184 @@
-import 'dart:async';
-
+// A lecture page: loads a lecture, shows it while it refreshes, survives being
+// offline and lets the user set a bookmark.
+//
+// Run it with `flutter run -t example/main.dart` after
+// `flutter create --platforms=web .`, or copy it into an app of your own.
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:trooper_bloc/trooper_bloc.dart';
 
 // ---------------------------------------------------------------------------
-// 1. Domain Models
+// Data: what exists and how to load it
 // ---------------------------------------------------------------------------
 
+// #region data
 class Lecture {
-  const Lecture({
-    required this.id,
-    required this.title,
-    required this.isBookmarked,
-  });
-  final String id;
+  const Lecture({required this.title, required this.room});
   final String title;
-  final bool isBookmarked;
+  final String room;
+}
+
+class LectureController extends TrooperController {
+  LectureController(this.api);
+  final LectureApi api;
+
+  late final lectures = keyedQuery<String, Lecture, ()>(
+    namespace: 'lectures',
+    fetch: (id, _) => api.lecture(id),
+  );
+
+  late final bookmarks = local<Set<String>, ()>(
+    namespace: 'bookmarks',
+    initialValue: const {},
+  );
+}
+// #endregion
+
+/// Stands in for your server.
+class LectureApi {
+  bool isOffline = false;
+  int _calls = 0;
+
+  Future<Lecture> lecture(String id) async {
+    await Future<void>.delayed(const Duration(milliseconds: 600));
+    if (isOffline) throw Exception('No connection');
+    return Lecture(title: 'Lecture $id', room: 'Room ${++_calls}');
+  }
 }
 
 // ---------------------------------------------------------------------------
-// 2. Events & States
+// State: what the screen shows
 // ---------------------------------------------------------------------------
 
-sealed class LectureEvent extends TlocEvent {
-  const LectureEvent();
-}
-
-final class ToggleBookmarkEvent extends LectureEvent {
-  const ToggleBookmarkEvent();
-}
-
-final class RefreshLectureEvent extends LectureEvent {
-  const RefreshLectureEvent();
-}
-
+// #region state
 sealed class LectureState {
   const LectureState();
 }
 
-final class LectureLoadingState extends LectureState {
-  const LectureLoadingState();
+final class LectureLoading extends LectureState {
+  const LectureLoading();
 }
 
-final class LectureLoadedState extends LectureState {
-  const LectureLoadedState({required this.lecture, required this.isBookmarked});
+final class LectureLoaded extends LectureState {
+  const LectureLoaded(this.lecture, {required this.isBookmarked});
   final Lecture lecture;
   final bool isBookmarked;
 }
 
-final class LectureErrorState extends LectureState {
-  const LectureErrorState(this.message);
-  final String message;
+final class LectureFailed extends LectureState {
+  const LectureFailed(this.error);
+  final Object error;
 }
+// #endregion
 
 // ---------------------------------------------------------------------------
-// 3. One-off Presentation Effects
+// Variant 1: a Tubit, called through methods
 // ---------------------------------------------------------------------------
 
-sealed class LectureEffect {
-  const LectureEffect();
-}
+// #region tubit
+class LectureTubit extends Tubit<LectureState> {
+  LectureTubit(this.controller, this.id) : super(const LectureLoading());
 
-final class ShowToastEffect extends LectureEffect {
-  const ShowToastEffect(this.message);
-  final String message;
-}
+  final LectureController controller;
+  final String id;
 
-// ---------------------------------------------------------------------------
-// 4. Tloc Implementation (BLoC + Trooper Sources)
-// ---------------------------------------------------------------------------
-
-class LectureTloc extends Tloc<LectureEvent, LectureState>
-    with Effects<LectureEffect> {
-  LectureTloc({required this.lectureAccessor, required this.bookmarkAccessor})
-    : super(const LectureLoadingState());
-
-  final Accessor<Lecture, ()> lectureAccessor;
-  final Accessor<bool, ()> bookmarkAccessor;
-
-  late final Watched<Lecture> lectureSource = watch(lectureAccessor);
-  late final Watched<bool> bookmarkSource = watch(bookmarkAccessor);
+  late final lecture = watch(controller.lectures[id]);
+  late final bookmarks = watch(controller.bookmarks);
 
   @override
-  List<Watched<Object?>> get sources => [lectureSource, bookmarkSource];
+  List<Watched<Object?>> get sources => [lecture, bookmarks];
 
   @override
-  FutureOr<MatchResult> matchSources(Emit<LectureState> emit) {
-    switch ((lectureSource.state, bookmarkSource.state)) {
-      case (
-        DataLoaded(data: final lecture),
-        DataLoaded(data: final isBookmarked),
-      ):
-        emit(LectureLoadedState(lecture: lecture, isBookmarked: isBookmarked));
+  MatchResult matchSources(Emit<LectureState> emit) {
+    switch ((lecture.state, bookmarks.state)) {
+      case (DataLoaded(data: final lecture), DataLoaded(data: final ids)):
+        emit(LectureLoaded(lecture, isBookmarked: ids.contains(id)));
         return .handled;
       default:
-        return .unhandled;
+        return .unhandled; // continues with onAnyError or onAnyLoading
     }
   }
 
   @override
-  void onAnyLoading(Emit<LectureState> emit) {
-    emit(const LectureLoadingState());
-  }
+  void onAnyLoading(Emit<LectureState> emit) => emit(const LectureLoading());
 
   @override
   void onAnyError(
     Object error,
     StackTrace? stackTrace,
     Emit<LectureState> emit,
-  ) {
-    emit(LectureErrorState(error.toString()));
-  }
+  ) => emit(LectureFailed(error));
+
+  void refresh() => controller.lectures[id].trigger((), forceRefresh: true);
+}
+// #endregion
+
+// ---------------------------------------------------------------------------
+// Variant 2: a Tloc, called through events, with one-off effects
+// ---------------------------------------------------------------------------
+
+// #region events
+sealed class LectureEvent extends TlocEvent {
+  const LectureEvent();
+}
+
+final class LectureRefreshed extends LectureEvent {
+  const LectureRefreshed();
+}
+
+final class LectureBookmarkToggled extends LectureEvent {
+  const LectureBookmarkToggled();
+}
+// #endregion
+
+// #region effects
+sealed class LectureEffect {
+  const LectureEffect();
+}
+
+final class ShowMessage extends LectureEffect {
+  const ShowMessage(this.text);
+  final String text;
+}
+// #endregion
+
+// #region tloc
+class LectureTloc extends Tloc<LectureEvent, LectureState>
+    with Effects<LectureEffect> {
+  LectureTloc(this.controller, this.id) : super(const LectureLoading());
+
+  final LectureController controller;
+  final String id;
+
+  late final lecture = watch(controller.lectures[id]);
+  late final bookmarks = watch(controller.bookmarks);
+
+  @override
+  List<Watched<Object?>> get sources => [lecture, bookmarks];
 
   @override
   void handlers() {
-    on<ToggleBookmarkEvent>((event, emit) async {
-      emitEffect(const ShowToastEffect('Bookmark toggled!'));
+    on<LectureRefreshed>((event, emit) {
+      controller.lectures[id].trigger((), forceRefresh: true);
     });
-    on<RefreshLectureEvent>((event, emit) async {
-      await lectureAccessor.refresh(const ());
-      await bookmarkAccessor.refresh(const ());
+    on<LectureBookmarkToggled>((event, emit) {
+      final ids = bookmarks.dataOrNull ?? const {};
+      final isBookmarked = ids.contains(id);
+      controller.bookmarks.set(
+        isBookmarked ? ids.difference({id}) : {...ids, id},
+        (),
+      );
+      emitEffect(
+        ShowMessage(isBookmarked ? 'Bookmark removed' : 'Bookmark added'),
+      );
     });
   }
-}
-
-// ---------------------------------------------------------------------------
-// 5. Tubit Implementation (Cubit + Trooper Sources)
-// ---------------------------------------------------------------------------
-
-class LectureTubit extends Tubit<LectureState> {
-  LectureTubit({required this.lectureAccessor, required this.bookmarkAccessor})
-    : super(const LectureLoadingState());
-
-  final Accessor<Lecture, ()> lectureAccessor;
-  final Accessor<bool, ()> bookmarkAccessor;
-
-  late final Watched<Lecture> lecture = watch(lectureAccessor);
-  late final Watched<bool> bookmark = watch(bookmarkAccessor);
-
-  @override
-  List<Watched<Object?>> get sources => [lecture, bookmark];
 
   @override
   MatchResult matchSources(Emit<LectureState> emit) {
-    switch ((lecture.state, bookmark.state)) {
-      case (DataLoaded(data: final l), DataLoaded(data: final b)):
-        emit(LectureLoadedState(lecture: l, isBookmarked: b));
+    switch ((lecture.state, bookmarks.state)) {
+      case (DataLoaded(data: final lecture), DataLoaded(data: final ids)):
+        emit(LectureLoaded(lecture, isBookmarked: ids.contains(id)));
         return .handled;
       default:
         return .unhandled;
@@ -154,56 +186,90 @@ class LectureTubit extends Tubit<LectureState> {
   }
 
   @override
-  void onAnyLoading(Emit<LectureState> emit) =>
-      emit(const LectureLoadingState());
+  void onAnyLoading(Emit<LectureState> emit) => emit(const LectureLoading());
 
   @override
-  void onAnyError(Object error, StackTrace? st, Emit<LectureState> emit) =>
-      emit(LectureErrorState(error.toString()));
+  void onAnyError(
+    Object error,
+    StackTrace? stackTrace,
+    Emit<LectureState> emit,
+  ) => emit(LectureFailed(error));
+}
+// #endregion
 
-  Future<void> reload() async {
-    await lectureAccessor.refresh(const ());
-    await bookmarkAccessor.refresh(const ());
+// ---------------------------------------------------------------------------
+// UI: plain flutter_bloc
+// ---------------------------------------------------------------------------
+
+void main() => runApp(LectureApp(LectureController(LectureApi())));
+
+class LectureApp extends StatelessWidget {
+  const LectureApp(this.controller, {super.key});
+  final LectureController controller;
+
+  // #region provide
+  @override
+  Widget build(BuildContext context) => MaterialApp(
+    home: BlocProvider(
+      create: (_) => LectureTloc(controller, '42'),
+      child: const LecturePage(),
+    ),
+  );
+  // #endregion
+}
+
+class LecturePage extends StatelessWidget {
+  const LecturePage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final tloc = context.read<LectureTloc>();
+    final api = tloc.controller.api;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Trooper BLoC'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            icon: const Icon(Icons.refresh),
+            onPressed: () => tloc.add(const LectureRefreshed()),
+          ),
+          IconButton(
+            tooltip: 'Toggle connection',
+            icon: const Icon(Icons.wifi_off),
+            onPressed: () => api.isOffline = !api.isOffline,
+          ),
+        ],
+      ),
+      body: const LectureView(),
+    );
   }
 }
 
-// ---------------------------------------------------------------------------
-// 6. UI Example with TlocEffectListener & BlocBuilder
-// ---------------------------------------------------------------------------
-
-void main() {
-  runApp(
-    const MaterialApp(
-      home: Scaffold(body: Center(child: Text('Trooper BLoC Example'))),
-    ),
-  );
-}
-
+// #region view
 class LectureView extends StatelessWidget {
   const LectureView({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final tloc = context.read<LectureTloc>();
     return TlocEffectListener<LectureTloc, LectureEffect>(
       onEffect: (context, effect) => switch (effect) {
-        ShowToastEffect(:final message) => ScaffoldMessenger.of(
+        ShowMessage(:final text) => ScaffoldMessenger.of(
           context,
-        ).showSnackBar(SnackBar(content: Text(message))),
+        ).showSnackBar(SnackBar(content: Text(text))),
       },
       child: BlocBuilder<LectureTloc, LectureState>(
         builder: (context, state) => switch (state) {
-          LectureLoadingState() => const Center(
-            child: CircularProgressIndicator(),
-          ),
-          LectureErrorState(:final message) => Center(
-            child: Text('Error: $message'),
-          ),
-          LectureLoadedState(:final lecture, :final isBookmarked) => ListTile(
+          LectureLoading() => const Center(child: CircularProgressIndicator()),
+          LectureFailed(:final error) => Center(child: Text('$error')),
+          LectureLoaded(:final lecture, :final isBookmarked) => ListTile(
             title: Text(lecture.title),
+            subtitle: Text(lecture.room),
             trailing: IconButton(
+              tooltip: 'Bookmark',
               icon: Icon(isBookmarked ? Icons.bookmark : Icons.bookmark_border),
-              onPressed: () =>
-                  context.read<LectureTloc>().add(const ToggleBookmarkEvent()),
+              onPressed: () => tloc.add(const LectureBookmarkToggled()),
             ),
           ),
         },
@@ -211,3 +277,5 @@ class LectureView extends StatelessWidget {
     );
   }
 }
+
+// #endregion
