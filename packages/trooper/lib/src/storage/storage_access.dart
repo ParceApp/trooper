@@ -1,5 +1,6 @@
 import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
+import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/storage/persistence.dart';
@@ -17,6 +18,9 @@ import 'package:trooper/src/telemetry/trooper_event.dart';
 mixin StorageAccess {
   /// Where and how the data is persisted.
   Persistence<Object?> get persist;
+
+  /// How long fetched data stays fresh, in memory and persisted.
+  TrooperConfig get config;
 
   /// Telemetry hub receiving [PersistenceErrorEvent]s.
   TelemetryHub get telemetry;

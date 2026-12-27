@@ -131,6 +131,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   QueryKey _apply(K key, T value, P parameter) {
     ensureNotDisposed('setKey');
     _hydratedKeys.add(key);
+    recordParam(key, parameter);
     final qKey = buildQueryKey(key, parameter);
 
     cache.put(
@@ -375,6 +376,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     if (!stream.containsKey(key)) {
       final initial = initialValueFactory(key);
       if (initialParameter != null) {
+        recordParam(key, initialParameter);
         final qKey = buildQueryKey(key, initialParameter);
         cache.put(
           qKey,
@@ -458,9 +460,21 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   @override
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
+    final params = Map<K, P>.of(lastParams);
     invalidate();
     if (config.refreshAfterChangeDependencies) {
-      resetAll();
+      for (final key in activeKeys) {
+        final param = params[key];
+        if (param != null) {
+          resetKey(key, param);
+        } else {
+          stream.emitData(
+            key,
+            initialValueFactory(key),
+            metadata: DataMetadata.now(source: DataSource.local),
+          );
+        }
+      }
     }
   }
 
@@ -476,6 +490,16 @@ class _KeyedLocalBoundAccessor<K extends Object, T, P extends Parameter>
   const _KeyedLocalBoundAccessor(this._parent, this._key);
   final KeyedLocalTrooper<K, T, P> _parent;
   final K _key;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is _KeyedLocalBoundAccessor<K, T, P> &&
+          identical(other._parent, _parent) &&
+          other._key == _key;
+
+  @override
+  int get hashCode => Object.hash(_parent, _key);
 
   @override
   StatefulStream<T> get stream => _parent.stream.streamOf(_key);

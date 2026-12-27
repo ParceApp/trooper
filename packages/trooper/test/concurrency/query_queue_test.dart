@@ -83,16 +83,41 @@ void main() {
     );
 
     group('forward', () {
-      const oldKey = QueryKey('filter', (f: 'active'));
-      const newKey = QueryKey('filter', (f: 'archived'));
+      const key = QueryKey('filter', (f: 'all'));
+
+      test('a request for other data keeps its own result', () async {
+        final queue = TrooperQueryQueue();
+        final c0 = Completer<String>();
+        TrooperCancelToken? token;
+        final f0 = queue.execute(
+          key: const QueryKey('filter', (f: 'active')),
+          action: (t) {
+            token = t;
+            return c0.future;
+          },
+        );
+        final f1 = queue.execute(
+          key: const QueryKey('filter', (f: 'archived')),
+          action: (_) async => 'archived',
+        );
+        expect(await f1, 'archived');
+        c0.complete('active');
+        expect(await f0, 'active');
+        expect(token!.isCancelled, isFalse);
+        await queue.dispose();
+      });
 
       test('superseded caller gets the new result even if the old action '
           'ignores its token and resolves first', () async {
         final queue = TrooperQueryQueue();
         final c0 = Completer<String>();
         final c1 = Completer<String>();
-        final f0 = queue.execute(key: oldKey, action: (_) => c0.future);
-        final f1 = queue.execute(key: newKey, action: (_) => c1.future);
+        final f0 = queue.execute(key: key, action: (_) => c0.future);
+        final f1 = queue.execute(
+          key: key,
+          forceRefresh: true,
+          action: (_) => c1.future,
+        );
 
         c0.complete('active');
         await pumpEventQueue();
@@ -108,14 +133,18 @@ void main() {
         final queue = TrooperQueryQueue();
         final c1 = Completer<String>();
         final f0 = queue.execute<String>(
-          key: oldKey,
+          key: key,
           action: (token) async {
             await Future<void>.value();
             token.throwIfCancelled();
             return 'active';
           },
         );
-        final f1 = queue.execute(key: newKey, action: (_) => c1.future);
+        final f1 = queue.execute(
+          key: key,
+          forceRefresh: true,
+          action: (_) => c1.future,
+        );
 
         await pumpEventQueue();
         c1.complete('archived');
@@ -131,7 +160,7 @@ void main() {
           final queue = TrooperQueryQueue();
           String? r0;
           final f0 = queue.execute<String>(
-            key: oldKey,
+            key: key,
             retryPolicy: const RetryPolicy.linear(delay: Duration(seconds: 1)),
             action: (_) async => throw StateError('down'),
           );
@@ -140,7 +169,8 @@ void main() {
 
           queue
               .execute(
-                key: newKey,
+                key: key,
+                forceRefresh: true,
                 action: (_) => Future.delayed(
                   const Duration(seconds: 3),
                   () => 'archived',
@@ -158,9 +188,10 @@ void main() {
       test('superseded caller receives the error of the new request', () async {
         final queue = TrooperQueryQueue();
         final c0 = Completer<String>();
-        final f0 = queue.execute(key: oldKey, action: (_) => c0.future);
+        final f0 = queue.execute(key: key, action: (_) => c0.future);
         final f1 = queue.execute<String>(
-          key: newKey,
+          key: key,
+          forceRefresh: true,
           action: (_) async => throw StateError('new failed'),
         );
         c0.complete('active');
@@ -175,10 +206,15 @@ void main() {
         final c0 = Completer<String>();
         final c1 = Completer<String>();
         final c2 = Completer<String>();
-        final f0 = queue.execute(key: oldKey, action: (_) => c0.future);
-        final f1 = queue.execute(key: newKey, action: (_) => c1.future);
+        final f0 = queue.execute(key: key, action: (_) => c0.future);
+        final f1 = queue.execute(
+          key: key,
+          forceRefresh: true,
+          action: (_) => c1.future,
+        );
         final f2 = queue.execute(
-          key: const QueryKey('filter', (f: 'all')),
+          key: key,
+          forceRefresh: true,
           action: (_) => c2.future,
         );
         c0.complete('active');

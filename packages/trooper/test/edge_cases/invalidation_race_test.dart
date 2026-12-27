@@ -14,9 +14,6 @@ void main() {
           config: const TrooperConfig(timeToLive: Duration(minutes: 5)),
         );
 
-        final states = <StatefulData<String>>[];
-        final sub = query.stream.listen(states.add);
-
         // Start in-flight query
         final future = query.get(const ());
         await Future<void>.delayed(Duration.zero);
@@ -41,7 +38,6 @@ void main() {
           isNull,
         );
 
-        await sub.cancel();
         query.dispose();
       },
     );

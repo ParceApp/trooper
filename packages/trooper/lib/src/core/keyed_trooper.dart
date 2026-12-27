@@ -59,6 +59,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   final String namespace;
 
   /// Configuration defining TTL, stale policy, conflicts, retries and timeout.
+  @override
   final TrooperConfig config;
 
   /// Optional side-effect callbacks for lifecycle hooks.
@@ -124,10 +125,8 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
 
   /// Builds the unique [QueryKey] for [key] and [parameter] and records the parameter.
   @internal
-  QueryKey buildQueryKey(K key, P parameter) {
-    recordParam(key, parameter);
-    return QueryKey.keyed(namespace, key: key, parameter: parameter);
-  }
+  QueryKey buildQueryKey(K key, P parameter) =>
+      QueryKey.keyed(namespace, key: key, parameter: parameter);
 
   /// Checks whether [parameter] differs from the last parameter used for [key].
   @internal
@@ -165,7 +164,10 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     onInvalidate: invalidate,
     onInvalidateKey: invalidateKey,
     onRefresh: () async {
-      invalidate();
+      await Future.wait([
+        for (final MapEntry(:key, value: parameter) in lastParams.entries)
+          this[key].refresh(parameter),
+      ]);
       return currentDataMap;
     },
   );
@@ -232,11 +234,16 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// those written in earlier sessions. Requests for [key] still in flight
   /// are cancelled with a [TrooperCancelledException].
   void invalidateKey(K key) {
-    if (isDisposed) return;
-    queryQueue.cancelWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
-    );
-    final param = lastParams.remove(key);
+    if (!isDisposed) purgeKey(key);
+  }
+
+  /// Drops the cached and persisted data of [key] without loading it again.
+  ///
+  /// With [keepState] the visible state stays until a reload replaces it.
+  @internal
+  void purgeKey(K key, {bool keepState = false}) {
+    queryQueue.cancelSlot(namespace, key, reason: 'Key was invalidated');
+    final param = lastParamOf(key);
     if (param != null && telemetry.hasListeners) {
       telemetry.emit(
         CacheInvalidatedEvent(
@@ -248,7 +255,12 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
       (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
     );
     _purgeKeyStorage(key);
-    stream.emitInitial(key);
+    if (keepState) {
+      stream.notifyInvalidated(key);
+    } else {
+      lastParams.remove(key);
+      stream.emitInitial(key);
+    }
   }
 
   /// Invalidates all keys belonging to this query family. Implements [Invalidatable].
@@ -258,12 +270,23 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// with a [TrooperCancelledException].
   @override
   void invalidate() {
-    if (isDisposed) return;
+    if (!isDisposed) purge();
+  }
+
+  /// Drops all cached and persisted data without loading it again.
+  ///
+  /// The visible state of [keepStateOf] stays until a reload replaces it.
+  @internal
+  void purge({Set<Object> keepStateOf = const {}}) {
     queryQueue.cancelNamespace(namespace);
     for (final key in stream.activeKeys) {
-      stream.emitInitial(key);
+      if (keepStateOf.contains(key)) {
+        stream.notifyInvalidated(key);
+      } else {
+        stream.emitInitial(key);
+      }
     }
-    lastParams.clear();
+    lastParams.removeWhere((key, _) => !keepStateOf.contains(key));
     cache.removeName(namespace);
     purgeStorage();
     if (telemetry.hasListeners) {
@@ -306,9 +329,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// those written in earlier sessions. Completes when they are deleted.
   Future<void> removeKey(K key) async {
     if (isDisposed) return;
-    queryQueue.cancelWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
-    );
+    queryQueue.cancelSlot(namespace, key, reason: 'Key was removed');
     lastParams.remove(key);
     cache.removeWhere(
       (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
@@ -373,6 +394,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// Completes when the persisted entries are deleted.
   Future<void> clearAll() async {
     if (isDisposed) return;
+    queryQueue.cancelNamespace(namespace);
     lastParams.clear();
     cache.removeName(namespace);
     final purged = purgeStorage();
@@ -385,6 +407,8 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    // A shared queue lives on, so end this trooper's requests and retries.
+    queryQueue.cancelNamespace(namespace, reason: '"$namespace" was disposed');
     lastParams.clear();
     await stream.dispose();
     if (_ownsQueryQueue) {
