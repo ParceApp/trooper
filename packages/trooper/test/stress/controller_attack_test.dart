@@ -19,7 +19,7 @@ void main() {
 
       // Next app start: the user logs out before opening the orders screen.
       final today = _Shop(storage)..clear();
-      await storage.clearPersisted();
+      await storage.clear();
       await settle();
       await today.dispose();
       expect(storage.data, isEmpty, reason: 'orders survive the logout');

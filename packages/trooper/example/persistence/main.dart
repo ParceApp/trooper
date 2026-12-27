@@ -77,7 +77,7 @@ void main() async {
 
   print('Logout');
   second.clear();
-  await storage.clearPersisted();
+  await storage.clear();
   print('  entries: ${storage.count}'); // 0
   await second.dispose();
 }

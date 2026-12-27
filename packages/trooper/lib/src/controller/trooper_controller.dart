@@ -4,6 +4,9 @@ import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/invalidatable.dart';
 import 'package:trooper/src/storage/persistence.dart';
+import 'package:trooper/src/storage/shared_storage.dart';
+import 'package:trooper/src/storage/storage_access.dart';
+import 'package:trooper/src/storage/storage_backend.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/mutation_queue.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
@@ -79,7 +82,16 @@ abstract class TrooperController
     this.defaultTelemetry,
     this.defaultQueryQueue,
     this.defaultMutationQueue,
-  });
+    this.clearWith,
+  }) {
+    if (clearWith case final storage?) {
+      final shared = SharedStorage.of(storage)
+        ..attach(this, (controller) => controller._clearUnpersisted());
+      if (defaultCache case final cache?) {
+        shared.attach(cache, (cache) => cache.clear());
+      }
+    }
+  }
 
   /// Default configuration used by child troopers unless explicitly overridden.
   final TrooperConfig? defaultConfig;
@@ -96,6 +108,23 @@ abstract class TrooperController
 
   /// Default mutation queue shared by child mutations.
   final TrooperMutationQueue? defaultMutationQueue;
+
+  /// The storage whose `clear()` also clears the troopers of this controller
+  /// that have no `persist:`.
+  ///
+  /// Those have no storage, so without this they keep their data in memory when
+  /// `storage.clear()` deletes everything on logout. Troopers with `persist:`
+  /// always follow their own storage. Applies to nested controllers as well,
+  /// unless they set their own.
+  ///
+  /// ```dart
+  /// class ShopController extends TrooperController {
+  ///   ShopController(this.storage) : super(clearWith: storage);
+  ///
+  ///   final StorageBackend storage;
+  /// }
+  /// ```
+  final StorageBackend? clearWith;
 
   final Set<LifecycleAware> _managedChildren = {};
   final Set<Invalidatable> _managedInvalidatables = {};
@@ -689,16 +718,35 @@ abstract class TrooperController
   @override
   void clear() {
     defaultCache?.clear();
-    _forEachInvalidatable((target) {
-      switch (target) {
-        case KeyedTrooper():
-          target.clear().ignore();
-        case Clearable(:final clear):
-          clear();
-        default:
-          target.invalidate();
-      }
-    });
+    _forEachInvalidatable(_clearTarget);
+  }
+
+  /// Clears what does not follow a storage by itself, see [clearWith].
+  void _clearUnpersisted() => _forEachInvalidatable((target) {
+    if (_followsStorage(target)) return;
+    if (target is TrooperController) {
+      target._clearUnpersisted();
+    } else {
+      _clearTarget(target);
+    }
+  });
+
+  static bool _followsStorage(Object target) => switch (target) {
+    StorageAccess(:final persist) => persist.storage != null,
+    LoadMore(:final source) => _followsStorage(source),
+    TrooperController(:final clearWith) => clearWith != null,
+    _ => false,
+  };
+
+  static void _clearTarget(Invalidatable target) {
+    switch (target) {
+      case KeyedTrooper():
+        target.clear().ignore();
+      case Clearable(:final clear):
+        clear();
+      default:
+        target.invalidate();
+    }
   }
 
   /// Runs [action] for every target, even if one of them throws.
@@ -837,6 +885,7 @@ abstract class TrooperController
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    if (clearWith case final storage?) SharedStorage.of(storage).detach(this);
 
     Object? firstError;
     StackTrace? firstStackTrace;

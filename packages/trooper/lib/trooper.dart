@@ -39,6 +39,7 @@ export 'src/storage/persistable.dart';
 export 'src/storage/persistence.dart';
 export 'src/storage/storage_backend.dart';
 export 'src/storage/storage_envelope.dart';
+export 'src/storage/storage_scope.dart';
 export 'src/stream/stateful_stream.dart';
 export 'src/telemetry/telemetry_hub.dart';
 export 'src/telemetry/trooper_event.dart';

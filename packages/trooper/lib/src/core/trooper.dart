@@ -50,7 +50,9 @@ abstract base class Trooper<T, P extends Parameter>
        telemetry = telemetry ?? TelemetryHub.global,
        streamController = StatefulStreamController<T>(
          initialState: initialState,
-       );
+       ) {
+    joinStorage(sharedCache: cache);
+  }
 
   final bool _ownsCache;
   final bool _ownsQueryQueue;
@@ -277,6 +279,7 @@ abstract base class Trooper<T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    leaveStorage();
     // A shared queue lives on, so end this trooper's requests and retries.
     queryQueue.cancelNamespace(namespace, reason: '"$namespace" was disposed');
     await streamController.dispose();

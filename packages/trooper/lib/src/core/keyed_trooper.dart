@@ -49,6 +49,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
        queryQueue = queryQueue ?? TrooperQueryQueue(),
        telemetry = telemetry ?? TelemetryHub.global,
        stream = KeyedStatefulStream<K, T>() {
+    joinStorage(sharedCache: cache);
     if (releaseUnwatchedKeys) stream.onKeyUnwatched = _scheduleRelease;
   }
 
@@ -405,6 +406,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    leaveStorage();
     // A shared queue lives on, so end this trooper's requests and retries.
     queryQueue.cancelNamespace(namespace, reason: '"$namespace" was disposed');
     lastParams.clear();

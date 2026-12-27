@@ -307,27 +307,24 @@ void main() {
     expect(await restarted.draft['a'].get(()), 'Hello');
   });
 
-  test(
-    'clearPersisted() also reaches troopers not used since the start',
-    () async {
-      final yesterday = _App(storage);
-      await yesterday.user.get(());
-      await yesterday.draft.setKeyAsync('a', 'private', ());
-      await pumpEventQueue();
-      await yesterday.dispose();
-      await storage.write('settings', 'of the app');
+  test('clear() also reaches troopers not used since the start', () async {
+    final yesterday = _App(storage);
+    await yesterday.user.get(());
+    await yesterday.draft.setKeyAsync('a', 'private', ());
+    await pumpEventQueue();
+    await yesterday.dispose();
+    await storage.write('settings', 'of the app');
 
-      final today = _App(storage);
-      addTearDown(today.dispose);
-      today.draft.setKey('b', 'still being written', ());
-      today.clear();
-      await storage.clearPersisted();
-      await pumpEventQueue();
+    final today = _App(storage);
+    addTearDown(today.dispose);
+    today.draft.setKey('b', 'still being written', ());
+    today.clear();
+    await storage.clear();
+    await pumpEventQueue();
 
-      expect(await storage.getAllKeys(), {'settings'});
-      expect(today.draft.currentKeyData('b'), '');
-    },
-  );
+    expect(await storage.getAllKeys(), {'settings'});
+    expect(today.draft.currentKeyData('b'), '');
+  });
 
   test('local state first used after initialize() restores itself', () async {
     final first = _App(storage);

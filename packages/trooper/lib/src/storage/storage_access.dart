@@ -5,8 +5,10 @@ import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
+import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/persistence.dart';
-import 'package:trooper/src/storage/storage_backend.dart';
+import 'package:trooper/src/storage/shared_storage.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
 import 'package:trooper/src/telemetry/trooper_event.dart';
@@ -17,7 +19,7 @@ import 'package:trooper/src/telemetry/trooper_event.dart';
 /// in order: the last write of a key wins, and nothing overtakes a purge
 /// started by [purgeStorage]. A `get` right after `invalidate()` therefore never
 /// sees purged data, and a write that was still running does not survive it.
-mixin StorageAccess {
+mixin StorageAccess implements Clearable {
   /// Where and how the data is persisted.
   ///
   /// Not typed as [Persistence] of the data: reading it from a trooper whose
@@ -34,18 +36,34 @@ mixin StorageAccess {
   /// Namespace whose persisted entries this trooper owns.
   String get namespace;
 
-  late final _OrderedStorage? _storage = switch (persist.storage) {
+  late final SharedStorage? _storage = switch (persist.storage) {
     null => null,
-    final storage => _OrderedStorage(storage),
+    final storage => .of(storage),
   };
   bool _reportedUnstableStorageKey = false;
 
-  /// The L2 backend to use for [key], or `null` if the data is not persisted
+  /// Clears this trooper when its storage is cleared, until [leaveStorage].
+  ///
+  /// [sharedCache] is cleared as well, even after that: it can still hold the
+  /// data of disposed troopers.
+  @internal
+  void joinStorage({CacheStore? sharedCache}) {
+    final storage = _storage;
+    if (storage == null) return;
+    storage.attach(this, (trooper) => trooper.clear());
+    if (sharedCache != null) storage.attach(sharedCache, (it) => it.clear());
+  }
+
+  /// Undoes [joinStorage].
+  @internal
+  void leaveStorage() => _storage?.detach(this);
+
+  /// The storage to use for [key], or `null` if the data is not persisted
   /// or [key] has no stable storage key (see [QueryKey.hasStableStorageKey]).
   ///
   /// Reports the first unstable key, see [reportMistake].
   @internal
-  StorageBackend? storageFor(QueryKey key) {
+  SharedStorage? storageFor(QueryKey key) {
     final storage = _storage;
     if (storage == null || key.hasStableStorageKey) return storage;
     if (!_reportedUnstableStorageKey) {
@@ -138,7 +156,7 @@ mixin StorageAccess {
   /// [TrooperStorageException] if that fails.
   @internal
   Future<void> writeStoredAsync(
-    StorageBackend storage,
+    SharedStorage storage,
     QueryKey key,
     String value,
   ) async {
@@ -157,7 +175,7 @@ mixin StorageAccess {
   /// Writes [value] for [key] in the background; failures are reported.
   @internal
   void writeStored(
-    StorageBackend storage,
+    SharedStorage storage,
     QueryKey key,
     String value, {
     Stopwatch? stopwatch,
@@ -173,7 +191,7 @@ mixin StorageAccess {
 
   /// Deletes the entry for [key] in the background; failures are reported.
   @internal
-  void deleteStored(StorageBackend storage, QueryKey key) {
+  void deleteStored(SharedStorage storage, QueryKey key) {
     final stopwatch = Stopwatch()..start();
     storage
         .delete(key.storageKey)
@@ -187,7 +205,7 @@ mixin StorageAccess {
   /// Like [deleteStored], but completes when the entry is deleted and throws a
   /// [TrooperStorageException] if that fails.
   @internal
-  Future<void> deleteStoredAsync(StorageBackend storage, QueryKey key) async {
+  Future<void> deleteStoredAsync(SharedStorage storage, QueryKey key) async {
     final stopwatch = Stopwatch()..start();
     try {
       await storage.delete(key.storageKey);
@@ -224,87 +242,4 @@ mixin StorageAccess {
       );
     }
   }
-}
-
-/// Delegates to a [StorageBackend] and keeps operations in order.
-///
-/// Backend calls may overlap and finish in any order. Here, writes and deletes
-/// of one key run one after the other, so the last one wins. A purge waits for
-/// those already running, and every later write or delete waits for the purge.
-/// Nothing waits longer than [_maxWait] for an operation that hangs.
-final class _OrderedStorage implements StorageBackend {
-  _OrderedStorage(this._backend);
-
-  static const Duration _maxWait = Duration(seconds: 5);
-
-  final StorageBackend _backend;
-
-  /// The last write or delete of each key that has not finished yet. Never
-  /// completes with an error.
-  final Map<String, Future<void>> _pendingChanges = {};
-
-  /// The last purge that has not finished yet. Never completes with an error.
-  Future<void>? _pendingPurge;
-
-  /// Which keys the purges delete that have not finished yet.
-  final List<bool Function(String key)> _purging = [];
-
-  /// Deletes all keys matching [where]. Later writes and deletes wait for it.
-  Future<void> purge(bool Function(String key) where) {
-    final running = [?_pendingPurge, ..._pendingChanges.values];
-    _pendingChanges.clear();
-    _purging.add(where);
-    final result = () async {
-      if (running.isNotEmpty) await _orMaxWait(Future.wait(running));
-      final keys = await _backend.getAllKeys();
-      await Future.wait(keys.where(where).map(_backend.delete));
-    }();
-    late final Future<void> settled;
-    settled = _settled(result).whenComplete(() {
-      _purging.remove(where);
-      if (identical(_pendingPurge, settled)) _pendingPurge = null;
-    });
-    _pendingPurge = settled;
-    return result;
-  }
-
-  Future<R> _change<R>(String key, Future<R> Function() operation) {
-    final result = _after(_pendingChanges[key] ?? _pendingPurge, operation);
-    late final Future<void> settled;
-    settled = _settled(result).whenComplete(() {
-      if (identical(_pendingChanges[key], settled)) _pendingChanges.remove(key);
-    });
-    _pendingChanges[key] = settled;
-    return result;
-  }
-
-  static Future<R> _after<R>(
-    Future<void>? pending,
-    Future<R> Function() operation,
-  ) => pending == null
-      ? Future.sync(operation)
-      : _orMaxWait(pending).then((_) => operation());
-
-  static Future<void> _orMaxWait(Future<void> pending) =>
-      pending.then<void>((_) {}).timeout(_maxWait, onTimeout: () {});
-
-  static Future<void> _settled(Future<Object?> operation) =>
-      operation.then<void>((_) {}, onError: (_) {});
-
-  /// Finds nothing for a key that a running purge deletes.
-  @override
-  Future<String?> read(String key) async =>
-      _purging.any((isPurged) => isPurged(key)) ? null : _backend.read(key);
-
-  @override
-  Future<void> write(String key, String value) =>
-      _change(key, () => _backend.write(key, value));
-
-  @override
-  Future<String?> delete(String key) =>
-      _change(key, () => _backend.delete(key));
-
-  @override
-  Future<Set<String>> getAllKeys() =>
-      _after(_pendingPurge, _backend.getAllKeys);
 }

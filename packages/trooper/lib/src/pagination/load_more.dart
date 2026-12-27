@@ -5,6 +5,7 @@ import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/state/visible_data.dart';
 import 'package:trooper/src/storage/clearable.dart';
+import 'package:trooper/src/storage/shared_storage.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
 import 'package:trooper/types/parameter.dart';
@@ -495,8 +496,11 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
       _sourceHadState = true;
       return;
     }
-    if (!_sourceHadState || _isDisposed) return;
+    if (_isDisposed) return;
+    final hadState = _sourceHadState;
     _sourceHadState = false;
-    invalidate();
+    // The source is empty after both, but storage.clear() must not load again.
+    if (SharedStorage.isClearingMembers) return clear();
+    if (hadState) invalidate();
   }
 }
