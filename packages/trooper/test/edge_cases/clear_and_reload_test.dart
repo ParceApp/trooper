@@ -179,6 +179,79 @@ void main() {
     expect(await query.get(()), 2, reason: 'the cache is empty');
   });
 
+  for (final policy in StalePolicy.values) {
+    test('clear() ends a reload of the same moment (${policy.name})', () async {
+      final account = _Account(TrooperConfig(stalePolicy: policy));
+      addTearDown(account.dispose);
+      final screens = [
+        account.orders.watch(initialParameter: (), eager: true).listen((_) {}),
+        account.user[1].watch(initialParameter: (), eager: true).listen((_) {}),
+        account.user[2].watch(initialParameter: (), eager: true).listen((_) {}),
+        account.chat.watch(initialParameter: (), eager: true).listen((_) {}),
+        account.room[1].watch(initialParameter: (), eager: true).listen((_) {}),
+      ];
+      addTearDown(() => screens.map((s) => s.cancel()).wait);
+      await pumpEventQueue();
+      expect(account.loads, hasLength(5));
+
+      account
+        ..invalidate()
+        ..invalidate()
+        ..clear()
+        // Streams connect inside invalidate(). Only what follows counts.
+        ..loads.clear();
+      await pumpEventQueue();
+      expect(account.loads, isEmpty);
+      expect(account.orders.current(), isA<DataInitial<String>>());
+      expect(account.user[1].current(), isA<DataInitial<String>>());
+      expect(account.chat.current(), isA<DataInitial<String>>());
+      expect(account.room[1].current(), isA<DataInitial<String>>());
+    });
+
+    test(
+      'removeKey() ends only the reload of its key (${policy.name})',
+      () async {
+        final account = _Account(TrooperConfig(stalePolicy: policy));
+        addTearDown(account.dispose);
+        for (final id in [1, 2]) {
+          final screen = account.user[id]
+              .watch(initialParameter: (), eager: true)
+              .listen((_) {});
+          addTearDown(screen.cancel);
+        }
+        await pumpEventQueue();
+
+        account.loads.clear();
+        account.user
+          ..invalidate()
+          ..removeKey(1).ignore();
+        await pumpEventQueue();
+        expect(account.loads, ['user 2']);
+      },
+    );
+
+    test(
+      'two invalidations in one moment load once (${policy.name})',
+      () async {
+        final account = _Account(TrooperConfig(stalePolicy: policy));
+        addTearDown(account.dispose);
+        final screen = account.orders
+            .watch(initialParameter: (), eager: true)
+            .listen((_) {});
+        addTearDown(screen.cancel);
+        await pumpEventQueue();
+
+        account.loads.clear();
+        account.orders
+          ..invalidate()
+          ..invalidate();
+        await pumpEventQueue();
+        expect(account.loads, ['orders']);
+        expect(account.orders.currentData(), 'orders');
+      },
+    );
+  }
+
   test('controller.clear() clears extra targets that support it', () async {
     final clearable = _Notes();
     final other = _Badge();
@@ -192,6 +265,40 @@ void main() {
     expect(clearable.calls, ['invalidate', 'clear']);
     expect(other.calls, ['invalidate', 'invalidate']);
   });
+}
+
+class _Account extends TrooperController {
+  _Account(TrooperConfig config) : super(defaultConfig: config);
+
+  final List<String> loads = [];
+
+  Future<String> _load(String name) async {
+    loads.add(name);
+    return name;
+  }
+
+  late final orders = query<String, ()>(
+    namespace: 'orders',
+    fetch: (_) => _load('orders'),
+  );
+  late final user = keyedQuery<int, String, ()>(
+    namespace: 'user',
+    fetch: (id, _) => _load('user $id'),
+  );
+  late final chat = stream<String, ()>(
+    namespace: 'chat',
+    streamFactory: (_, _) => Stream.multi((c) {
+      loads.add('live chat');
+      c.add('chat');
+    }),
+  );
+  late final room = keyedStream<int, String, ()>(
+    namespace: 'room',
+    streamFactory: (id, _, _) => Stream.multi((c) {
+      loads.add('live room');
+      c.add('room');
+    }),
+  );
 }
 
 class _WithExtras extends TrooperController {
