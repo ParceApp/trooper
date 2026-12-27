@@ -151,8 +151,6 @@ void main() {
             c.items.removeKey(random.nextInt(30)).ignore();
           case 10 when step % 3 == 0:
             c.clearAll();
-            // Local state is empty after clearAll() until somebody sets it.
-            c.count.set(0, ());
           case 11 when step % 4 == 0:
             rebuild(() => user++);
           default:

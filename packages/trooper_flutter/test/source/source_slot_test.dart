@@ -151,6 +151,19 @@ void main() {
       expect(visible, 0);
     });
 
+    testWidgets('clearAll() returns local state to its initial value', (
+      tester,
+    ) async {
+      c.cart.set(['a'], ());
+      await tester.show(TrooperBuilder(c.cart, data: text));
+      await tester.pumpAndSettle();
+      expect(find.text('[a]'), findsOneWidget);
+      c.clearAll();
+      await tester.pumpAndSettle();
+      expect(find.text('[]'), findsOneWidget);
+      await tester.finish(c);
+    });
+
     testWidgets('clearAll() twice while loading still loads', (tester) async {
       await tester.show(TrooperBuilder(c.feed, data: text));
       await tester.pumpAndSettle();
@@ -173,6 +186,34 @@ void main() {
   });
 
   group('parameters', () {
+    testWidgets('with storage, a new parameter never shows the old data', (
+      tester,
+    ) async {
+      final storage = InMemoryStorageBackend();
+      final search = QueryTrooper<String, ({String term})>(
+        namespace: 'search',
+        fetch: (p) => api('result of ${p.term}'),
+        codec: TrooperCodec.string,
+        config: TrooperConfig(
+          storage: storage,
+          retryPolicy: RetryPolicy.none(),
+        ),
+      );
+      await tester.show(TrooperBuilder(search.at((term: 'a')), data: text));
+      await tester.pumpAndSettle();
+      expect(find.text('result of a'), findsOneWidget);
+      api.failure = 'offline';
+      await tester.show(TrooperBuilder(search.at((term: 'b')), data: text));
+      final first = find.text('result of a').evaluate().length;
+      await tester.pumpAndSettle();
+      final state = search.current();
+      final later = find.text('result of a').evaluate().length;
+      await tester.pumpWidget(const SizedBox());
+      search.dispose().ignore();
+      await tester.pump(const Duration(minutes: 10));
+      expect((first, later), (0, 0), reason: 'state is $state');
+    });
+
     testWidgets('feed and feed.accessor are one query, no false alarm', (
       tester,
     ) async {
