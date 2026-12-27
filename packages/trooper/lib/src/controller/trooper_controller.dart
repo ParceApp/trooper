@@ -698,6 +698,8 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
           target.purge();
         case StreamTrooper():
           target.purge();
+        case LoadMore():
+          target.purge();
         case TrooperController():
           target.clearAll();
         default:

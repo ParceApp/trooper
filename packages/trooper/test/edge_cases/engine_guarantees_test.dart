@@ -167,6 +167,26 @@ void main() {
           expect(subject.accessor.currentData(), isNot('stored'));
         });
 
+        test('data of another parameter is not shown', () async {
+          storage.gate!.complete();
+          await read;
+          expect(subject.accessor.currentData(), 'stored');
+
+          storage.gate = Completer<void>();
+          final second = subject.accessor.get(two);
+          expect(subject.accessor.current(), isA<DataLoading<String>>());
+
+          // Back to loaded data, then join the read that is still open.
+          await subject.accessor.get(one);
+          expect(subject.accessor.currentData(), 'stored');
+          final joined = subject.accessor.get(two);
+          expect(subject.accessor.current(), isA<DataLoading<String>>());
+
+          storage.gate!.complete();
+          expect(await Future.wait([second, joined]), ['net-2', 'net-2']);
+          expect(subject.accessor.currentData(), 'net-2');
+        });
+
         test('a newer parameter keeps its own state', () async {
           final states = <StatefulData<String>>[];
           final sub = subject.accessor.stream.listen(states.add);

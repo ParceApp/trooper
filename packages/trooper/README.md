@@ -296,6 +296,8 @@ await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'}, const ());
 - Use `clearAll()` on logout. A `late final` trooper that was not used since the app started
   is unknown to its controller. If you persist private data, call `storage.clearPersisted()`
   as well.
+- Local troopers always have a value, so clearing or invalidating one shows its initial value
+  again instead of `DataInitial`.
 - `controller.invalidate()` and `didChangeDependencies()` skip local troopers, because what
   the user entered cannot be loaded again.
 

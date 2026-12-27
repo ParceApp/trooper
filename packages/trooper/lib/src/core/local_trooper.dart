@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/core/accessor.dart';
