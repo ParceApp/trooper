@@ -134,10 +134,10 @@ void main() {
     await settle(); // run 1 waits at its await with the value 0
     source.set(1, ());
     await settle(); // run 2 starts and locks the shared handle again
-    final seenByRun1 = cubit.readings.first();
-    for (final gate in cubit.gates) {
-      gate.complete();
-    }
+    cubit.gates.first.complete();
+    await settle();
+    final seenByRun1 = cubit.readings.single;
+    cubit.gates.last.complete();
     await settle();
     await cubit.close();
     await source.dispose();
@@ -290,7 +290,7 @@ class _AsyncTubit extends _Base {
   final Accessor<int, ()> accessor;
   late final Watched<int> value = watch(accessor);
   final List<Completer<void>> gates = [];
-  final List<int? Function()> readings = [];
+  final List<int?> readings = []; // read after the await
 
   @override
   List<Watched<Object?>> get sources => [value];
@@ -299,8 +299,8 @@ class _AsyncTubit extends _Base {
   Future<MatchResult> matchSources(Emit<int> emit) async {
     final gate = Completer<void>();
     gates.add(gate);
-    readings.add(() => value.dataOrNull);
     await gate.future;
+    readings.add(value.dataOrNull);
     return MatchResult.handled;
   }
 }
