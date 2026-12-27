@@ -27,7 +27,10 @@ class EncryptedStorageBackend implements StorageBackend {
       inner.write(key, await encrypt(value));
 
   @override
-  Future<String?> delete(String key) => inner.delete(key);
+  Future<String?> delete(String key) async {
+    final stored = await inner.delete(key);
+    return stored == null ? null : decrypt(stored);
+  }
 
   @override
   Future<Set<String>> getAllKeys() => inner.getAllKeys();

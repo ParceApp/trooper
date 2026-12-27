@@ -256,6 +256,37 @@ void main() {
     },
   );
 
+  test('local state first used after initialize() restores itself', () async {
+    final first = _App(storage);
+    await first.theme.setAsync(_Mode.dark, ());
+    await first.dispose();
+
+    final restarted = _App(storage);
+    addTearDown(restarted.dispose);
+    await restarted.initialize();
+    final shown = <_Mode?>[];
+    final subscription = restarted.theme.watch().dataStream.listen(shown.add);
+    await pumpEventQueue();
+    await subscription.cancel();
+
+    expect(shown, [_Mode.light, _Mode.dark]);
+  });
+
+  test('a query without cache stores nothing', () async {
+    final query = QueryTrooper<int, ()>(
+      namespace: 'n',
+      fetch: (_) async => 1,
+      persist: storage.integer,
+      config: const TrooperConfig.noCache(),
+    );
+    addTearDown(query.dispose);
+
+    await query.get(());
+    await pumpEventQueue();
+
+    expect(storage.count, 0);
+  });
+
   test('a trooper without persist never touches storage', () async {
     final app = _App(storage);
     addTearDown(app.dispose);

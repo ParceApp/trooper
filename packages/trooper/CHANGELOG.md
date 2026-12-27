@@ -28,19 +28,21 @@ least one minor release before they are removed in the next major release
   `fetchNextPage()`, `retryNextPage()` and `hasNextPage`; `LoadMoreData.items` flattens list
   pages.
 * **Accessors**: read-only facades `Accessor<T, P>` and `KeyedAccessor<K, T, P>` for UI layers
-  and tests (`trooper.accessor`, `keyed[key]`).
+  and tests (`trooper.accessor`, `keyed[key]`). `accessor.at(parameter)` binds the parameter.
+* **Test doubles**: `FakeAccessor` and `FakeKeyedAccessor` in `package:trooper/testing.dart`.
 
 ### Controller
 
-* **`TrooperController`**: groups the troopers of a feature and shares cache, queues, storage
-  and telemetry between them. Factories: `query`, `cancellableQuery`, `keyedQuery`,
+* **`TrooperController`**: groups the troopers of a feature and shares cache, queues and
+  telemetry between them. Factories: `query`, `cancellableQuery`, `keyedQuery`,
   `cancellableKeyedQuery`, `local`, `keyedLocal`, `keyedLocalBuilder`, `stream`,
   `keyedStream`, `mutation`, `cancellableMutation`, `loadMore`.
 * **Lifecycle**: `initialize`, `pause`, `resume`, `recover`, `didChangeDependencies` and
   `dispose` propagate to all managed children; subclasses hook in through `onInit`,
   `onPause`, `onResume`, `onRecover`, `onDependenciesChanged` and `onDispose`.
-* **`clearAll()`** removes all cached and persisted data of the controller's troopers,
-  for example on logout.
+* **`clearAll()`** removes all cached and persisted data of the controller's troopers without
+  loading it again, for example on logout.
+* **`invalidate()`** skips local troopers, whose value cannot be loaded again.
 
 ### State model
 
@@ -52,13 +54,15 @@ least one minor release before they are removed in the next major release
 ### Configuration
 
 * **`TrooperConfig`**: `timeToLive`, `stalePolicy`, `conflictPolicy`, `deduplicate`,
-  `storage`, `refreshAfterChangeDependencies`, `timeout` and `retryPolicy`;
+  `refreshAfterChangeDependencies`, `timeout` and `retryPolicy`;
   `TrooperConfig.noCache()` for uncached reads.
 * **Global default**: `TrooperConfig.setDefault(config)` sets an app-wide default once in
   `main()`, before the first trooper is created; `TrooperConfig.defaultConfig` reads it and
   `TrooperConfig.resetDefault()` restores it in tests. A trooper uses its own `config`, then
   the controller's `defaultConfig`, then the global default, then `const TrooperConfig()`.
-* **`QueryConflictPolicy`**: `forward` (default; superseded callers receive the newer result),
+* **`QueryConflictPolicy`**: `forward` (default; a newer request for the same
+  parameter takes over the callers of the older one, requests for other parameters finish for
+  their own callers),
   `cancel` (superseded callers receive a `TrooperCancelledException`) and `parallel`
   (requests run side by side; only the newest response reaches stream, cache and storage).
 * **`StalePolicy`**: `keepStaleWhileRevalidate` and `discardStaleOnRefresh`.
@@ -74,14 +78,25 @@ least one minor release before they are removed in the next major release
   without listeners, while cache and storage are kept.
 * **`StorageBackend`**: interface for L2 persistence (`read`, `write`, `delete`,
   `getAllKeys`), with `InMemoryStorageBackend` for tests.
-* **`TrooperCodec`**: serialization for L2 with built-in codecs (`string`, `integer`,
-  `doublePrecision`, `boolean`, `dateTime`, `json`, `list`, `map`) and `custom`.
+* **`persist:`** on every trooper stores its data across restarts:
+  `persist: storage.json(User.fromJson)`. It bundles storage and conversion, so neither can be
+  forgotten. The model implements **`Persistable<User>`**; a missing `toJson`, `fromJson` or
+  storage is an error in the editor and at compile time. Also `jsonList`, `jsonMap`,
+  `jsonWith`, `enumeration`, `string`, `integer`, `doublePrecision`, `boolean` and `dateTime`.
+* **`TrooperCodec`**: for any other format, with `Persistence.to(storage, codec)`. Built-in
+  codecs (`string`, `integer`, `doublePrecision`, `boolean`, `dateTime`, `model`, `json`,
+  `enumeration`, `list`, `map`) and `custom`.
+* **Persisted local state** never expires, stores `null`, is restored by `initialize()` and
+  survives failed or unreadable reads.
+* **`storage.clearPersisted()`** deletes everything Trooper persisted, for example on logout,
+  also for troopers that were not used since the start.
 * **Stable storage format**: entries are stored in `StorageEnvelope` v1 under versioned keys
   (`trooper:1:<namespace>:<parameter>[:<key>]`). Entries in an unknown format are discarded
   and fetched again; parameters without a stable `toString()` are not persisted
   (`QueryKey.hasStableStorageKey`).
 * **Invalidation**: `invalidate()`, `invalidateKey()`, `removeKey()` and `clearAll()` remove
-  cached and persisted entries, including entries written in earlier sessions.
+  cached and persisted entries, including entries written in earlier sessions. Watched queries
+  and streams load again after `invalidate()` and keep the old data visible until then.
 * **Sensitive data**: the README section "Persistence & Sensitive Data" shows how to encrypt
   persisted values with a `StorageBackend` decorator.
 
@@ -89,7 +104,8 @@ least one minor release before they are removed in the next major release
 
 * **`TrooperQueryQueue`**: coalesces identical in-flight reads into one request and applies
   the conflict policy.
-* **`TrooperMutationQueue`**: sequential FIFO execution of write operations.
+* **`TrooperMutationQueue`**: sequential FIFO execution of write operations. A mutation may
+  await another one of the same queue.
 * **`TrooperCancelToken`**: cooperative cancellation for fetches and mutations; a cancelled
   mutation never reports success.
 * **Timeouts and retries** per trooper through `TrooperConfig`.

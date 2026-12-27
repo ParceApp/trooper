@@ -11,8 +11,35 @@ Details per package:
 
 ## [Unreleased]
 
+### Changed
+
+- **`trooper`** (breaking): `persist:` replaces `codec:`, `TrooperConfig(storage: ...)` and
+  `TrooperController(defaultStorage: ...)`. What a trooper needs to persist its data is now
+  checked in the editor and at compile time. To migrate, let the model implement
+  `Persistable<User>`, give the controller a storage and replace
+
+  ```dart
+  codec: TrooperCodec.json(fromJson: ..., toJson: ...),
+  config: TrooperConfig(storage: storage),
+  ```
+
+  with `persist: storage.json(User.fromJson)`, or `codec: TrooperCodec.string` with
+  `persist: storage.string`. Stored entries stay readable, except for those of parameters that
+  are positional records: they get a new key and are loaded again.
+- **`trooper`**: `invalidate()` on a local trooper shows its initial value instead of
+  `DataInitial`.
+
+### Added
+
+- **`trooper`**: `storage.clearPersisted()` deletes everything Trooper persisted, for example on
+  logout, also for troopers that were not used since the app started.
+
 ### Fixed
 
+- **`trooper`**: persisted local state no longer expires with `timeToLive`, is restored by
+  `initialize()`, can be `null` and survives failed or unreadable reads.
+- **`trooper`**: writes and deletes of one key reach the storage in order, and `invalidate()`
+  waits for running writes. Two parameters no longer share a storage key.
 - **`trooper`**: `LocalTrooper.set` and `KeyedLocalTrooper.setKey` now end hydration. A storage
   read that is running, or would start later, can no longer overwrite the value or delete it
   from storage. Invalidating discards a running read too: `LocalTrooper.invalidate` and

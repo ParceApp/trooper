@@ -92,23 +92,22 @@ final class StoredValues<T> {
     }
   }
 
-  /// Persists [value] in the background.
+  /// Persists fetched [value] in the background, unless caching is off, because
+  /// it would never be read.
   void save(QueryKey key, T value, {Stopwatch? stopwatch}) {
     final storage = _owner.storageFor(key);
     final codec = _codec;
-    if (storage == null || codec == null) return;
-
     final config = _owner.config;
+    if (storage == null || codec == null || !config.hasCache) return;
+
     try {
       final payload = codec.encode(value);
       final now = DateTime.now();
       final envelope = StorageEnvelope(
         payload: payload,
         createdAt: now,
-        expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-        timeToLiveMillis: config.hasCache
-            ? config.timeToLive.inMilliseconds
-            : null,
+        expiresAt: now.add(config.timeToLive),
+        timeToLiveMillis: config.timeToLive.inMilliseconds,
       );
       _owner.writeStored(storage, key, envelope.encode(), stopwatch: stopwatch);
     } catch (error, stackTrace) {

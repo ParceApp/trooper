@@ -183,7 +183,8 @@ class ProfileController extends TrooperController {
   late final logout = mutation<void, ()>(
     namespace: 'logout',
     action: (_) => api.logout(),
-    invalidateOnSuccess: [this],
+    // invalidateOnSuccess would load the profile again.
+    sideEffects: TrooperMutationSideEffects(onSuccess: (_, _) => clearAll()),
   );
 }
 
@@ -267,13 +268,43 @@ controller.orders.invalidateKeys([101, 102]);
 await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'}, const ());
 ```
 
+## Invalidate or Clear
+
+| Call | Cache and storage | On screen | Loads again |
+| :--- | :--- | :--- | :--- |
+| `invalidate()`, `invalidateKey(key)`, `invalidateOnSuccess` | deleted | old data as `DataRefreshing` | if someone watches |
+| `controller.clearAll()`, `keyed.clearAll()` | deleted | empty (`DataInitial`), local state its initial value | no |
+
+- Use `invalidate()` when the server has newer data. Several calls in the same moment load
+  once. If loading fails, the old data stays available as `DataError.staleData`.
+- Use `clearAll()` on logout. A `late final` trooper that was not used since the app started
+  is unknown to its controller. If you persist private data, call `storage.clearPersisted()`
+  as well.
+- `controller.invalidate()` and `didChangeDependencies()` skip local troopers, because what
+  the user entered cannot be loaded again.
+
+## Binding a Parameter
+
+Widgets and blocs should not need to know the parameter of a query. `at()` binds it:
+
+```dart
+final Accessor<List<Book>, ()> dogs = controller.search.at((query: 'dogs'));
+
+dogs.watch(initialParameter: (), eager: true);
+await dogs.get(());
+```
+
+A trooper without a key has **one** state. When another screen loads
+`search.at((query: 'cats'))`, the first screen shows cats as well. Use `keyedQuery` to show
+several of them at the same time, for example one user per ID.
+
 ## Pagination
 
 Trooper supports two pagination styles: classic numbered pages and load more (infinite scroll).
 
 ### Classic Pages
 
-Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh, and its default `forward` conflict policy drops the stale result when users tap through pages quickly:
+Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh. When users tap through pages quickly, the stream shows only the page they asked for last:
 
 ```dart
 class ArticleController extends TrooperController {
@@ -319,6 +350,7 @@ controller.articleFeed.fetchNextPage();
 - The feed stays `DataLoaded` while a next page loads or fails. Render the footer from `data.isFetchingNextPage`, `data.nextPageError`, and `data.hasNextPage`, and call `retryNextPage()` from a retry button.
 - `LoadMoreData<List<E>, PP>.items` flattens all pages into one list.
 - Invalidating the page query (for example via a mutation's `invalidateOnSuccess`) reloads the feed's first page.
+- If the first page does not fill the screen, nobody can scroll. Call `fetchNextPage()` once after the first page as well, for example when `maxScrollExtent` is `0`.
 - Watch the feed, not the page query. The page query only holds the most recently requested page.
 
 ## Retry Policies & Timeouts
@@ -385,8 +417,122 @@ class ChatController extends TrooperController {
 
 ## Persistence & Sensitive Data
 
-With a `codec` and `TrooperConfig(storage: ...)`, troopers persist their data (L2) so it
-survives app restarts. Trooper itself does **not** encrypt anything:
+Data lives in memory by default. With `persist:`, a trooper also stores it on the device
+(L2), so that it is there right after an app restart, even without a connection. Most
+troopers do not need it. It takes two steps:
+
+**1. The model says that it can be persisted.** It implements `Persistable` and has a
+`fromJson` constructor. With `json_serializable` or `freezed`, only
+`implements Persistable<User>` is new; both generate the rest.
+
+<!-- snippet: packages/trooper/example/persistence/main.dart#model -->
+```dart
+class User implements Persistable<User> {
+  const User({required this.id, required this.name});
+
+  factory User.fromJson(Map<String, dynamic> json) =>
+      User(id: json['id'] as int, name: json['name'] as String);
+
+  final int id;
+  final String name;
+
+  @override
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+}
+```
+
+**2. The trooper says where.** Pass the storage to the controller and use it in `persist:`.
+
+<!-- snippet: packages/trooper/example/persistence/main.dart#controller -->
+```dart
+class SettingsController extends TrooperController {
+  SettingsController(this._api, this._storage);
+
+  final Api _api;
+  final StorageBackend _storage;
+
+  // Shown at once after a restart, even without a connection.
+  late final profile = query<User, ()>(
+    namespace: 'profile',
+    fetch: (_) => _api.getProfile(),
+    persist: _storage.json(User.fromJson),
+  );
+
+  late final theme = local<AppTheme, ()>(
+    namespace: 'theme',
+    initialValue: .light,
+    persist: _storage.enumeration(AppTheme.values),
+  );
+
+  // Most troopers need no storage: leave persist out.
+  late final selectedTab = local<int, ()>(
+    namespace: 'selected_tab',
+    initialValue: 0,
+  );
+}
+```
+
+Nothing is left to find out at runtime. A missing `toJson` is an error on the class. A missing
+`fromJson`, `implements Persistable<User>` or storage is an error where the trooper is
+declared, in the editor and when compiling.
+
+| Data | `persist:` |
+| :--- | :--- |
+| `User` | `storage.json(User.fromJson)` |
+| `List<User>` | `storage.jsonList(User.fromJson)` |
+| `Map<String, User>` | `storage.jsonMap(User.fromJson)` |
+| An enum | `storage.enumeration(AppTheme.values)` |
+| `String`, `int`, `double`, `bool`, `DateTime` | `storage.string`, `.integer`, `.doublePrecision`, `.boolean`, `.dateTime` |
+| A generic type or one from another package | `storage.jsonWith(fromJson: …, toJson: …)` |
+| Anything else, for example `List<int>` | `.to(storage, .list(.integer))` with a `TrooperCodec` |
+
+Each of them also stores `null` if the type of the trooper is nullable. A sealed class
+implements `Persistable` on its base type, so that every case can be stored. Queries and
+streams with `TrooperConfig.noCache()` store nothing.
+
+What happens after a restart:
+
+- **Queries** show the stored value first. If it is older than `timeToLive`, they load a new
+  one in the background. **Streams** show it until the first event arrives.
+- **Local state** never expires, because it cannot be loaded again. After
+  `controller.initialize()`, local troopers with the parameter `()` restore themselves. Others
+  restore with `get` or `watch(eager: true)`.
+- An entry that cannot be read, for example after a change of the model, is reported as a
+  `PersistenceErrorEvent`. Queries load it again. Local state starts with its initial value.
+
+### Choosing a storage
+
+A `StorageBackend` is a small adapter for a key-value store. On Flutter, this one uses
+[`shared_preferences`](https://pub.dev/packages/shared_preferences):
+
+```dart
+class PreferencesStorage implements StorageBackend {
+  final _preferences = SharedPreferencesAsync();
+
+  @override
+  Future<String?> read(String key) => _preferences.getString(key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _preferences.setString(key, value);
+
+  @override
+  Future<String?> delete(String key) async {
+    final stored = await read(key);
+    await _preferences.remove(key);
+    return stored;
+  }
+
+  @override
+  Future<Set<String>> getAllKeys() => _preferences.getKeys();
+}
+```
+
+Create it once and share it between controllers. Tests use `InMemoryStorageBackend`.
+
+### Sensitive data
+
+Trooper itself does **not** encrypt anything:
 
 - The value is stored as **plain text**: the codec output (usually JSON) inside a JSON
   envelope with `version`, `payload`, `createdAt` and optional expiry fields. Envelope
@@ -399,12 +545,13 @@ survives app restarts. Trooper itself does **not** encrypt anything:
 - Release builds with `--obfuscate` rename the fields of named records in every build, so
   after an app update the entry of `(page: 3)` is no longer found and the data is fetched
   again. Give persisted queries of such apps a positional parameter: `(3,)`.
-- `controller.clearAll()` (e.g. on logout) and `invalidate()` delete the persisted entries of
-  their namespaces, including entries from earlier sessions.
+- `controller.clearAll()` and `invalidate()` delete the persisted entries of their namespaces,
+  including entries from earlier sessions. On logout, also call `storage.clearPersisted()`: it
+  reaches troopers that were not used since the app started.
 
-For tokens, personal or health data, either do not persist the query (no codec / no storage)
-or wrap your backend so values are encrypted at rest. `StorageBackend` is a small interface,
-so a decorator is enough:
+For tokens, personal or health data, either leave out `persist:` or wrap your backend so
+values are encrypted at rest. `StorageBackend` is a small interface, so a decorator is
+enough:
 
 ```dart
 /// Encrypts values (not keys) before they reach [inner].
@@ -432,7 +579,10 @@ class EncryptedStorageBackend implements StorageBackend {
       inner.write(key, await encrypt(value));
 
   @override
-  Future<void> delete(String key) => inner.delete(key);
+  Future<String?> delete(String key) async {
+    final stored = await inner.delete(key);
+    return stored == null ? null : decrypt(stored);
+  }
 
   @override
   Future<Set<String>> getAllKeys() => inner.getAllKeys();
@@ -440,7 +590,7 @@ class EncryptedStorageBackend implements StorageBackend {
 ```
 
 If `decrypt` throws (wrong key after a reinstall, tampered data), the trooper reports a
-`PersistenceErrorEvent`, deletes the entry and fetches again.
+`PersistenceErrorEvent`. A query deletes the entry and fetches again.
 
 On Flutter, a backend over the platform keystore
 ([`flutter_secure_storage`](https://pub.dev/packages/flutter_secure_storage)) is a ready-made
@@ -462,7 +612,11 @@ class SecureStorageBackend implements StorageBackend {
       _storage.write(key: key, value: value);
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<String?> delete(String key) async {
+    final stored = await _storage.read(key: key);
+    await _storage.delete(key: key);
+    return stored;
+  }
 
   @override
   Future<Set<String>> getAllKeys() async =>
@@ -472,10 +626,13 @@ class SecureStorageBackend implements StorageBackend {
 
 ### The `StorageBackend` contract
 
-`StorageBackend` has four methods: `read`, `write`, `delete` and `getAllKeys`.
+`StorageBackend` has four methods: `read`, `write`, `delete` (which returns the removed
+value, or `null`) and `getAllKeys`.
 
 - Every method may throw. Trooper reports the failure as a `PersistenceErrorEvent` and
   continues without L2; a failing backend never fails a read.
+- A read that takes longer than `TrooperConfig.timeout` (5 seconds without one) counts as a
+  miss.
 - Calls can overlap, but each trooper runs its writes and deletes of one key one after the
   other, so the last one wins. `invalidate()` and `clearAll()` wait for running writes, and
   later calls start once the purge's deletes are done.
@@ -517,7 +674,7 @@ Fetch and action errors reach the caller unchanged. Errors raised by Trooper its
 | `TrooperCancelledException` | A request was cancelled (token, newer request, `invalidate()`). |
 | `TrooperTimeoutException` | A request exceeded `TrooperConfig.timeout`. |
 | `TrooperStorageException` | The storage backend failed, or Trooper discarded an unreadable entry. |
-| `TrooperCodecException` | A codec failed to encode a value or decode a persisted string. |
+| `TrooperCodecException` | A value could not be converted to or from its persisted form. |
 
 Persistence failures never fail a read; they are reported as `PersistenceErrorEvent` with
 one of the last two types. Like the events, the set of exception types can grow in minor
@@ -534,6 +691,12 @@ type behaves the same:
 - `invalidate()`, `pause()`, `resume()`, `recover()` and `didChangeDependencies()` do
   nothing, so a mutation's `invalidateOnSuccess` never fails because a target is gone.
 - `dispose()` can be called more than once.
+
+`defaultCache`, `defaultQueryQueue` and `defaultMutationQueue` are not disposed with the
+controller, because other controllers may share them. Whoever created them disposes them.
+
+A child controller is managed with `late final settings = manage(SettingsController())`. If it
+is first used after `initialize()`, it is initialized at that moment.
 
 To hook into the lifecycle of a controller, override `onInit`, `onPause`, `onResume`,
 `onRecover`, `onDependenciesChanged` or `onDispose`. The drivers (`initialize()`,
@@ -557,8 +720,7 @@ void main() {
 After the first trooper, mutation or controller field exists, `setDefault` throws a
 `StateError`, so no trooper silently keeps an older default. Read the value with
 `TrooperConfig.defaultConfig`; in tests, call `TrooperConfig.resetDefault()` in `tearDown`.
-Defaults for one feature go on its controller:
-`TrooperController(defaultConfig: ..., defaultStorage: ...)`.
+Defaults for one feature go on its controller: `TrooperController(defaultConfig: ...)`.
 
 ## Testing
 
@@ -585,8 +747,8 @@ test('fetches user and serves subsequent read from cache', () async {
 ```
 
 Concrete troopers are `final` classes and cannot be mocked with `implements`. Let the code
-under test depend on `Accessor<T, P>` (or `KeyedAccessor`) and pass a `FakeAccessor` from
-`package:trooper_bloc/testing.dart`, or test against a real controller with a fake API as
+under test depend on `Accessor<T, P>` (or `KeyedAccessor`) and pass a `FakeAccessor` (or `FakeKeyedAccessor`) from
+`package:trooper/testing.dart`, or test against a real controller with a fake API as
 above.
 
 ## API Stability

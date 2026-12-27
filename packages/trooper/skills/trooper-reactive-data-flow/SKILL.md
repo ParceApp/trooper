@@ -168,7 +168,7 @@ Trooper supports two pagination styles: classic numbered pages and load more (in
 
 ### Classic Pages
 
-Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh, and its default `forward` conflict policy drops the stale result when users tap through pages quickly:
+Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh. When users tap through pages quickly, the stream shows only the page they asked for last:
 
 ```dart
 class ArticleController extends TrooperController {
@@ -234,17 +234,41 @@ counter.reset(());
 ```
 
 ### Persistent Storage Support
-Provide a `TrooperCodec` and `storage` backend to persist state across app restarts:
+Every trooper takes an optional `persist:` argument, created from a `StorageBackend`. It works the same for `query`, `keyedQuery`, `local`, `keyedLocal`, `stream` and `keyedStream`:
 ```dart
-final themeSetting = LocalTrooper<String, ()>(
-  namespace: 'theme_mode',
-  initialValue: 'system',
-  codec: TrooperCodec.string,
-  config: TrooperConfig(storage: SharedPreferencesStorageBackend()),
-);
+// A model implements Persistable<Itself> and has a fromJson constructor.
+class User implements Persistable<User> {
+  const User(this.name);
+  factory User.fromJson(Map<String, dynamic> json) => User(json['name'] as String);
+  final String name;
+  @override
+  Map<String, dynamic> toJson() => {'name': name};
+}
+
+class SettingsController extends TrooperController {
+  SettingsController(this._api, this._storage);
+  final Api _api;
+  final StorageBackend _storage;
+
+  late final profile = query<User, ()>(
+    namespace: 'profile',
+    fetch: (_) => _api.getProfile(),
+    persist: _storage.json(User.fromJson),
+  );
+  late final theme = local<AppTheme, ()>(
+    namespace: 'theme',
+    initialValue: .light,
+    persist: _storage.enumeration(AppTheme.values),
+  );
+}
 ```
 
-L2 data is stored as **plain text** (JSON envelope; keys contain `namespace` and the parameter's `toString()`). Never persist tokens or personal data unencrypted: skip `codec`/`storage` for such queries, or wrap the backend in an encrypting `StorageBackend` decorator (values only, keys stay plain for prefix purges). Call `controller.clearAll()` on logout to delete persisted entries.
+- Lists: `storage.jsonList(User.fromJson)`; maps by string key: `storage.jsonMap(User.fromJson)`; primitives: `storage.string`, `.integer`, `.doublePrecision`, `.boolean`, `.dateTime`; generic or foreign types: `storage.jsonWith(fromJson: ..., toJson: ...)`; anything else: `.to(storage, codec)` with a `TrooperCodec`.
+- A sealed class implements `Persistable` on its base type, not on its cases.
+- Leave `persist:` out unless the data must survive an app restart. There is no controller-wide or global storage.
+- Persisted local state never expires. Fetched data follows `timeToLive`. With `TrooperConfig.noCache()`, queries and streams store nothing.
+
+L2 data is stored as **plain text** (JSON envelope; keys contain `namespace` and the parameter's `toString()`). Never persist tokens or personal data unencrypted: leave `persist:` out for such queries, or wrap the backend in an encrypting `StorageBackend` decorator (values only, keys stay plain for prefix purges). On logout, call `controller.clearAll()` and `await storage.clearPersisted()`, which also deletes entries of troopers not used since the start.
 
 ---
 
@@ -292,7 +316,7 @@ Group related troopers into a feature controller. The controller automatically p
 - Shared memory cache across all child troopers.
 - Shared query and mutation queues.
 - Automatic cascade of `initialize()`, `pause()`, `resume()`, `recover()`, and `dispose()`.
-- Shared defaults via `TrooperController(defaultConfig: ..., defaultStorage: ...)`. An app-wide default is set once with `TrooperConfig.setDefault(config)` in `main()` before the first trooper (later calls throw a `StateError`; tests call `TrooperConfig.resetDefault()`). Precedence: trooper `config` > controller `defaultConfig` > global default > `const TrooperConfig()`.
+- Shared defaults via `TrooperController(defaultConfig: ...)`. An app-wide default is set once with `TrooperConfig.setDefault(config)` in `main()` before the first trooper (later calls throw a `StateError`; tests call `TrooperConfig.resetDefault()`). Precedence: trooper `config` > controller `defaultConfig` > global default > `const TrooperConfig()`.
 
 Extend `TrooperController`; never `implements` it. The lifecycle drivers are `@nonVirtual`: override the hooks `onInit`, `onPause`, `onResume`, `onRecover`, `onDependenciesChanged` and `onDispose` instead. Factories come in pairs where the callback differs: `query`/`cancellableQuery`, `keyedQuery`/`cancellableKeyedQuery`, `keyedLocal`/`keyedLocalBuilder`, `mutation`/`cancellableMutation`.
 
@@ -326,10 +350,10 @@ class UserFeatureController extends TrooperController {
    - Keyed troopers use `query.currentKey(key)` and `query.currentKeyData(key)` to inspect an individual key.
 2. **`eager` Defaults to `false`**:
    - `trooper.watch()` does not trigger a network call. Pass both `initialParameter` and `eager: true` (for `P == ()`: `watch(initialParameter: (), eager: true)`); without `initialParameter`, `eager` has no effect.
-3. **Invalidation Scope**:
-   - `trooper.invalidate()` clears all cache entries for that namespace across all parameters.
-   - `keyedTrooper.invalidate()` clears all keys and parameters in that namespace.
-   - `keyedTrooper.invalidateKey(key)` clears that specific key across all parameters.
+3. **Invalidate or clear**:
+   - `invalidate()` means "the server has newer data": it drops cache and storage of the namespace for all parameters and loads again if someone watches. The old data stays visible as `DataRefreshing`. `keyed.invalidateKey(key)` does this for one key.
+   - `controller.clearAll()` means "forget everything", e.g. on logout: nothing is loaded again. Do not use `invalidateOnSuccess: [this]` for a logout.
+   - `controller.invalidate()` and `didChangeDependencies()` leave local troopers alone.
 4. **Named Parameters for Optionals**:
    - Always use named parameters for optional arguments (e.g. `cancel({String? reason})`, `watch({P? initialParameter, bool eager = false})`).
 5. **Class Naming Consistency**:
@@ -337,13 +361,14 @@ class UserFeatureController extends TrooperController {
    - Always use `KeyedQueryTrooper` (not `KeyedTrooperQuery`).
 6. **Keyed access**:
    - Read a single key through the subscript operator: `keyed[id].get(())` returns via an `Accessor<T, P>`. There is no `key(id)` alias.
+   - `accessor.at(parameter)` binds the parameter and returns an `Accessor<T, ()>` for widgets and blocs. A query without a key still has one state: use a keyed query to show several parameters at once.
 7. **After `dispose()`**:
    - Loading, writing, emitting, connecting, executing and watching throw a `StateError`; `current()`/`currentData()` return the last state; `invalidate()` and lifecycle calls are no-ops.
 8. **Open-ended catalogues**:
    - `TrooperEvent` and `TrooperException` can gain subtypes in minor releases: give every `switch` over them a default case. Codec failures are `TrooperCodecException`, backend failures `TrooperStorageException`.
 9. **Testing**:
-   - Concrete troopers are `final` and cannot be mocked with `implements`. Depend on `Accessor`/`KeyedAccessor` and use `FakeAccessor` (`package:trooper_bloc/testing.dart`), or use a real controller with a fake API.
-10. **`StorageBackend`** has exactly `read`, `write`, `delete` (returns `Future<void>`) and `getAllKeys`. Methods may throw; Trooper reports and continues without L2.
+   - Concrete troopers are `final` and cannot be mocked with `implements`. Depend on `Accessor`/`KeyedAccessor` and use `FakeAccessor` or `FakeKeyedAccessor` (`package:trooper/testing.dart`), or use a real controller with a fake API.
+10. **`StorageBackend`** has exactly `read`, `write`, `delete` (returns the removed value or `null`) and `getAllKeys`. Methods may throw; Trooper reports and continues without L2.
 
 ---
 
