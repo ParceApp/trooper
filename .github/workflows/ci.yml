@@ -52,11 +52,12 @@ jobs:
       - name: Analyze
         run: flutter analyze ${{ matrix.flutter == '' && '--no-fatal-infos' || '' }}
 
-      # Picks up every package under packages/, so new ones are tested too.
+      # Picks up every package under packages/ and its example app, so new ones
+      # are tested too.
       - name: Test
         run: |
-          for package in packages/*/; do
-            [ -d "${package}test" ] || continue
+          for package in packages/*/ packages/*/example/; do
+            [ -d "${package}test" ] && [ -f "${package}pubspec.yaml" ] || continue
             echo "::group::$package"
             if grep -q 'sdk: flutter' "${package}pubspec.yaml"; then
               (cd "$package" && flutter test --coverage)
@@ -77,6 +78,7 @@ jobs:
           }
           check trooper 85
           check trooper_bloc 95
+          if [ -d packages/trooper_flutter ]; then check trooper_flutter 90; fi
 
       - name: Run the pure Dart examples
         working-directory: packages/trooper
