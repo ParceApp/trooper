@@ -26,7 +26,7 @@ class TestFeatureController extends TrooperController {
     fetch: (id, _) async => 'Note for $id',
   );
 
-  late final activeTab = local<String, ()>(
+  late final activeTab = local<String>(
     namespace: 'active_tab',
     initialValue: 'overview',
   );
@@ -158,10 +158,10 @@ void main() {
 
         // Local & KeyedLocal
         expect(controller.theme.current().dataOrNull, 'dark');
-        controller.theme.set('light', const ());
+        controller.theme.set('light');
         expect(controller.theme.current().dataOrNull, 'light');
 
-        controller.featureFlags.setKey('beta', true, const ());
+        controller.featureFlags.setKey('beta', true);
         expect(controller.featureFlags.currentKeyData('beta'), isTrue);
 
         // Mutation
@@ -330,12 +330,12 @@ class _FullFactoryController extends TrooperController {
   bool depsCalled = false;
   bool disposeCalled = false;
 
-  late final theme = local<String, ()>(
+  late final theme = local<String>(
     namespace: 'theme_local',
     initialValue: 'dark',
   );
 
-  late final featureFlags = keyedLocal<String, bool, ()>(
+  late final featureFlags = keyedLocal<String, bool>(
     namespace: 'flags_local',
     initialValue: false,
   );
@@ -378,7 +378,7 @@ class _FullFactoryController extends TrooperController {
 class _SplitFactoryController extends TrooperController {
   TrooperCancelToken? lastToken;
 
-  late final quantities = keyedLocalBuilder<String, int, ()>(
+  late final quantities = keyedLocalBuilder<String, int>(
     namespace: 'split_quantities',
     initialValueFactory: (_) => 1,
   );

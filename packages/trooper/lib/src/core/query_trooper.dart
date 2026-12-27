@@ -109,7 +109,8 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
     );
   }
 
-  @override
+  /// Shows [data] as the result for [parameter], stores it like loaded data
+  /// and returns it, for example for an optimistic update.
   T set(T data, P parameter) {
     ensureNotDisposed('set');
     recordParam(parameter);

@@ -27,8 +27,8 @@ void main() {
       final shop = open();
       await shop.orders.get(());
       await shop.room.getKey(1, ());
-      await shop.draft.setAsync('user A', ());
-      await shop.theme.setAsync('dark', ());
+      await shop.draft.setAsync('user A');
+      await shop.theme.setAsync('dark');
       await _settle();
       expect(disk.data, hasLength(5));
 
@@ -48,8 +48,8 @@ void main() {
       await shop.room.getKey(1, ());
       await shop.live.get(());
       await shop.liveOf.getKey(1, ());
-      shop.draft.set('user A', ());
-      shop.draftOf.setKey(1, 'user A', ());
+      shop.draft.set('user A');
+      shop.draftOf.setKey(1, 'user A');
       final connections = api.connections;
 
       final cleared = disk.clear();
@@ -119,7 +119,7 @@ void main() {
     test('drops a value that is being read from the storage', () async {
       final yesterday = open();
       await yesterday.orders.get(());
-      yesterday.draft.set('user A', ());
+      yesterday.draft.set('user A');
       await _settle();
       await yesterday.dispose();
 
@@ -179,10 +179,10 @@ void main() {
 
     test('keeps what is stored after it was called', () async {
       final shop = open();
-      shop.draft.set('user A', ());
+      shop.draft.set('user A');
 
       final cleared = disk.clear();
-      shop.draft.set('user B', ());
+      shop.draft.set('user B');
       await cleared;
       await _settle();
 
@@ -193,7 +193,7 @@ void main() {
     test('never stores a value that is not shown', () async {
       final shop = _Resetting(disk);
       addTearDown(shop.dispose);
-      shop.note.set('user A', ());
+      shop.note.set('user A');
 
       await disk.clear();
       await _settle();
@@ -290,14 +290,14 @@ void main() {
       final inner = session.scope('device');
       final troopers = {
         for (final storage in [disk, session, device, inner])
-          storage: LocalTrooper<String, ()>(
+          storage: LocalTrooper<String>(
             namespace: 'theme',
             initialValue: '',
             persist: storage.string,
           ),
       };
       Future<void> setAll() => Future.wait([
-        for (final trooper in troopers.values) trooper.setAsync('dark', ()),
+        for (final trooper in troopers.values) trooper.setAsync('dark'),
       ]);
       List<StorageBackend> filled() => [
         for (final MapEntry(key: storage, value: trooper) in troopers.entries)
@@ -344,10 +344,10 @@ void main() {
     test('clears troopers without persist and keeps other scopes', () async {
       final shop = open();
       await shop.recent.get(());
-      shop.tab.set(2, ());
+      shop.tab.set(2);
       await shop.rename(());
       await shop.child.recent.get(());
-      await shop.theme.setAsync('dark', ());
+      await shop.theme.setAsync('dark');
       await shop.deviceFeed.get(());
       final response = api.hold();
       shop.recent.refresh(()).ignore();
@@ -392,8 +392,8 @@ void main() {
   });
 
   test('troopers that share a storage and a key write in order', () async {
-    LocalTrooper<String, ()> theme() {
-      final trooper = LocalTrooper<String, ()>(
+    LocalTrooper<String> theme() {
+      final trooper = LocalTrooper<String>(
         namespace: 'theme',
         initialValue: '',
         persist: disk.string,
@@ -403,9 +403,9 @@ void main() {
     }
 
     final slow = disk.holdWrites = Completer();
-    theme().set('first', ());
+    theme().set('first');
     disk.holdWrites = null;
-    theme().set('second', ());
+    theme().set('second');
     await _settle();
     slow.complete();
     await _settle();
@@ -460,17 +460,17 @@ final class _Shop extends TrooperController {
     streamFactory: (_, _, _) => api.connect(),
     persist: storage.string,
   );
-  late final draft = local<String, ()>(
+  late final draft = local<String>(
     namespace: 'draft',
     initialValue: '',
     persist: storage.string,
   );
-  late final draftOf = keyedLocal<int, String, ()>(
+  late final draftOf = keyedLocal<int, String>(
     namespace: 'draftOf',
     initialValue: '',
     persist: storage.string,
   );
-  late final theme = local<String, ()>(
+  late final theme = local<String>(
     namespace: 'theme',
     initialValue: 'light',
     persist: device.string,
@@ -500,7 +500,7 @@ final class _Shop extends TrooperController {
     namespace: 'recent',
     fetch: (_) => api.load(),
   );
-  late final tab = local<int, ()>(namespace: 'tab', initialValue: 0);
+  late final tab = local<int>(namespace: 'tab', initialValue: 0);
   late final rename = mutation<String, ()>(
     namespace: 'rename',
     action: (_) => api.load(),
@@ -534,7 +534,7 @@ final class _Resetting extends TrooperController {
   _Resetting(this.storage) : super(clearWith: storage);
 
   final StorageBackend storage;
-  late final note = local<String, ()>(
+  late final note = local<String>(
     namespace: 'note',
     initialValue: '',
     persist: storage.string,
@@ -542,7 +542,7 @@ final class _Resetting extends TrooperController {
 
   @override
   List<Invalidatable> get extraInvalidatables => [
-    _Search(() => note.set('set while clearing', ())),
+    _Search(() => note.set('set while clearing')),
   ];
 }
 

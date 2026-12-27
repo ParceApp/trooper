@@ -65,7 +65,7 @@ void main() {
         final hub = TelemetryHub.isolated();
         final sub = hub.events.listen(events.add);
 
-        final local = LocalTrooper<String, ()>(
+        final local = LocalTrooper<String>(
           namespace: 'local_storage_fail',
           initialValue: 'Default',
           persist: storage.string,
@@ -73,7 +73,7 @@ void main() {
           config: const TrooperConfig(timeToLive: Duration(minutes: 5)),
         );
 
-        final updated = local.set('New Value', const ());
+        final updated = local.set('New Value');
         expect(updated, 'New Value');
         expect(local.currentData(), 'New Value');
 
@@ -94,7 +94,7 @@ void main() {
         final hub = TelemetryHub.isolated();
         final sub = hub.events.listen(events.add);
 
-        final keyedLocal = KeyedLocalTrooper<int, String, ()>(
+        final keyedLocal = KeyedLocalTrooper<int, String>(
           namespace: 'keyed_local_storage_fail',
           initialValue: 'Default',
           persist: storage.string,
@@ -102,7 +102,7 @@ void main() {
           config: const TrooperConfig(timeToLive: Duration(minutes: 5)),
         );
 
-        final updated = keyedLocal.setKey(10, 'Updated 10', const ());
+        final updated = keyedLocal.setKey(10, 'Updated 10');
         expect(updated, 'Updated 10');
         expect(keyedLocal.currentKeyData(10), 'Updated 10');
 

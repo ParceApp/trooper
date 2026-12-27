@@ -79,8 +79,8 @@ void main() {
   group('LocalTrooper hydration race', () {
     final storageKey = QueryKey('filter', const ()).storageKey;
 
-    LocalTrooper<_Filter, ()> build({void Function(_Filter value)? onData}) {
-      final trooper = LocalTrooper<_Filter, ()>(
+    LocalTrooper<_Filter> build({void Function(_Filter value)? onData}) {
+      final trooper = LocalTrooper<_Filter>(
         namespace: 'filter',
         initialValue: _initial,
         persist: .to(storage, _codec),
@@ -106,7 +106,7 @@ void main() {
       addTearDown(sub.cancel);
 
       final read = trooper.get(const ());
-      trooper.set(_next, const ());
+      trooper.set(_next);
       await storage.releaseReads();
 
       expect(await read, _next);
@@ -120,7 +120,7 @@ void main() {
       () async {
         final trooper = build();
 
-        trooper.set(_next, const ());
+        trooper.set(_next);
         final read = trooper.get(const ());
         await storage.releaseReads();
 
@@ -132,7 +132,7 @@ void main() {
     test('set() ends hydration, so an eager watch starts no read', () {
       final trooper = build();
 
-      trooper.set(_next, const ());
+      trooper.set(_next);
       trooper.watch(initialParameter: const (), eager: true);
 
       expect(trooper.isHydrated, isTrue);
@@ -161,7 +161,7 @@ void main() {
         final trooper = build();
 
         final read = trooper.get(const ());
-        trooper.set(_next, const ());
+        trooper.set(_next);
         await storage.releaseReads();
 
         expect(await read, _next);
@@ -174,7 +174,7 @@ void main() {
       final trooper = build();
 
       final read = trooper.get(const ());
-      trooper.reset(const ());
+      trooper.reset();
       await storage.releaseReads();
 
       expect(await read, _initial);
@@ -218,10 +218,10 @@ void main() {
       parameter: const (),
     ).storageKey;
 
-    KeyedLocalTrooper<String, _Filter, ()> build({
+    KeyedLocalTrooper<String, _Filter> build({
       void Function(String key, _Filter value)? onData,
     }) {
-      final trooper = KeyedLocalTrooper<String, _Filter, ()>(
+      final trooper = KeyedLocalTrooper<String, _Filter>(
         namespace: 'filters',
         initialValue: _initial,
         persist: .to(storage, _codec),
@@ -245,8 +245,8 @@ void main() {
       final seen = <_Filter>[];
       final trooper = build(onData: (_, value) => seen.add(value));
 
-      final read = trooper.getKey('a', const ());
-      trooper.setKey('a', _next, const ());
+      final read = trooper.getKey('a');
+      trooper.setKey('a', _next);
       await storage.releaseReads();
 
       expect(await read, _next);
@@ -259,9 +259,9 @@ void main() {
       () async {
         final trooper = build();
 
-        trooper.setKey('a', _next, const ());
+        trooper.setKey('a', _next);
         // A fresh L1 entry would answer getKey, so force it down to hydration.
-        final read = trooper.refreshKey('a', const ());
+        final read = trooper.refreshKey('a');
         await storage.releaseReads();
 
         expect(await read, _next);
@@ -273,8 +273,8 @@ void main() {
       await seedSaved();
       final trooper = build();
 
-      final read = trooper.getKey('a', const ());
-      trooper.setKey('b', _next, const ());
+      final read = trooper.getKey('a');
+      trooper.setKey('b', _next);
       await storage.releaseReads();
 
       expect(await read, _saved);
@@ -289,8 +289,8 @@ void main() {
       final seen = <_Filter>[];
       final trooper = build(onData: (_, value) => seen.add(value));
 
-      final first = trooper.refreshKey('a', const ());
-      final second = trooper.refreshKey('a', const ());
+      final first = trooper.refreshKey('a');
+      final second = trooper.refreshKey('a');
       await storage.releaseReads();
 
       expect(await first, _saved);
@@ -306,8 +306,8 @@ void main() {
           await prepare(storage, storageKey);
           final trooper = build();
 
-          final read = trooper.getKey('a', const ());
-          trooper.setKey('a', _next, const ());
+          final read = trooper.getKey('a');
+          trooper.setKey('a', _next);
           await storage.releaseReads();
 
           expect(await read, _next);
@@ -317,7 +317,7 @@ void main() {
     }
 
     final clearings =
-        <String, void Function(KeyedLocalTrooper<String, _Filter, ()>)>{
+        <String, void Function(KeyedLocalTrooper<String, _Filter>)>{
           'removeKey()': (trooper) => unawaited(trooper.removeKey('a')),
           'clear()': (trooper) => unawaited(trooper.clear()),
         };
@@ -328,7 +328,7 @@ void main() {
         final seen = <_Filter>[];
         final trooper = build(onData: (_, value) => seen.add(value));
 
-        final read = trooper.getKey('a', const ());
+        final read = trooper.getKey('a');
         clearA(trooper);
         await storage.releaseReads();
 
@@ -342,7 +342,7 @@ void main() {
         storage.failOnRead = true;
         final trooper = build();
 
-        final read = trooper.getKey('a', const ());
+        final read = trooper.getKey('a');
         clearA(trooper);
         await storage.releaseReads();
 
@@ -354,8 +354,8 @@ void main() {
         await seedSaved();
         final trooper = build();
 
-        final read = trooper.getKey('a', const ());
-        trooper.setKey('a', _next, const ());
+        final read = trooper.getKey('a');
+        trooper.setKey('a', _next);
         clearA(trooper);
         await storage.releaseReads();
 
@@ -369,7 +369,7 @@ void main() {
       await seedSaved();
       final trooper = build();
 
-      final read = trooper.getKey('a', const ());
+      final read = trooper.getKey('a');
       trooper.removeKey('b');
       await storage.releaseReads();
 
@@ -383,14 +383,14 @@ void main() {
       final seen = <_Filter>[];
       final trooper = build(onData: (_, value) => seen.add(value));
 
-      final stale = trooper.getKey('a', const ());
+      final stale = trooper.getKey('a');
       trooper.removeKey('a');
       await pumpEventQueue();
       await storage.write(
         storageKey,
         StorageEnvelope(payload: 'fresh', createdAt: DateTime.now()).encode(),
       );
-      final fresh = trooper.getKey('a', const ());
+      final fresh = trooper.getKey('a');
       await storage.releaseReads();
 
       expect(await stale, _initial);

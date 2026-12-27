@@ -191,7 +191,8 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   Future<T> refresh(P parameter) => get(parameter, forceRefresh: true);
 
-  @override
+  /// Shows [data] as an event of the stream for [parameter],
+  /// stores it and returns it.
   T set(T data, P parameter) {
     ensureNotDisposed('set');
     recordParam(parameter);

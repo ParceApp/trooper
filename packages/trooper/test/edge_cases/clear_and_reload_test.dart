@@ -19,11 +19,11 @@ class _Shop extends TrooperController {
     initialPageParam: 0,
     nextPageParam: (_, all) => all.length,
   );
-  late final cart = local<List<String>, ()>(
+  late final cart = local<List<String>>(
     namespace: 'cart',
     initialValue: const [],
   );
-  late final drafts = keyedLocal<int, String, ()>(
+  late final drafts = keyedLocal<int, String>(
     namespace: 'drafts',
     initialValue: 'empty',
   );
@@ -107,8 +107,8 @@ void main() {
         addTearDown(draft.cancel);
       }
       shop
-        ..cart.set(['shoes'], ())
-        ..drafts.setKey(1, 'text', ());
+        ..cart.set(['shoes'])
+        ..drafts.setKey(1, 'text');
       await pumpEventQueue();
       states.clear();
 
@@ -124,21 +124,21 @@ void main() {
   }
 
   test('a value built per key comes back as well', () {
-    final tabs = KeyedLocalTrooper<int, String, ()>.builder(
+    final tabs = KeyedLocalTrooper<int, String>.builder(
       namespace: 'tabs',
       initialValueFactory: (key) => 'tab $key',
     );
     addTearDown(tabs.dispose);
     tabs
-      ..setKey(1, 'other', ())
+      ..setKey(1, 'other')
       ..clear();
     expect(tabs[1].currentData(), 'tab 1');
   });
 
   test('removeKey() shows the initial value of a local key', () {
     shop.drafts
-      ..setKey(1, 'one', ())
-      ..setKey(2, 'two', ())
+      ..setKey(1, 'one')
+      ..setKey(2, 'two')
       ..removeKey(1);
     expect(shop.drafts[1].currentData(), 'empty');
     expect(shop.drafts[2].currentData(), 'two');
@@ -147,8 +147,8 @@ void main() {
 
   test('invalidate() keeps local state, which cannot be loaded again', () {
     shop
-      ..cart.set(['shoes'], ())
-      ..drafts.setKey(1, 'text', ())
+      ..cart.set(['shoes'])
+      ..drafts.setKey(1, 'text')
       ..cart.invalidate()
       ..drafts.invalidateKey(1)
       ..drafts[1].invalidate()

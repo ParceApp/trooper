@@ -9,8 +9,8 @@ void main() {
   setUp(() => storage = MockStorageBackend());
 
   /// Local state as a fresh app start would create it over the same [storage].
-  LocalTrooper<String, ()> theme({Duration? timeToLive}) {
-    final trooper = LocalTrooper<String, ()>(
+  LocalTrooper<String> theme({Duration? timeToLive}) {
+    final trooper = LocalTrooper<String>(
       namespace: 'theme',
       initialValue: 'system',
       persist: storage.string,
@@ -22,8 +22,8 @@ void main() {
     return trooper;
   }
 
-  KeyedLocalTrooper<String, String, ()> drafts({Duration? timeToLive}) {
-    final trooper = KeyedLocalTrooper<String, String, ()>(
+  KeyedLocalTrooper<String, String> drafts({Duration? timeToLive}) {
+    final trooper = KeyedLocalTrooper<String, String>(
       namespace: 'drafts',
       initialValue: '',
       persist: storage.string,
@@ -40,7 +40,7 @@ void main() {
 
   group('LocalTrooper', () {
     test('persisted state does not expire with timeToLive', () async {
-      await theme(timeToLive: ttl).setAsync('dark', ());
+      await theme(timeToLive: ttl).setAsync('dark');
       await outliveTtl();
 
       expect(await theme(timeToLive: ttl).get(()), 'dark');
@@ -61,7 +61,7 @@ void main() {
     });
 
     test('initialize() restores parameterless state', () async {
-      await theme().setAsync('dark', ());
+      await theme().setAsync('dark');
 
       final restarted = theme();
       await restarted.initialize();
@@ -70,7 +70,7 @@ void main() {
     });
 
     test('setAsync writes once', () async {
-      await theme().setAsync('dark', ());
+      await theme().setAsync('dark');
       await pumpEventQueue();
 
       expect(storage.writeCount, 1);
@@ -82,7 +82,7 @@ void main() {
       addTearDown(telemetry.dispose);
       final errors = <TrooperEvent>[];
       telemetry.events.listen(errors.add);
-      final trooper = LocalTrooper<String, ()>(
+      final trooper = LocalTrooper<String>(
         namespace: 'theme',
         initialValue: 'system',
         persist: storage.string,
@@ -91,7 +91,7 @@ void main() {
       addTearDown(trooper.dispose);
 
       await expectLater(
-        trooper.setAsync('dark', ()),
+        trooper.setAsync('dark'),
         throwsA(isA<TrooperStorageException>()),
       );
       await pumpEventQueue();
@@ -101,14 +101,14 @@ void main() {
 
     test('reset deletes the entry without writing the initial value', () async {
       final trooper = theme();
-      await trooper.setAsync('dark', ());
+      await trooper.setAsync('dark');
 
-      trooper.reset(());
+      trooper.reset();
       await pumpEventQueue();
       expect(storage.entries, isEmpty);
       expect((storage.writeCount, storage.deleteCount), (1, 1));
 
-      await trooper.resetAsync(());
+      await trooper.resetAsync();
       expect((storage.writeCount, storage.deleteCount), (1, 2));
     });
   });
@@ -155,13 +155,13 @@ void main() {
     }
 
     test('dispose() while it is read', () async {
-      await theme().setAsync('dark', ());
-      await drafts().setKeyAsync('a', 'Hello', ());
+      await theme().setAsync('dark');
+      await drafts().setKeyAsync('a', 'Hello');
       storage.readDelay = ttl;
 
       final themeTrooper = theme();
       final draftTrooper = drafts();
-      final reads = [themeTrooper.get(()), draftTrooper.getKey('a', ())];
+      final reads = [themeTrooper.get(()), draftTrooper.getKey('a')];
       await themeTrooper.dispose();
       await draftTrooper.dispose();
       expect(await reads.wait, ['system', '']);
@@ -171,9 +171,9 @@ void main() {
     });
 
     test('a storage that hangs', () async {
-      await theme().setAsync('dark', ());
+      await theme().setAsync('dark');
       storage.readDelay = const Duration(seconds: 1);
-      final trooper = LocalTrooper<String, ()>(
+      final trooper = LocalTrooper<String>(
         namespace: 'theme',
         initialValue: 'system',
         persist: storage.string,
@@ -188,7 +188,7 @@ void main() {
 
   group('clear() shows the initial value and never DataInitial', () {
     test('LocalTrooper', () async {
-      final trooper = theme()..set('dark', ());
+      final trooper = theme()..set('dark');
       final states = <StatefulData<String>>[];
       final subscription = trooper.stream.listen(states.add);
       trooper.clear();
@@ -201,8 +201,8 @@ void main() {
 
     test('KeyedLocalTrooper, which forgets keys nobody watches', () async {
       final trooper = drafts()
-        ..setKey('watched', 'Hello', ())
-        ..setKey('other', 'Hello', ());
+        ..setKey('watched', 'Hello')
+        ..setKey('other', 'Hello');
       final states = <StatefulData<String>>[];
       final subscription = trooper.watchKey('watched').listen(states.add);
       trooper.clear();
@@ -218,62 +218,59 @@ void main() {
 
   group('null as a value', () {
     test('LocalTrooper.get and update keep null after set(null)', () async {
-      final trooper = LocalTrooper<int?, ()>(
+      final trooper = LocalTrooper<int?>(
         namespace: 'selected',
         initialValue: 1,
       );
       addTearDown(trooper.dispose);
-      trooper.set(null, ());
+      trooper.set(null);
 
       expect(await trooper.get(()), isNull);
-      expect(trooper.update((current) => current == null ? 7 : -1, ()), 7);
+      expect(trooper.update((current) => current == null ? 7 : -1), 7);
     });
 
     test('KeyedLocalTrooper keeps null after setKey(null)', () async {
-      final trooper = KeyedLocalTrooper<String, int?, ()>(
+      final trooper = KeyedLocalTrooper<String, int?>(
         namespace: 'selected',
         initialValue: 1,
         config: const TrooperConfig.noCache(),
       );
       addTearDown(trooper.dispose);
-      trooper.setKey('a', null, ());
+      trooper.setKey('a', null);
 
-      expect(await trooper.getKey('a', ()), isNull);
-      expect(
-        trooper.updateKey('a', (current) => current == null ? 7 : -1, ()),
-        7,
-      );
+      expect(await trooper.getKey('a'), isNull);
+      expect(trooper.updateKey('a', (current) => current == null ? 7 : -1), 7);
     });
   });
 
   group('KeyedLocalTrooper', () {
     test('persisted state does not expire with timeToLive', () async {
-      await drafts(timeToLive: ttl).setKeyAsync('a', 'Hello', ());
+      await drafts(timeToLive: ttl).setKeyAsync('a', 'Hello');
       await outliveTtl();
 
-      expect(await drafts(timeToLive: ttl).getKey('a', ()), 'Hello');
+      expect(await drafts(timeToLive: ttl).getKey('a'), 'Hello');
     });
 
     test('an eager watchKey restores persisted state', () async {
-      await drafts().setKeyAsync('a', 'Hello', ());
+      await drafts().setKeyAsync('a', 'Hello');
 
       final restarted = drafts();
-      restarted.watchKey('a', initialParameter: (), eager: true);
+      restarted.watchKey('a', eager: true);
       await pumpEventQueue();
 
       expect(restarted.currentKeyData('a'), 'Hello');
     });
 
     test('getKey after watchKey restores persisted state', () async {
-      await drafts().setKeyAsync('a', 'Hello', ());
+      await drafts().setKeyAsync('a', 'Hello');
 
-      final restarted = drafts()..watchKey('a', initialParameter: ());
+      final restarted = drafts()..watchKey('a');
 
-      expect(await restarted.getKey('a', ()), 'Hello');
+      expect(await restarted.getKey('a'), 'Hello');
     });
 
     test('setKeyAsync writes once', () async {
-      await drafts().setKeyAsync('a', 'Hello', ());
+      await drafts().setKeyAsync('a', 'Hello');
       await pumpEventQueue();
 
       expect(storage.writeCount, 1);
@@ -283,14 +280,14 @@ void main() {
       'resetKey deletes the entry without writing the initial value',
       () async {
         final trooper = drafts();
-        await trooper.setKeyAsync('a', 'Hello', ());
+        await trooper.setKeyAsync('a', 'Hello');
 
-        trooper.resetKey('a', ());
+        trooper.resetKey('a');
         await pumpEventQueue();
         expect(storage.entries, isEmpty);
         expect((storage.writeCount, storage.deleteCount), (1, 1));
 
-        await trooper.resetKeyAsync('a', ());
+        await trooper.resetKeyAsync('a');
         expect((storage.writeCount, storage.deleteCount), (1, 2));
       },
     );

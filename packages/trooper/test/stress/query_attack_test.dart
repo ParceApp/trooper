@@ -216,14 +216,14 @@ void main() {
 
     test('P-02 the last set() wins in storage with a slow backend', () async {
       final storage = _ReorderingStorage();
-      final t = LocalTrooper<String, ()>(
+      final t = LocalTrooper<String>(
         namespace: 'theme',
         initialValue: 'system',
         persist: storage.string,
       );
       t
-        ..set('light', ()) // slow write
-        ..set('dark', ()); // fast write
+        ..set('light') // slow write
+        ..set('dark'); // fast write
       await Future<void>.delayed(const Duration(milliseconds: 60));
       final stored = StorageEnvelope.decode(storage.data.values.single).payload;
       await t.dispose();

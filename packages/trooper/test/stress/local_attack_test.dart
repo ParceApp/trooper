@@ -5,7 +5,7 @@ import 'package:trooper/trooper.dart';
 import 'stress_support.dart';
 
 void main() {
-  LocalTrooper<String, ()> theme(GatedStorage storage) => LocalTrooper(
+  LocalTrooper<String> theme(GatedStorage storage) => LocalTrooper(
     namespace: 'theme',
     initialValue: 'system',
     persist: storage.string,
@@ -22,7 +22,7 @@ void main() {
 
   test('L-02 a persisted setting outlives the default cache TTL', () async {
     final storage = GatedStorage();
-    final t = theme(storage)..set('dark', ());
+    final t = theme(storage)..set('dark');
     await settle();
     final envelope = StorageEnvelope.decode(storage.data.values.single);
     await t.dispose();
@@ -46,25 +46,25 @@ void main() {
   });
 
   test('L-04 null is a value: get() returns it after set(null)', () async {
-    final t = LocalTrooper<int?, ()>(namespace: 'selected', initialValue: 1);
-    t.set(null, ());
+    final t = LocalTrooper<int?>(namespace: 'selected', initialValue: 1);
+    t.set(null);
     final value = await t.get(());
     await t.dispose();
     expect(value, isNull);
   });
 
   test('L-05 null is a value: update() passes it to transform', () async {
-    final t = LocalTrooper<int?, ()>(namespace: 'selected', initialValue: 1);
-    t.set(null, ());
+    final t = LocalTrooper<int?>(namespace: 'selected', initialValue: 1);
+    t.set(null);
     int? seen = -1;
-    t.update((c) => seen = c, ());
+    t.update((c) => seen = c);
     await t.dispose();
     expect(seen, isNull);
   });
 
   test('L-06 didChangeDependencies keeps local state', () async {
-    final t = LocalTrooper<String, ()>(namespace: 't', initialValue: 'a');
-    t.set('b', ());
+    final t = LocalTrooper<String>(namespace: 't', initialValue: 'a');
+    t.set('b');
     await t.didChangeDependencies();
     final state = t.current();
     await t.dispose();
@@ -73,11 +73,8 @@ void main() {
   });
 
   test('L-07 keyed didChangeDependencies keeps local state', () async {
-    final t = KeyedLocalTrooper<int, String, ()>(
-      namespace: 't',
-      initialValue: 'a',
-    );
-    t.setKey(1, 'b', ());
+    final t = KeyedLocalTrooper<int, String>(namespace: 't', initialValue: 'a');
+    t.setKey(1, 'b');
     await t.didChangeDependencies();
     final state = t.currentKey(1);
     await t.dispose();
@@ -87,7 +84,7 @@ void main() {
   test('L-08 invalidating a controller keeps persisted drafts', () async {
     final storage = GatedStorage();
     final c = _Editor(storage);
-    c.draft.set('three hours of work', ());
+    c.draft.set('three hours of work');
     await settle();
     await c.save(());
     await settle();
@@ -99,12 +96,12 @@ void main() {
 
   test('L-09 keyed refresh(()) does not delete persisted values', () async {
     final storage = GatedStorage();
-    final t = KeyedLocalTrooper<int, String, ()>(
+    final t = KeyedLocalTrooper<int, String>(
       namespace: 'drafts',
       initialValue: '',
       persist: storage.string,
     );
-    t.setKey(1, 'draft', ());
+    t.setKey(1, 'draft');
     await settle();
     await t.refresh(());
     await settle();
@@ -118,7 +115,7 @@ class _Editor extends TrooperController {
 
   final StorageBackend storage;
 
-  late final draft = local<String, ()>(
+  late final draft = local<String>(
     namespace: 'draft',
     initialValue: '',
     persist: storage.string,

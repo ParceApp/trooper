@@ -24,8 +24,8 @@ class _SyncThrowingWrites extends DelegatingStorageBackend {
   Future<void> write(String key, String value) => throw StateError('disk');
 }
 
-LocalTrooper<String, ()> _theme(StorageBackend storage) {
-  final trooper = LocalTrooper<String, ()>(
+LocalTrooper<String> _theme(StorageBackend storage) {
+  final trooper = LocalTrooper<String>(
     namespace: 'theme',
     initialValue: 'system',
     persist: storage.string,
@@ -43,8 +43,8 @@ void main() {
   test('a slow earlier write does not replace a later one', () async {
     final storage = _GatedWrites();
     _theme(storage)
-      ..set('light', ())
-      ..set('dark', ());
+      ..set('light')
+      ..set('dark');
 
     // The second write starts only after the first one has finished.
     expect(storage.gates, hasLength(1));
@@ -61,8 +61,8 @@ void main() {
     () async {
       final storage = _GatedWrites();
       _theme(storage)
-        ..set('dark', ())
-        ..reset(());
+        ..set('dark')
+        ..reset();
 
       storage.gates.single.complete();
       await pumpEventQueue();
@@ -74,7 +74,7 @@ void main() {
   test('a write running during clear() is purged too', () async {
     final storage = _GatedWrites();
     final trooper = _theme(storage)
-      ..set('dark', ())
+      ..set('dark')
       ..clear();
     final read = trooper.get(());
 
@@ -86,11 +86,11 @@ void main() {
 
   test('clear() completes when the entries are deleted', () async {
     final storage = _GatedWrites();
-    final trooper = KeyedLocalTrooper<String, String, ()>(
+    final trooper = KeyedLocalTrooper<String, String>(
       namespace: 'drafts',
       initialValue: '',
       persist: storage.string,
-    )..setKey('a', 'Hello', ());
+    )..setKey('a', 'Hello');
     addTearDown(trooper.dispose);
 
     final cleared = trooper.clear();
@@ -103,7 +103,7 @@ void main() {
   test('get() does not wait for a purge that waits for a write', () async {
     final storage = _GatedWrites();
     final trooper = _theme(storage)
-      ..set('dark', ())
+      ..set('dark')
       ..clear();
 
     expect(await trooper.get(()), 'system');
@@ -114,7 +114,7 @@ void main() {
     fakeAsync((async) {
       final storage = _GatedWrites();
       storage.inner.write(const QueryKey('theme', (1,)).storageKey, 'old');
-      final trooper = _theme(storage)..set('dark', ());
+      final trooper = _theme(storage)..set('dark');
       async.flushMicrotasks();
 
       trooper.clear();
@@ -128,8 +128,8 @@ void main() {
   test('a failed write does not block the next one', () async {
     final storage = _GatedWrites();
     _theme(storage)
-      ..set('light', ())
-      ..set('dark', ());
+      ..set('light')
+      ..set('dark');
 
     storage.gates[0].completeError(StateError('disk'));
     await pumpEventQueue();
@@ -140,6 +140,6 @@ void main() {
   });
 
   test('a backend that throws synchronously does not break set()', () {
-    expect(_theme(_SyncThrowingWrites()).set('dark', ()), 'dark');
+    expect(_theme(_SyncThrowingWrites()).set('dark'), 'dark');
   });
 }

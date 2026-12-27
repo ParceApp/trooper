@@ -53,7 +53,7 @@ class LoggedIn extends Auth implements Persistable<LoggedIn> {
 
 enum Mode { light, dark }
 
-LocalTrooper<T, ()> state<T>(T initialValue, {Persistence<T> persist = Persistence.none}) =>
+LocalTrooper<T> state<T>(T initialValue, {Persistence<T> persist = Persistence.none}) =>
     LocalTrooper(namespace: 'n', initialValue: initialValue, persist: persist);
 ''';
 
@@ -65,20 +65,20 @@ $_prelude
 class App extends TrooperController {
   late final a = query<User, ()>(namespace: 'a', fetch: (_) async => User(1), persist: storage.json(User.fromJson));
   late final b = keyedQuery<int, List<User>, ()>(namespace: 'b', fetch: (_, _) async => [], persist: storage.jsonList(User.fromJson));
-  late final c = local<Map<String, User>, ()>(namespace: 'c', initialValue: {}, persist: storage.jsonMap(User.fromJson));
-  late final d = local<User?, ()>(namespace: 'd', initialValue: null, persist: storage.json(User.fromJson));
-  late final e = local<Mode, ()>(namespace: 'e', initialValue: .light, persist: storage.enumeration(Mode.values));
-  late final f = local<int?, ()>(namespace: 'f', initialValue: null, persist: storage.integer);
+  late final c = local<Map<String, User>>(namespace: 'c', initialValue: {}, persist: storage.jsonMap(User.fromJson));
+  late final d = local<User?>(namespace: 'd', initialValue: null, persist: storage.json(User.fromJson));
+  late final e = local<Mode>(namespace: 'e', initialValue: .light, persist: storage.enumeration(Mode.values));
+  late final f = local<int?>(namespace: 'f', initialValue: null, persist: storage.integer);
   late final g = stream<String, ()>(namespace: 'g', streamFactory: (_, _) => Stream.value(''), persist: storage.string);
   late final h = keyedStream<int, bool, ()>(namespace: 'h', streamFactory: (_, _, _) => Stream.value(true), persist: storage.boolean);
-  late final i = local<Uri, ()>(namespace: 'i', initialValue: Uri(), persist: storage.jsonWith(fromJson: (json) => Uri.parse(json['uri'] as String), toJson: (uri) => {'uri': '\$uri'}));
-  late final j = local<Map<String, List<User>>, ()>(namespace: 'j', initialValue: {}, persist: .to(storage, .map(keyCodec: .string, valueCodec: .list(.model(User.fromJson)))));
-  late final k = local<int, ()>(namespace: 'k', initialValue: 0, persist: .none);
-  late final l = local<int, ()>(namespace: 'l', initialValue: 0);
-  late final m = local<List<int?>, ()>(namespace: 'm', initialValue: [], persist: .to(storage, .list(.integer)));
-  late final n = local<int, ()>(namespace: 'n', initialValue: 0, persist: 1 > 2 ? .none : storage.integer);
+  late final i = local<Uri>(namespace: 'i', initialValue: Uri(), persist: storage.jsonWith(fromJson: (json) => Uri.parse(json['uri'] as String), toJson: (uri) => {'uri': '\$uri'}));
+  late final j = local<Map<String, List<User>>>(namespace: 'j', initialValue: {}, persist: .to(storage, .map(keyCodec: .string, valueCodec: .list(.model(User.fromJson)))));
+  late final k = local<int>(namespace: 'k', initialValue: 0, persist: .none);
+  late final l = local<int>(namespace: 'l', initialValue: 0);
+  late final m = local<List<int?>>(namespace: 'm', initialValue: [], persist: .to(storage, .list(.integer)));
+  late final n = local<int>(namespace: 'n', initialValue: 0, persist: 1 > 2 ? .none : storage.integer);
   Persistence<User> get users => storage.json(User.fromJson);
-  late final o = local<User, ()>(namespace: 'o', initialValue: User(1), persist: users);
+  late final o = local<User>(namespace: 'o', initialValue: User(1), persist: users);
   late final p = local(namespace: 'p', initialValue: User(1), persist: users);
 }
 void main() {}

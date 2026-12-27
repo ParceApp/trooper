@@ -77,8 +77,8 @@ final statusText = switch (state) {
 |---|---|---|
 | `QueryTrooper<T, P>` | Asynchronous data fetching | L1 memory cache, L2 disk cache, SWR, request coalescing |
 | `KeyedQueryTrooper<K, T, P>` | Dynamic collection of queries by key `K` | Per-key state, batch operations (`getAll`, `getMany`), subscript operator `[key]` |
-| `LocalTrooper<T, P>` | In-memory mutable state | Synchronous updates (`set`, `update`, `reset`), optional L2 persistence |
-| `KeyedLocalTrooper<K, T, P>` | Keyed collection of local state | Per-key state, batch operations (`setAll`, `updateAll`, `resetKeys`, `getAll`) |
+| `LocalTrooper<T>` | In-memory mutable state | Synchronous updates (`set`, `update`, `reset`), optional L2 persistence |
+| `KeyedLocalTrooper<K, T>` | Keyed collection of local state | Per-key state, batch operations (`setAll`, `updateAll`, `resetKeys`, `getAll`) |
 | `StreamTrooper<T, P>` | Push streams (WebSockets, SSE) | Lifecycle hooks (`onConnect`, `onDisconnect`, `onRefresh`), auto-disconnect |
 | `KeyedStreamTrooper<K, T, P>` | Multi-channel push streams | Keyed channels, batch connections (`connectKeys`, `disconnectKeys`) |
 | `TrooperMutation<T, P>` | Write operations / Commands | Strict FIFO queue, declarative invalidation (`invalidateOnSuccess`) |
@@ -109,6 +109,7 @@ When no arguments are required, declare `P` as `()` and pass the empty record ex
 - `query.trigger(())`
 - `query.watch(initialParameter: (), eager: true)`
 - `await keyed.getKey(42, ())`, `keyed.setKey(42, value, ())`
+- Local state takes no parameter: `local.set(value)`, `drafts.setKey(42, value)`
 - `await mutation(())`
 
 ### Synchronous Inspection (`current()` and `currentData()`)
@@ -228,14 +229,14 @@ controller.articleFeed.fetchNextPage();
 Used for local state that changes immediately upon user interaction:
 
 ```dart
-final counter = LocalTrooper<int, ()>(
+final counter = LocalTrooper<int>(
   namespace: 'counter',
   initialValue: 0,
 );
 
-counter.update((current) => current + 1, ());
-counter.set(10, ());
-counter.reset(());
+counter.update((current) => current + 1);
+counter.set(10);
+counter.reset();
 ```
 
 ### Persistent Storage Support
@@ -260,7 +261,7 @@ class SettingsController extends TrooperController {
     fetch: (_) => _api.getProfile(),
     persist: _storage.json(User.fromJson),
   );
-  late final theme = local<AppTheme, ()>(
+  late final theme = local<AppTheme>(
     namespace: 'theme',
     initialValue: .light,
     persist: _storage.enumeration(AppTheme.values),
@@ -277,7 +278,13 @@ class SettingsController extends TrooperController {
 - Leave `persist:` out unless the data must survive an app restart. There is no controller-wide or global storage.
 - Persisted local state never expires. Fetched data follows `timeToLive`. With `TrooperConfig.noCache()`, queries and streams store nothing.
 
-L2 data is stored as **plain text** (JSON envelope; keys contain `namespace` and the parameter's `toString()`). Never persist tokens or personal data unencrypted: leave `persist:` out for such queries, or wrap the backend in an encrypting `StorageBackend` decorator (values only, keys stay plain for prefix purges). On logout, call `controller.clear()` and `await storage.clearPersisted()`, which also deletes entries of troopers not used since the start.
+L2 data is stored as **plain text** (JSON envelope; keys contain `namespace` and the parameter's `toString()`). Never persist tokens or personal data unencrypted: leave `persist:` out for such queries, or wrap the backend in an encrypting `StorageBackend` decorator (values only, keys stay plain for prefix purges).
+
+**Logout**: `await storage.clear()`. It empties the troopers on this storage at once and deletes their entries, also those of troopers not used since the start.
+- Data that must stay gets a scope: `persist: storage.scope('device').enumeration(ThemeMode.values)`. Every scope is a storage with its own `clear()`. Without a scope, data is deleted.
+- Troopers without `persist:` follow only if their controller has `super(clearWith: storage)`. Set it on every controller that outlives a logout.
+- Do not use `controller.clear()` for a logout with persisted data: it misses `late final` troopers that were not used yet, and it deletes scoped data too.
+- Sign out before clearing, share one storage object, and do not give a `StorageBackend` its own `clear()` method.
 
 ---
 
@@ -363,7 +370,7 @@ class UserFeatureController extends TrooperController {
    - `trooper.watch()` does not trigger a network call. Pass both `initialParameter` and `eager: true` (for `P == ()`: `watch(initialParameter: (), eager: true)`); without `initialParameter`, `eager` has no effect.
 3. **Invalidate or clear**:
    - `invalidate()` means "the server has newer data": it drops cache and storage of the namespace for all parameters and loads again if someone watches. The old data stays visible as `DataRefreshing`. `keyed.invalidateKey(key)` does this for one key.
-   - `clear()` means "delete", on controllers and on every trooper, e.g. on logout: nothing is loaded again. Own classes in `extraInvalidatables` implement `Clearable`. Do not use `invalidateOnSuccess: [this]` for a logout.
+   - `clear()` means "delete", on controllers, storages and every trooper: nothing is loaded again. For a logout, see Persistent Storage Support. Own classes in `extraInvalidatables` implement `Clearable`. Do not use `invalidateOnSuccess: [this]` for a logout.
    - `controller.invalidate()` and `didChangeDependencies()` leave local troopers alone, and so does `invalidate()` on a local trooper itself. `clear()` returns it to its initial value.
 4. **Named Parameters for Optionals**:
    - Always use named parameters for optional arguments (e.g. `cancel({String? reason})`, `watch({P? initialParameter, bool eager = false})`).

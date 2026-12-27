@@ -79,8 +79,8 @@ void main() {
     required T initialValue,
     required Persistence<T> persist,
   }) async {
-    LocalTrooper<T, ()> start() {
-      final trooper = LocalTrooper<T, ()>(
+    LocalTrooper<T> start() {
+      final trooper = LocalTrooper<T>(
         namespace: 'state',
         initialValue: initialValue,
         persist: persist,
@@ -89,7 +89,7 @@ void main() {
       return trooper;
     }
 
-    await start().setAsync(value, ());
+    await start().setAsync(value);
     return start().get(());
   }
 
@@ -231,7 +231,7 @@ void main() {
     );
 
     test('a field that fromJson ignores', () {
-      final trooper = LocalTrooper<_Forgetful, ()>(
+      final trooper = LocalTrooper<_Forgetful>(
         namespace: 'state',
         initialValue: const _Forgetful('', ''),
         persist: storage.json(_Forgetful.fromJson),
@@ -239,7 +239,7 @@ void main() {
       addTearDown(trooper.dispose);
 
       expect(
-        () => trooper.set(const _Forgetful('Ada', 'secret'), ()),
+        () => trooper.set(const _Forgetful('Ada', 'secret')),
         throwsCodecException('Check [note]'),
       );
     });
@@ -294,8 +294,8 @@ void main() {
     await app.userById[2].get(());
     await app.price.get(());
     await app.priceOf['a'].get(());
-    await app.theme.setAsync(_Mode.dark, ());
-    await app.draft.setKeyAsync('a', 'Hello', ());
+    await app.theme.setAsync(_Mode.dark);
+    await app.draft.setKeyAsync('a', 'Hello');
     await pumpEventQueue();
 
     final restarted = start()..online = false;
@@ -310,14 +310,14 @@ void main() {
   test('clear() also reaches troopers not used since the start', () async {
     final yesterday = _App(storage);
     await yesterday.user.get(());
-    await yesterday.draft.setKeyAsync('a', 'private', ());
+    await yesterday.draft.setKeyAsync('a', 'private');
     await pumpEventQueue();
     await yesterday.dispose();
     await storage.write('settings', 'of the app');
 
     final today = _App(storage);
     addTearDown(today.dispose);
-    today.draft.setKey('b', 'still being written', ());
+    today.draft.setKey('b', 'still being written');
     today.clear();
     await storage.clear();
     await pumpEventQueue();
@@ -328,7 +328,7 @@ void main() {
 
   test('local state first used after initialize() restores itself', () async {
     final first = _App(storage);
-    await first.theme.setAsync(_Mode.dark, ());
+    await first.theme.setAsync(_Mode.dark);
     await first.dispose();
 
     final restarted = _App(storage);
@@ -361,7 +361,7 @@ void main() {
     final app = _App(storage);
     addTearDown(app.dispose);
 
-    app.selection.set(1, ());
+    app.selection.set(1);
     app.selection.clear();
     await pumpEventQueue();
 
@@ -398,17 +398,17 @@ class _App extends TrooperController {
     streamFactory: (_, _, _) => Stream.value(_fetch(2.5)),
     persist: storage.doublePrecision,
   );
-  late final theme = local<_Mode, ()>(
+  late final theme = local<_Mode>(
     namespace: 'theme',
     initialValue: _Mode.light,
     persist: storage.enumeration(_Mode.values),
   );
-  late final draft = keyedLocal<String, String, ()>(
+  late final draft = keyedLocal<String, String>(
     namespace: 'draft',
     initialValue: '',
     persist: storage.string,
   );
-  late final selection = local<int?, ()>(
+  late final selection = local<int?>(
     namespace: 'selection',
     initialValue: null,
   );

@@ -5256,11 +5256,10 @@
                 "isRequired": false,
                 "typeParameterNames": [
                     "K",
-                    "T",
-                    "P"
+                    "T"
                 ],
                 "superTypeNames": [
-                    "KeyedTrooper<K, T, P>",
+                    "KeyedTrooper<K, T, ()>",
                     "Object",
                     "Invalidatable",
                     "Clearable",
@@ -5291,7 +5290,7 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
-                        "returnTypeName": "KeyedLocalTrooper<K, T, P>",
+                        "returnTypeName": "KeyedLocalTrooper<K, T>",
                         "name": "builder",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -5338,7 +5337,7 @@
                                 "name": "sideEffects",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "KeyedTrooperSideEffects<K, T, P>?",
+                                "typeName": "KeyedTrooperSideEffects<K, T, ()>?",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             },
                             {
@@ -5566,15 +5565,6 @@
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             },
                             {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
                                 "isRequired": false,
                                 "isNamed": true,
                                 "name": "forceRefresh",
@@ -5725,7 +5715,7 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
-                        "returnTypeName": "KeyedLocalTrooper<K, T, P>",
+                        "returnTypeName": "KeyedLocalTrooper<K, T>",
                         "name": "new",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -5772,7 +5762,7 @@
                                 "name": "sideEffects",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "KeyedTrooperSideEffects<K, T, P>?",
+                                "typeName": "KeyedTrooperSideEffects<K, T, ()>?",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             },
                             {
@@ -5868,15 +5858,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "K",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
@@ -5987,15 +5968,6 @@
                                 "isExperimental": false,
                                 "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -6017,15 +5989,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "K",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
@@ -6049,15 +6012,6 @@
                                 "isExperimental": false,
                                 "typeName": "Iterable<K>",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -6079,15 +6033,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "Iterable<K>",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
@@ -6123,15 +6068,6 @@
                                 "isExperimental": false,
                                 "typeName": "Map<K, T>",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -6153,15 +6089,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "Map<K, T>",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
@@ -6194,15 +6121,6 @@
                                 "isExperimental": false,
                                 "typeName": "T",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -6233,15 +6151,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "T",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
@@ -6295,15 +6204,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "K",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             },
                             {
@@ -6376,15 +6276,6 @@
                                 "isExperimental": false,
                                 "typeName": "Map<K, T Function(T)>",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -6415,15 +6306,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "T Function(T)",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             }
                         ],
@@ -6489,15 +6371,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "K",
-                                "relativePath": "lib/src/core/keyed_local_trooper.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "initialParameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P?",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             },
                             {
@@ -10835,13 +10708,12 @@
                 "isSealed": false,
                 "isRequired": false,
                 "typeParameterNames": [
-                    "T",
-                    "P"
+                    "T"
                 ],
                 "superTypeNames": [
-                    "Trooper<T, P>",
+                    "Trooper<T, ()>",
                     "Object",
-                    "Accessor<T, P>",
+                    "Accessor<T, ()>",
                     "Invalidatable",
                     "Clearable",
                     "LifecycleAware",
@@ -10964,7 +10836,7 @@
                         "relativePath": "lib/src/storage/invalidatable.dart"
                     },
                     {
-                        "returnTypeName": "LocalTrooper<T, P>",
+                        "returnTypeName": "LocalTrooper<T>",
                         "name": "new",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11011,7 +10883,7 @@
                                 "name": "sideEffects",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "TrooperSideEffects<T, P>?",
+                                "typeName": "TrooperSideEffects<T, ()>?",
                                 "relativePath": "lib/src/core/local_trooper.dart"
                             },
                             {
@@ -11099,17 +10971,7 @@
                         "name": "reset",
                         "isDeprecated": false,
                         "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/local_trooper.dart"
-                            }
-                        ],
+                        "parameters": [],
                         "typeParameterNames": [],
                         "type": "method",
                         "isStatic": false,
@@ -11121,17 +10983,7 @@
                         "name": "resetAsync",
                         "isDeprecated": false,
                         "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/local_trooper.dart"
-                            }
-                        ],
+                        "parameters": [],
                         "typeParameterNames": [],
                         "type": "method",
                         "isStatic": false,
@@ -11159,27 +11011,18 @@
                             {
                                 "isRequired": true,
                                 "isNamed": false,
-                                "name": "data",
+                                "name": "value",
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "T",
-                                "relativePath": "lib/src/core/trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/trooper.dart"
+                                "relativePath": "lib/src/core/local_trooper.dart"
                             }
                         ],
                         "typeParameterNames": [],
                         "type": "method",
                         "isStatic": false,
                         "entryPoints": [],
-                        "relativePath": "lib/src/core/trooper.dart"
+                        "relativePath": "lib/src/core/local_trooper.dart"
                     },
                     {
                         "returnTypeName": "Future<T>",
@@ -11194,15 +11037,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "T",
-                                "relativePath": "lib/src/core/local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/local_trooper.dart"
                             }
                         ],
@@ -11256,15 +11090,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "T Function(T)",
-                                "relativePath": "lib/src/core/local_trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
                                 "relativePath": "lib/src/core/local_trooper.dart"
                             }
                         ],
@@ -12350,7 +12175,7 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "T",
-                                "relativePath": "lib/src/core/trooper.dart"
+                                "relativePath": "lib/src/core/query_trooper.dart"
                             },
                             {
                                 "isRequired": true,
@@ -12359,14 +12184,14 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "P",
-                                "relativePath": "lib/src/core/trooper.dart"
+                                "relativePath": "lib/src/core/query_trooper.dart"
                             }
                         ],
                         "typeParameterNames": [],
                         "type": "method",
                         "isStatic": false,
                         "entryPoints": [],
-                        "relativePath": "lib/src/core/trooper.dart"
+                        "relativePath": "lib/src/core/query_trooper.dart"
                     },
                     {
                         "returnTypeName": "void",
@@ -15027,7 +14852,7 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "T",
-                                "relativePath": "lib/src/core/trooper.dart"
+                                "relativePath": "lib/src/core/stream_trooper.dart"
                             },
                             {
                                 "isRequired": true,
@@ -15036,14 +14861,14 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "P",
-                                "relativePath": "lib/src/core/trooper.dart"
+                                "relativePath": "lib/src/core/stream_trooper.dart"
                             }
                         ],
                         "typeParameterNames": [],
                         "type": "method",
                         "isStatic": false,
                         "entryPoints": [],
-                        "relativePath": "lib/src/core/trooper.dart"
+                        "relativePath": "lib/src/core/stream_trooper.dart"
                     },
                     {
                         "returnTypeName": "void",
@@ -15707,37 +15532,6 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/lifecycle/lifecycle_aware.dart"
-                    },
-                    {
-                        "returnTypeName": "T",
-                        "name": "set",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "data",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "T",
-                                "relativePath": "lib/src/core/trooper.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "parameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P",
-                                "relativePath": "lib/src/core/trooper.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/core/trooper.dart"
                     },
                     {
                         "returnTypeName": "void",
@@ -17279,7 +17073,7 @@
                         "relativePath": "lib/src/storage/invalidatable.dart"
                     },
                     {
-                        "returnTypeName": "KeyedLocalTrooper<K, T, P>",
+                        "returnTypeName": "KeyedLocalTrooper<K, T>",
                         "name": "keyedLocal",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -17326,7 +17120,7 @@
                                 "name": "sideEffects",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "KeyedTrooperSideEffects<K, T, P>?",
+                                "typeName": "KeyedTrooperSideEffects<K, T, ()>?",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17359,8 +17153,7 @@
                         ],
                         "typeParameterNames": [
                             "K",
-                            "T",
-                            "P"
+                            "T"
                         ],
                         "type": "method",
                         "isStatic": false,
@@ -17368,7 +17161,7 @@
                         "relativePath": "lib/src/controller/trooper_controller.dart"
                     },
                     {
-                        "returnTypeName": "KeyedLocalTrooper<K, T, P>",
+                        "returnTypeName": "KeyedLocalTrooper<K, T>",
                         "name": "keyedLocalBuilder",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -17415,7 +17208,7 @@
                                 "name": "sideEffects",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "KeyedTrooperSideEffects<K, T, P>?",
+                                "typeName": "KeyedTrooperSideEffects<K, T, ()>?",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17448,8 +17241,7 @@
                         ],
                         "typeParameterNames": [
                             "K",
-                            "T",
-                            "P"
+                            "T"
                         ],
                         "type": "method",
                         "isStatic": false,
@@ -17733,7 +17525,7 @@
                         "relativePath": "lib/src/controller/trooper_controller.dart"
                     },
                     {
-                        "returnTypeName": "LocalTrooper<T, P>",
+                        "returnTypeName": "LocalTrooper<T>",
                         "name": "local",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -17780,7 +17572,7 @@
                                 "name": "sideEffects",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "TrooperSideEffects<T, P>?",
+                                "typeName": "TrooperSideEffects<T, ()>?",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17812,8 +17604,7 @@
                             }
                         ],
                         "typeParameterNames": [
-                            "T",
-                            "P"
+                            "T"
                         ],
                         "type": "method",
                         "isStatic": false,

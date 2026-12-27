@@ -41,14 +41,14 @@ class SettingsController extends TrooperController {
     persist: _storage.json(User.fromJson),
   );
 
-  late final theme = local<AppTheme, ()>(
+  late final theme = local<AppTheme>(
     namespace: 'theme',
     initialValue: .light,
     persist: _storage.enumeration(AppTheme.values),
   );
 
   // Most troopers need no storage: leave persist out.
-  late final selectedTab = local<int, ()>(
+  late final selectedTab = local<int>(
     namespace: 'selected_tab',
     initialValue: 0,
   );
@@ -64,8 +64,8 @@ void main() async {
   print('First start');
   final first = SettingsController(api, storage);
   await first.profile.get(());
-  await first.theme.setAsync(.dark, ());
-  first.selectedTab.set(2, ());
+  await first.theme.setAsync(.dark);
+  first.selectedTab.set(2);
   await first.dispose();
 
   print('Second start, without a connection');
@@ -76,7 +76,6 @@ void main() async {
   print('  tab:     ${await second.selectedTab.get(())}'); // 0
 
   print('Logout');
-  second.clear();
   await storage.clear();
   print('  entries: ${storage.count}'); // 0
   await second.dispose();

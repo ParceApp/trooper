@@ -24,8 +24,8 @@ void main() {
     T initialValue,
     Persistence<T> persist,
   ) async {
-    LocalTrooper<T, ()> start() {
-      final trooper = LocalTrooper<T, ()>(
+    LocalTrooper<T> start() {
+      final trooper = LocalTrooper<T>(
         namespace: 'state',
         initialValue: initialValue,
         persist: persist,
@@ -34,14 +34,14 @@ void main() {
       return trooper;
     }
 
-    await start().setAsync(value, ());
+    await start().setAsync(value);
     return start().get(());
   }
 
   group('local state is deleted', () {
     test('K-01 a read that fails once does not delete the draft', () async {
       final locked = _LockedStorage()..seed(const QueryKey('draft', ()), 'x');
-      final t = LocalTrooper<String, ()>(
+      final t = LocalTrooper<String>(
         namespace: 'draft',
         initialValue: '',
         persist: locked.string,
@@ -54,7 +54,7 @@ void main() {
 
     test('K-02 an entry the new app version cannot read is kept', () async {
       storage.seed(const QueryKey('note', ()), '{"text":"three hours"}');
-      final t = LocalTrooper<_Note?, ()>(
+      final t = LocalTrooper<_Note?>(
         namespace: 'note',
         initialValue: null,
         persist: storage.json(_Note.fromJson),
@@ -92,7 +92,7 @@ class User implements Persistable<User> {
 }
 class App extends TrooperController {
   late final a = local(namespace: 'a', initialValue: 0, persist: storage.string); // error: can't
-  late final b = local<num, ()>(namespace: 'b', initialValue: 0, persist: storage.integer); // error: can't
+  late final b = local<num>(namespace: 'b', initialValue: 0, persist: storage.integer); // error: can't
   late final c = query<List<User?>, ()>(namespace: 'c', fetch: (_) async => [], persist: storage.jsonList(User.fromJson)); // error: can't
   late final d = query<Iterable<User>, ()>(namespace: 'd', fetch: (_) async => [], persist: storage.jsonList(User.fromJson)); // error: can't
 }
@@ -190,19 +190,6 @@ void main() {}
           'six positional fields',
       }, isEmpty);
     });
-
-    test('K-12 a persisted local value per parameter', () async {
-      storage
-        ..seed(const QueryKey('note', (1,)), 'note 1')
-        ..seed(const QueryKey('note', (2,)), 'note 2');
-      final t = LocalTrooper<String, (int,)>(
-        namespace: 'note',
-        initialValue: '',
-        persist: storage.string,
-      );
-      addTearDown(t.dispose);
-      expect([await t.get((1,)), await t.get((2,))], ['note 1', 'note 2']);
-    });
   });
 
   group('time zones', () {
@@ -239,7 +226,7 @@ void main() {}
   });
 
   test('K-15 setKeyAsync() does not report success without storing', () async {
-    final t = KeyedLocalTrooper<_Id, String, ()>(
+    final t = KeyedLocalTrooper<_Id, String>(
       namespace: 'draft',
       initialValue: '',
       persist: storage.string,
@@ -247,7 +234,7 @@ void main() {}
     addTearDown(t.dispose);
     Object? error;
     try {
-      await t.setKeyAsync(_Id(), 'hello', ());
+      await t.setKeyAsync(_Id(), 'hello');
     } catch (e) {
       error = e;
     }

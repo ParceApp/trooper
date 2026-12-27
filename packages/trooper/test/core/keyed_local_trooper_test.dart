@@ -13,18 +13,18 @@ void main() {
     });
 
     test('synchronous setKey and updateKey mutate per-key state', () async {
-      final trooper = KeyedLocalTrooper<String, String, ()>(
+      final trooper = KeyedLocalTrooper<String, String>(
         namespace: 'drafts',
         initialValue: '',
       );
 
-      trooper.setKey('doc1', 'Hello World', const ());
+      trooper.setKey('doc1', 'Hello World');
       expect(trooper.currentKeyData('doc1'), 'Hello World');
 
-      trooper.updateKey('doc1', (prev) => '$prev!', const ());
+      trooper.updateKey('doc1', (prev) => '$prev!');
       expect(trooper.currentKeyData('doc1'), 'Hello World!');
 
-      trooper.resetKey('doc1', const ());
+      trooper.resetKey('doc1');
       expect(trooper.currentKeyData('doc1'), '');
 
       trooper.dispose();
@@ -33,25 +33,25 @@ void main() {
     test(
       'persists per-key to L2 with StorageEnvelope and restores on hydration',
       () async {
-        final trooper = KeyedLocalTrooper<int, int, ()>(
+        final trooper = KeyedLocalTrooper<int, int>(
           namespace: 'settings',
           initialValue: 0,
           persist: storage.integer,
         );
 
-        trooper.setKey(99, 42, const ());
+        trooper.setKey(99, 42);
 
         await Future<void>.delayed(const Duration(milliseconds: 10));
         expect(storage.writeCount, 1);
 
         // Hydrate via fresh instance
-        final restored = KeyedLocalTrooper<int, int, ()>(
+        final restored = KeyedLocalTrooper<int, int>(
           namespace: 'settings',
           initialValue: 0,
           persist: storage.integer,
         );
 
-        final val = await restored.getKey(99, const ());
+        final val = await restored.getKey(99);
         expect(val, 42);
         expect(restored.currentKeyData(99), 42);
 
@@ -61,13 +61,13 @@ void main() {
     );
 
     test('removeKey cleans up in-memory and persistent storage', () async {
-      final trooper = KeyedLocalTrooper<String, String, ()>(
+      final trooper = KeyedLocalTrooper<String, String>(
         namespace: 'tags',
         initialValue: 'none',
         persist: storage.string,
       );
 
-      trooper.setKey('t1', 'urgent', const ());
+      trooper.setKey('t1', 'urgent');
       await Future<void>.delayed(const Duration(milliseconds: 10));
 
       await trooper.removeKey('t1');
@@ -80,7 +80,7 @@ void main() {
     test(
       'clear, watchKey, watchAll and lifecycle in KeyedLocalTrooper',
       () async {
-        final trooper = KeyedLocalTrooper<String, String, ()>(
+        final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'workspace',
           initialValue: 'default',
         );
@@ -97,8 +97,8 @@ void main() {
         final sub2 = allWatcher.listen(allStates.add);
         final sub3 = keysWatcher.listen(activeSets.add);
 
-        trooper.setKey('k1', 'val1', const ());
-        trooper.setKey('k2', 'val2', const ());
+        trooper.setKey('k1', 'val1');
+        trooper.setKey('k2', 'val2');
         await Future<void>.delayed(Duration.zero);
 
         expect(trooper.count, 2);
@@ -123,7 +123,7 @@ void main() {
     test(
       'operator [] returns KeyedLocalBoundAccessor with mutations and inspection',
       () async {
-        final trooper = KeyedLocalTrooper<String, int, ()>.builder(
+        final trooper = KeyedLocalTrooper<String, int>.builder(
           namespace: 'bound_local',
           initialValueFactory: (key) => key.length,
         );
@@ -150,25 +150,25 @@ void main() {
     );
 
     test('KeyedLocalTrooper methods with () parameters', () async {
-      final trooper = KeyedLocalTrooper<String, String, ()>(
+      final trooper = KeyedLocalTrooper<String, String>(
         namespace: 'paramless_local',
         initialValue: 'init',
       );
 
-      expect(trooper.setKey('k1', 'new_val', ()), 'new_val');
-      expect(trooper.updateKey('k1', (curr) => '$curr!', ()), 'new_val!');
-      expect(await trooper.getKey('k1', ()), 'new_val!');
-      expect(await trooper.refreshKey('k1', ()), 'new_val!');
+      expect(trooper.setKey('k1', 'new_val'), 'new_val');
+      expect(trooper.updateKey('k1', (curr) => '$curr!'), 'new_val!');
+      expect(await trooper.getKey('k1'), 'new_val!');
+      expect(await trooper.refreshKey('k1'), 'new_val!');
 
-      trooper.triggerKey('k1', ());
-      final watcher = trooper.watchKey('k1', initialParameter: ());
+      trooper.triggerKey('k1');
+      final watcher = trooper.watchKey('k1');
       expect(watcher.currentData, 'new_val!');
 
-      expect(trooper.resetKey('k1', ()), 'init');
+      expect(trooper.resetKey('k1'), 'init');
       expect(trooper.currentKeyData('k1'), 'init');
 
-      trooper.setKey('k1', 'v1', ());
-      trooper.setKey('k2', 'v2', ());
+      trooper.setKey('k1', 'v1');
+      trooper.setKey('k2', 'v2');
       trooper.resetAll();
       expect(trooper.currentKeyData('k1'), 'init');
       expect(trooper.currentKeyData('k2'), 'init');
@@ -180,7 +180,7 @@ void main() {
       final storage = InMemoryStorageBackend();
       final codec = TrooperCodec.string;
 
-      final trooper1 = KeyedLocalTrooper<String, String, ()>(
+      final trooper1 = KeyedLocalTrooper<String, String>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
         persist: .to(storage, codec),
@@ -188,32 +188,32 @@ void main() {
       );
 
       expect(trooper1.isHydratedKey('itemA'), isFalse);
-      trooper1.setKey('itemA', 'persisted_val', const ());
+      trooper1.setKey('itemA', 'persisted_val');
       await Future<void>.delayed(Duration.zero);
       trooper1.dispose();
 
       // Second instance should hydrate from storage
-      final trooper2 = KeyedLocalTrooper<String, String, ()>(
+      final trooper2 = KeyedLocalTrooper<String, String>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
         persist: .to(storage, codec),
         config: const TrooperConfig(timeToLive: Duration(milliseconds: 50)),
       );
 
-      final hydrated = await trooper2.getKey('itemA', const ());
+      final hydrated = await trooper2.getKey('itemA');
       expect(hydrated, 'persisted_val');
       expect(trooper2.isHydratedKey('itemA'), isTrue);
 
       // Local state has no source to fetch it from again, so it outlives the TTL
       await Future<void>.delayed(const Duration(milliseconds: 60));
-      final trooper3 = KeyedLocalTrooper<String, String, ()>(
+      final trooper3 = KeyedLocalTrooper<String, String>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
         persist: .to(storage, codec),
         config: const TrooperConfig(timeToLive: Duration(milliseconds: 50)),
       );
 
-      expect(await trooper3.getKey('itemA', const ()), 'persisted_val');
+      expect(await trooper3.getKey('itemA'), 'persisted_val');
 
       trooper2.dispose();
       trooper3.dispose();

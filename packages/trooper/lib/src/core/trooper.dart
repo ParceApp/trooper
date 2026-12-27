@@ -10,7 +10,6 @@ import 'package:trooper/src/effects/trooper_side_effects.dart';
 import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
-import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
@@ -164,33 +163,6 @@ abstract base class Trooper<T, P extends Parameter>
 
   @override
   T? currentData() => streamController.currentData;
-
-  /// Manually sets data in cache and emits [DataLoaded], returning the set [data].
-  ///
-  /// Useful internally for optimistic updates, cache seeding, or tests.
-  T set(T data, P parameter) {
-    ensureNotDisposed('set');
-    recordParam(parameter);
-    final key = buildQueryKey(parameter);
-
-    if (config.hasCache) {
-      cache.put(
-        key,
-        data,
-        timeToLive: config.timeToLive,
-        source: DataSource.local,
-      );
-    }
-    final entry = config.hasCache ? cache.getEntry<T>(key) : null;
-    streamController.emitData(data, metadata: entry?.metadata);
-
-    if (telemetry.hasListeners) {
-      telemetry.emit(DataSetEvent(key, source: DataSource.local));
-    }
-    runSideEffect(() => sideEffects?.onData?.call(data, parameter));
-
-    return data;
-  }
 
   @override
   void invalidate() {

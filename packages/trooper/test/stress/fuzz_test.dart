@@ -205,7 +205,7 @@ class _Mixed extends TrooperController {
     streamFactory: (_, _) =>
         Stream.periodic(const Duration(milliseconds: 7), (i) => i),
   );
-  late final tab = local<int, ()>(namespace: 'tab', initialValue: 0);
+  late final tab = local<int>(namespace: 'tab', initialValue: 0);
   late final save = mutation<int, ()>(
     namespace: 'save',
     action: (_) => _load(),
@@ -227,7 +227,7 @@ Future<void> _runDispose(int seed) async {
       case 2:
         subs.add(c.ticker.watch(initialParameter: ()).listen((_) {}));
       case 3:
-        c.tab.set(i, ());
+        c.tab.set(i);
       case 4:
         c.save(()).ignore();
       case 5:
