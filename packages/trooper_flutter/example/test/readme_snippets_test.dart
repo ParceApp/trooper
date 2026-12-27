@@ -47,7 +47,8 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     api.isOnline = true;
     await tester.pump();
-    await tester.tap(find.text('Try again'));
+    expect(find.text('No connection'), findsOneWidget);
+    await tester.tap(find.text('Publish'));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.byType(PublishButton), findsNothing);
@@ -55,7 +56,7 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('sources, state, builder and listener', (tester) async {
+  testWidgets('sources, state and builder', (tester) async {
     final api = LibraryApi();
     await tester.pumpWidget(
       TrooperScope(
@@ -65,19 +66,12 @@ void main() {
             body: Builder(
               builder: (context) {
                 final library = context.trooper<LibraryController>();
-                return WishWatcher(
-                  library,
-                  child: Column(
-                    children: [
-                      titles(library, 1),
-                      ReviewSummary(library.reviews[1]),
-                      ArchivePage(api),
-                      TextButton(
-                        onPressed: () => library.toggleWish(1),
-                        child: const Text('wish'),
-                      ),
-                    ],
-                  ),
+                return Column(
+                  children: [
+                    titles(library, 1),
+                    ReviewSummary(library.reviews[1]),
+                    ArchivePage(api),
+                  ],
                 );
               },
             ),
@@ -89,9 +83,20 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('1 reviews'), findsOneWidget);
     expect(find.text('20 books'), findsOneWidget);
-    await tester.tap(find.text('wish'));
+    await close(tester);
+  });
+
+  testWidgets('listener', (tester) async {
+    final controller = SessionController();
+    await tester.pumpWidget(SessionApp(controller));
+    expect(find.text('Please log in'), findsOneWidget);
+    controller.login('Ann');
     await tester.pumpAndSettle();
-    expect(find.text('1 books on your wish list'), findsOneWidget);
+    expect(find.text('Welcome'), findsOneWidget);
+    controller.logout();
+    await tester.pumpAndSettle();
+    expect(find.text('Please log in'), findsOneWidget);
+    controller.dispose().ignore();
     await close(tester);
   });
 }

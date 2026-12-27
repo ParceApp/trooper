@@ -73,20 +73,46 @@ class ArchivePage extends StatelessWidget {
   // #endregion
 }
 
-class WishWatcher extends StatelessWidget {
-  const WishWatcher(this.library, {required this.child, super.key});
+class SessionController extends TrooperController {
+  // #region local
+  late final session = local<String?, ()>(
+    namespace: 'session',
+    initialValue: null,
+  );
 
-  final LibraryController library;
-  final Widget child;
+  void login(String name) => session.set(name, ());
+  void logout() => session.set(null, ());
+  // #endregion
+}
+
+class SessionApp extends StatefulWidget {
+  const SessionApp(this.controller, {super.key});
+
+  final SessionController controller;
 
   @override
+  State<SessionApp> createState() => _SessionAppState();
+}
+
+class _SessionAppState extends State<SessionApp> {
   // #region listener
+  final _navigator = GlobalKey<NavigatorState>();
+
+  @override
   Widget build(BuildContext context) => TrooperListener(
-    library.wishList,
-    onData: (context, wishes) => ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('${wishes.length} books on your wish list')),
+    widget.controller.session,
+    onData: (context, user) => _navigator.currentState!.pushNamedAndRemoveUntil(
+      user == null ? '/login' : '/home',
+      (_) => false,
     ),
-    child: child,
+    child: MaterialApp(
+      navigatorKey: _navigator,
+      initialRoute: '/login',
+      routes: {
+        '/login': (_) => const Text('Please log in'),
+        '/home': (_) => const Text('Welcome'),
+      },
+    ),
   );
   // #endregion
 }
@@ -102,11 +128,17 @@ class PublishButton extends StatelessWidget {
   Widget build(BuildContext context) => TrooperMutationBuilder(
     library.addReview,
     onSuccess: (context, _) => Navigator.of(context).pop(),
-    builder: (context, state, run) => FilledButton(
-      onPressed: state.isLoading
-          ? null
-          : () => run((bookId: 1, review: review)),
-      child: Text(state.isError ? 'Try again' : 'Publish'),
+    builder: (context, state, run) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (state case DataError(:final error)) Text('$error'),
+        FilledButton(
+          onPressed: state.isLoading
+              ? null
+              : () => run((bookId: 1, review: review)),
+          child: const Text('Publish'),
+        ),
+      ],
     ),
   );
   // #endregion

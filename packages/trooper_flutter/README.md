@@ -78,6 +78,75 @@ class QuotePage extends StatelessWidget {
 That is a complete app. It shows a spinner at first and a retry button if loading fails. A
 later refresh keeps the old text on the screen until the new one is there, even if it fails.
 
+## What a controller can offer
+
+This is the controller of the [example app](example), with every kind of data an app needs.
+The first type is what you get, the last one is the parameter you have to pass. `()` means
+none.
+
+<!-- snippet: packages/trooper_flutter/example/lib/data/library_controller.dart#controller -->
+```dart
+class LibraryController extends TrooperController {
+  LibraryController(this._api);
+
+  final LibraryApi _api;
+
+  /// One page of the catalogue. Only [books] uses it.
+  late final _booksPage = query<List<Book>, ({() filter, int page})>(
+    namespace: 'books',
+    fetch: (p) => _api.books(page: p.page),
+    config: const TrooperConfig.noCache(),
+  );
+
+  /// The catalogue as an endless list.
+  late final books = loadMore(
+    source: _booksPage,
+    initialPageParam: 1,
+    // The parameter of the next page, or null after the last one.
+    nextPageParam: (last, all) => last.length < 20 ? null : all.length + 1,
+  );
+
+  /// One book: `books[id]`.
+  late final book = keyedQuery<int, Book, ()>(
+    namespace: 'book',
+    fetch: (id, _) => _api.book(id),
+  );
+
+  /// The books that match a search term.
+  late final search = query<List<Book>, ({String term})>(
+    namespace: 'search',
+    fetch: (p) => _api.search(p.term),
+  );
+
+  /// The reviews of a book: `reviews[bookId]`.
+  late final reviews = keyedQuery<int, List<Review>, ()>(
+    namespace: 'reviews',
+    fetch: (bookId, _) => _api.reviews(bookId),
+  );
+
+  /// Adds a review. The list of reviews loads again by itself.
+  late final addReview = mutation<void, ({int bookId, Review review})>(
+    namespace: 'add-review',
+    action: (p) => _api.addReview(p.bookId, p.review),
+    invalidateOnSuccess: [reviews],
+  );
+
+  /// The books on the wish list of this device.
+  late final wishList = local<Set<int>, ()>(
+    namespace: 'wish-list',
+    initialValue: const {},
+  );
+
+  /// Puts a book on the wish list, or takes it off.
+  void toggleWish(int id) => wishList.update(
+    (wishes) => wishes.contains(id) ? wishes.difference({id}) : {...wishes, id},
+    (),
+  );
+}
+```
+
+The people who know the server write this class. The people who build screens only use it.
+
 ## What you can show
 
 `TrooperBuilder` takes any source that needs no further parameter:
@@ -142,6 +211,9 @@ child: TrooperDefaults(
 ),
 ```
 
+`onRefreshError` gets the context of the widget that shows the data, so `ScaffoldMessenger`
+and `Navigator` work although `TrooperDefaults` is above `MaterialApp`.
+
 A single place can differ with the `loading` and `error` arguments of `TrooperBuilder`. The
 defaults also work inside a `CustomScrollView`.
 
@@ -188,8 +260,11 @@ body: TrooperBuilder(
 ),
 ```
 
+`items` joins the pages if each page is a plain `List`. For your own page class, use
+`books.pages`.
+
 `reload` belongs to every source. Unlike `refresh` it never throws, which is what a gesture
-needs: a failure is shown by the widgets.
+needs: a failure is shown by the widgets. An endless list starts again at its first page.
 
 ## Writing data
 
@@ -198,11 +273,17 @@ needs: a failure is shown by the widgets.
 Widget build(BuildContext context) => TrooperMutationBuilder(
   library.addReview,
   onSuccess: (context, _) => Navigator.of(context).pop(),
-  builder: (context, state, run) => FilledButton(
-    onPressed: state.isLoading
-        ? null
-        : () => run((bookId: 1, review: review)),
-    child: Text(state.isError ? 'Try again' : 'Publish'),
+  builder: (context, state, run) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (state case DataError(:final error)) Text('$error'),
+      FilledButton(
+        onPressed: state.isLoading
+            ? null
+            : () => run((bookId: 1, review: review)),
+        child: const Text('Publish'),
+      ),
+    ],
   ),
 );
 ```
@@ -211,19 +292,44 @@ Widget build(BuildContext context) => TrooperMutationBuilder(
 one widget. What loads again after a success is decided once, in the controller, with
 `invalidateOnSuccess`.
 
+State that never leaves the device needs no mutation. Change it with `set` or `update`:
+
+<!-- snippet: packages/trooper_flutter/example/lib/readme_snippets.dart#local -->
+```dart
+late final session = local<String?, ()>(
+  namespace: 'session',
+  initialValue: null,
+);
+
+void login(String name) => session.set(name, ());
+void logout() => session.set(null, ());
+```
+
 ## Things that happen once
 
 Navigation and snack bars belong in a `TrooperListener`. It reports what changes while it is
-on the screen, not what it finds there:
+on the screen, not what it finds there. This one sends the user to the login page from
+wherever they are:
 
 <!-- snippet: packages/trooper_flutter/example/lib/readme_snippets.dart#listener -->
 ```dart
+final _navigator = GlobalKey<NavigatorState>();
+
+@override
 Widget build(BuildContext context) => TrooperListener(
-  library.wishList,
-  onData: (context, wishes) => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text('${wishes.length} books on your wish list')),
+  widget.controller.session,
+  onData: (context, user) => _navigator.currentState!.pushNamedAndRemoveUntil(
+    user == null ? '/login' : '/home',
+    (_) => false,
   ),
-  child: child,
+  child: MaterialApp(
+    navigatorKey: _navigator,
+    initialRoute: '/login',
+    routes: {
+      '/login': (_) => const Text('Please log in'),
+      '/home': (_) => const Text('Welcome'),
+    },
+  ),
 );
 ```
 

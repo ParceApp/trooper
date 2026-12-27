@@ -5,17 +5,25 @@ import 'package:trooper_flutter_example/data/library_api.dart';
 ///
 /// This is the agreement between the people who know the server and the people
 /// who build screens. No screen knows [LibraryApi].
+// #region controller
 class LibraryController extends TrooperController {
   LibraryController(this._api);
 
   final LibraryApi _api;
 
-  /// The catalogue, page by page.
+  /// One page of the catalogue. Only [books] uses it.
+  late final _booksPage = query<List<Book>, ({() filter, int page})>(
+    namespace: 'books',
+    fetch: (p) => _api.books(page: p.page),
+    config: const TrooperConfig.noCache(),
+  );
+
+  /// The catalogue as an endless list.
   late final books = loadMore(
     source: _booksPage,
     initialPageParam: 1,
-    nextPageParam: (List<Book> last, List<List<Book>> all) =>
-        last.length < 20 ? null : all.length + 1,
+    // The parameter of the next page, or null after the last one.
+    nextPageParam: (last, all) => last.length < 20 ? null : all.length + 1,
   );
 
   /// One book: `books[id]`.
@@ -50,15 +58,10 @@ class LibraryController extends TrooperController {
   );
 
   /// Puts a book on the wish list, or takes it off.
-  void toggleWish(int bookId) {
-    final wishes = {...?wishList.currentData()};
-    if (!wishes.remove(bookId)) wishes.add(bookId);
-    wishList.set(wishes, ());
-  }
-
-  late final _booksPage = query<List<Book>, ({() filter, int page})>(
-    namespace: 'books',
-    fetch: (p) => _api.books(page: p.page),
-    config: const TrooperConfig.noCache(),
+  void toggleWish(int id) => wishList.update(
+    (wishes) => wishes.contains(id) ? wishes.difference({id}) : {...wishes, id},
+    (),
   );
 }
+
+// #endregion
