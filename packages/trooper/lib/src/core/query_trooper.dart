@@ -129,19 +129,27 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
     _reload(parameter);
   }
 
-  bool _isReloadScheduled = false;
+  P? _pendingReload;
 
   /// Loads [parameter] again, once for all invalidations of the same moment.
   void _reload(P parameter) {
     _engine.showReloading(_QueryRequest(this, parameter));
-    if (_isReloadScheduled) return;
-    _isReloadScheduled = true;
+    final isScheduled = _pendingReload != null;
+    _pendingReload = parameter;
+    if (isScheduled) return;
     scheduleMicrotask(() {
-      _isReloadScheduled = false;
+      final parameter = _pendingReload;
+      _pendingReload = null;
+      if (isDisposed || parameter == null) return;
       // Someone may have asked for other data meanwhile.
-      if (isDisposed || parameter != (lastParam ?? parameter)) return;
-      get(parameter).ignore();
+      if (parameter == (lastParam ?? parameter)) get(parameter).ignore();
     });
+  }
+
+  @override
+  void clear() {
+    _pendingReload = null;
+    super.clear();
   }
 
   @internal

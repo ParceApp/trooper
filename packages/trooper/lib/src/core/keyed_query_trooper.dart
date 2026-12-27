@@ -275,12 +275,14 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   @override
   Future<void> removeKeys(Iterable<K> keys) {
     final all = keys.toSet();
+    all.forEach(_reloads.remove);
     _engine.abandon((k) => all.contains(k.key));
     return super.removeKeys(all);
   }
 
   @override
   Future<void> clear() {
+    _reloads.clear();
     _engine.abandon();
     return super.clear();
   }
