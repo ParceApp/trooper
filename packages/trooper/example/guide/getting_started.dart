@@ -22,9 +22,9 @@ class WeatherController extends TrooperController {
 
   final WeatherApi api;
 
-  late final forecast = query<String, ({String city})>(
+  late final forecast = keyedQuery<String, String, ()>(
     namespace: 'forecast',
-    fetch: (param) => api.forecast(param.city),
+    fetch: (city, _) => api.forecast(city),
   );
 }
 // #endregion
@@ -36,15 +36,15 @@ Future<void> main() async {
   await weather.initialize();
 
   // Print every change of the data.
-  final subscription = weather.forecast.watch().listen((state) {
+  final subscription = weather.forecast['Hamburg'].watch().listen((state) {
     print(describe(state));
   });
 
   // The first call asks the server.
-  await weather.forecast.get((city: 'Hamburg'));
+  await weather.forecast['Hamburg'].get(());
 
   // The second call is answered from the cache.
-  await weather.forecast.get((city: 'Hamburg'));
+  await weather.forecast['Hamburg'].get(());
 
   // Updates arrive asynchronously. Wait for the last one before we stop.
   await Future<void>.delayed(Duration.zero);

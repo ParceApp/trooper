@@ -54,22 +54,30 @@ class WeatherController extends TrooperController {
 
   final WeatherApi api;
 
-  late final forecast = query<String, ({String city})>(
+  late final forecast = keyedQuery<String, String, ()>(
     namespace: 'forecast',
-    fetch: (param) => api.forecast(param.city),
+    fetch: (city, _) => api.forecast(city),
   );
 }
 ```
 
+A forecast belongs to a city, and Hamburg's forecast is a different thing from Berlin's. So
+this is a `keyedQuery`: every **key** has its own data, loading state and cache entry. You
+pick one with square brackets, `forecast['Hamburg']`.
+
 Read the query line from the inside out:
 
-- `fetch` is how to get the data.
-- `({String city})` is what you have to say to get it. It is a Dart record: a small bundle of
-  named values. If nothing is needed, write `()` as the type and `(())` when you call, for
-  example `get(())`.
-- `String` is what you get back.
+- `fetch` is how to get the data for one key.
+- The first `String` is the key, here the city.
+- The second `String` is what you get back.
+- `()` is the **parameter**: it says how to ask, not which thing you mean. A language or a
+  filter would be a parameter. There is none here, so you write `()` as the type and pass
+  `()` when you call: `get(())`.
 - `namespace` is a unique name for this data, used by the cache.
 - `late final` creates the query the first time you use it.
+
+If there is only one of something, for example the profile of the signed-in user, use
+`query` instead. It works the same way without the key.
 
 ## 4. Data has a state
 
@@ -99,15 +107,15 @@ final weather = WeatherController(api);
 await weather.initialize();
 
 // Print every change of the data.
-final subscription = weather.forecast.watch().listen((state) {
+final subscription = weather.forecast['Hamburg'].watch().listen((state) {
   print(describe(state));
 });
 
 // The first call asks the server.
-await weather.forecast.get((city: 'Hamburg'));
+await weather.forecast['Hamburg'].get(());
 
 // The second call is answered from the cache.
-await weather.forecast.get((city: 'Hamburg'));
+await weather.forecast['Hamburg'].get(());
 
 // Updates arrive asynchronously. Wait for the last one before we stop.
 await Future<void>.delayed(Duration.zero);
