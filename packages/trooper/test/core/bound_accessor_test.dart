@@ -62,4 +62,9 @@ void main() {
     expect(users[1].at((full: true)), users[1].at((full: true)));
     expect(users[1].at((full: true)), isNot(users[2].at((full: true))));
   });
+
+  test('at(()) returns a parameterless accessor unchanged', () {
+    final dogs = search.at((text: 'dogs'));
+    expect(dogs.at(()), same(dogs));
+  });
 }

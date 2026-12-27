@@ -40,6 +40,8 @@ least one minor release before they are removed in the next major release
 * **Lifecycle**: `initialize`, `pause`, `resume`, `recover`, `didChangeDependencies` and
   `dispose` propagate to all managed children; subclasses hook in through `onInit`,
   `onPause`, `onResume`, `onRecover`, `onDependenciesChanged` and `onDispose`.
+* **`resume()` and `recover()`** load watched queries again whose data has expired
+  (`refetchOnResume`, `refetchOnReconnect`); `recover()` also retries failed ones.
 * **`clearAll()`** removes all cached and persisted data of the controller's troopers without
   loading it again, for example on logout.
 * **`invalidate()`** skips local troopers, whose value cannot be loaded again.
