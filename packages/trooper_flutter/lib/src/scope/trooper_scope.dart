@@ -105,7 +105,8 @@ class TrooperScope<C extends TrooperController> extends StatefulWidget {
   /// failed or disconnected loads again ([TrooperController.recover]).
   ///
   /// Scopes further down use the stream of the closest scope above by default,
-  /// so set it once at the top. With `connectivity_plus`:
+  /// so set it once at the top. The scope listens once, when it is created.
+  /// With `connectivity_plus`:
   ///
   /// ```dart
   /// online: Connectivity().onConnectivityChanged.map(
@@ -125,14 +126,16 @@ class _TrooperScopeState<C extends TrooperController>
     extends State<TrooperScope<C>> {
   late C _controller;
   late bool _ownsController;
+  late ControllerLifecycle _lifecycle;
   OnlineSignal? _ownSignal;
-  ControllerLifecycle? _lifecycle;
+  OnlineSignal? _online;
 
   @override
   void initState() {
     super.initState();
+    if (widget.online case final online?) _ownSignal = OnlineSignal(online);
+    _online = _ownSignal ?? _ProvidedController.closest(context)?.online;
     _attachController();
-    _attachLifecycle();
   }
 
   @override
@@ -143,14 +146,10 @@ class _TrooperScopeState<C extends TrooperController>
         ? !_ownsController
         : _ownsController || !identical(value, _controller);
     if (isReplaced) {
-      _detachLifecycle();
       _detachController();
       _attachController();
-      _attachLifecycle();
-    } else if (widget.pauseAfter != oldWidget.pauseAfter ||
-        !identical(widget.online, oldWidget.online)) {
-      _detachLifecycle();
-      _attachLifecycle();
+    } else {
+      _lifecycle.pauseAfter = widget.pauseAfter;
     }
   }
 
@@ -163,34 +162,23 @@ class _TrooperScopeState<C extends TrooperController>
         guardController(_controller, _controller.initialize, 'initializing'),
       );
     }
+    _lifecycle = ControllerLifecycle(
+      _controller,
+      pauseAfter: widget.pauseAfter,
+      online: _online,
+    );
   }
 
   void _detachController() {
+    _lifecycle.dispose();
     if (!_ownsController) return;
     unawaited(guardController(_controller, _controller.dispose, 'disposing'));
   }
 
-  void _attachLifecycle() {
-    final online = widget.online;
-    _ownSignal = online == null ? null : OnlineSignal(online);
-    _lifecycle = ControllerLifecycle(
-      _controller,
-      pauseAfter: widget.pauseAfter,
-      online: _ownSignal ?? _ProvidedController.closest(context)?.online,
-    );
-  }
-
-  void _detachLifecycle() {
-    _lifecycle?.dispose();
-    _lifecycle = null;
-    _ownSignal?.dispose();
-    _ownSignal = null;
-  }
-
   @override
   void dispose() {
-    _detachLifecycle();
     _detachController();
+    _ownSignal?.dispose();
     super.dispose();
   }
 
@@ -200,7 +188,7 @@ class _TrooperScopeState<C extends TrooperController>
     final builder = widget._builder;
     return _ProvidedController(
       controller: _controller,
-      online: _ownSignal ?? parent?.online,
+      online: _online,
       parent: parent,
       // Widgets below keep the controller they looked up, so a replaced one
       // needs new widgets.

@@ -12,22 +12,23 @@ import 'package:trooper_flutter/src/scope/online_signal.dart';
 final class ControllerLifecycle {
   ControllerLifecycle(
     this._controller, {
-    required this._pauseAfter,
+    required this.pauseAfter,
     this._online,
     @visibleForTesting this._now = DateTime.now,
   }) {
-    if (_pauseAfter != null) {
-      _app = AppLifecycleListener(onHide: _onHide, onShow: _onShow);
-    }
     _online?.addListener(_onOnline);
+    _app = AppLifecycleListener(onHide: _onHide, onShow: _onShow);
   }
 
   final TrooperController _controller;
-  final Duration? _pauseAfter;
   final OnlineSignal? _online;
   final DateTime Function() _now;
 
-  AppLifecycleListener? _app;
+  /// How long the app must be hidden before the controller pauses, or `null`
+  /// to never pause it.
+  Duration? pauseAfter;
+
+  late final AppLifecycleListener _app;
   Timer? _grace;
   DateTime? _hiddenAt;
 
@@ -40,7 +41,9 @@ final class ControllerLifecycle {
   void _onHide() {
     _hiddenAt = _now();
     _grace?.cancel();
-    _grace = Timer(_pauseAfter!, () => _setPaused(true));
+    if (pauseAfter case final delay?) {
+      _grace = Timer(delay, () => _setPaused(true));
+    }
   }
 
   void _onShow() {
@@ -51,7 +54,8 @@ final class ControllerLifecycle {
     // by then, so catch up on the pause before resuming.
     if (!_wantsPause &&
         hiddenAt != null &&
-        _now().difference(hiddenAt) >= _pauseAfter!) {
+        pauseAfter != null &&
+        _now().difference(hiddenAt) >= pauseAfter!) {
       _setPaused(true);
     }
     _setPaused(false);
@@ -95,7 +99,7 @@ final class ControllerLifecycle {
   void dispose() {
     _isDisposed = true;
     _grace?.cancel();
-    _app?.dispose();
+    _app.dispose();
     _online?.removeListener(_onOnline);
   }
 }
