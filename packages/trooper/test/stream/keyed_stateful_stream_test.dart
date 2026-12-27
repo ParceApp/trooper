@@ -101,14 +101,20 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(keySets.first, isEmpty);
 
-      keyed.streamOf('a');
+      keyed.streamOf('unused');
+      final watched = keyed.streamOf('a').listen((_) {});
       await Future<void>.delayed(Duration.zero);
-      expect(keySets.last, {'a'});
+      expect(keySets.last, {'a'}, reason: 'only listening adds a key');
 
       keyed.emitData('b', 'value_b');
       await Future<void>.delayed(Duration.zero);
       expect(keySets.last, {'a', 'b'});
 
+      await keyed.removeKey('a');
+      await Future<void>.delayed(Duration.zero);
+      expect(keySets.last, {'a', 'b'}, reason: 'someone still listens to a');
+
+      await watched.cancel();
       await keyed.removeKey('a');
       await Future<void>.delayed(Duration.zero);
       expect(keySets.last, {'b'});

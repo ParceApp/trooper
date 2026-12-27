@@ -311,7 +311,7 @@ void main() {
         await s.trooper.dispose();
       });
 
-      test('invalidate() also forgets the data shown with errors', () async {
+      test('purging also forgets the data shown with errors', () async {
         final sources = <StreamController<int>>[];
         final s = build((_) {
           sources.add(StreamController<int>());
@@ -321,7 +321,7 @@ void main() {
         await pumpEventQueue();
         sources.last.add(1);
         await pumpEventQueue();
-        s.accessor.invalidate();
+        await s.trooper.didChangeDependencies();
         await s.connect(a);
         sources.last.addError(StateError('down'));
         await pumpEventQueue();

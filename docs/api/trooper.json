@@ -5066,42 +5066,6 @@
                                 "isExperimental": false,
                                 "typeName": "FutureOr<T> Function(T, P)?",
                                 "relativePath": "lib/src/effects/trooper_side_effects.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "onSocketDataReceived",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "FutureOr<T?> Function(T)?",
-                                "relativePath": "lib/src/effects/trooper_side_effects.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "onCacheExpired",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "void Function(T?)?",
-                                "relativePath": "lib/src/effects/trooper_side_effects.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "notifyBeforeCacheExpired",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "List<Duration>",
-                                "relativePath": "lib/src/effects/trooper_side_effects.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "beforeCacheExpired",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "void Function(T?, Duration)?",
-                                "relativePath": "lib/src/effects/trooper_side_effects.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -5148,50 +5112,6 @@
                     {
                         "typeName": "FutureOr<T> Function(T, P)?",
                         "name": "transformRequestResult",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/trooper_side_effects.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "void Function(T?)?",
-                        "name": "onCacheExpired",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/trooper_side_effects.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "List<Duration>",
-                        "name": "notifyBeforeCacheExpired",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/trooper_side_effects.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "void Function(T?, Duration)?",
-                        "name": "beforeCacheExpired",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/trooper_side_effects.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "FutureOr<T?> Function(T)?",
-                        "name": "onSocketDataReceived",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -6468,6 +6388,15 @@
                                 "isExperimental": false,
                                 "typeName": "bool",
                                 "relativePath": "lib/src/stream/stateful_stream.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "observe",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function() Function(void Function(StatefulData<T>))?",
+                                "relativePath": "lib/src/stream/stateful_stream.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -7127,42 +7056,6 @@
                                 "isExperimental": false,
                                 "typeName": "FutureOr<T> Function(K, T, P)?",
                                 "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "onSocketDataReceived",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "FutureOr<T?> Function(K, T)?",
-                                "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "onCacheExpired",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "void Function(K, T?)?",
-                                "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "notifyBeforeCacheExpired",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "List<Duration>",
-                                "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "beforeCacheExpired",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "void Function(K, T?, Duration)?",
-                                "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -7209,50 +7102,6 @@
                     {
                         "typeName": "FutureOr<T> Function(K, T, P)?",
                         "name": "transformRequestResult",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "void Function(K, T?)?",
-                        "name": "onCacheExpired",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "List<Duration>",
-                        "name": "notifyBeforeCacheExpired",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "void Function(K, T?, Duration)?",
-                        "name": "beforeCacheExpired",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "FutureOr<T?> Function(K, T)?",
-                        "name": "onSocketDataReceived",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -7979,6 +7828,28 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "invalidateKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "keys",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Iterable<K>",
+                                "relativePath": "lib/src/core/keyed_trooper.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart"
+                    },
+                    {
                         "returnTypeName": "Future<Map<K, T>>",
                         "name": "getAll",
                         "isDeprecated": false,
@@ -8090,18 +7961,18 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
-                        "returnTypeName": "void",
-                        "name": "invalidateKeys",
+                        "returnTypeName": "Future<void>",
+                        "name": "removeKey",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [
                             {
                                 "isRequired": true,
                                 "isNamed": false,
-                                "name": "keys",
+                                "name": "key",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Iterable<K>",
+                                "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_trooper.dart"
                             }
                         ],
@@ -8124,28 +7995,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "Iterable<K>",
-                                "relativePath": "lib/src/core/keyed_trooper.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/core/keyed_trooper.dart"
-                    },
-                    {
-                        "returnTypeName": "Future<void>",
-                        "name": "removeKey",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "key",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_trooper.dart"
                             }
                         ],
@@ -8716,6 +8565,28 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "invalidateKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "keys",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Iterable<K>",
+                                "relativePath": "lib/src/core/keyed_trooper.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart"
+                    },
+                    {
                         "returnTypeName": "Future<Map<K, T>>",
                         "name": "getAll",
                         "isDeprecated": false,
@@ -8827,18 +8698,18 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
-                        "returnTypeName": "void",
-                        "name": "invalidateKeys",
+                        "returnTypeName": "Future<void>",
+                        "name": "removeKey",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [
                             {
                                 "isRequired": true,
                                 "isNamed": false,
-                                "name": "keys",
+                                "name": "key",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Iterable<K>",
+                                "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_trooper.dart"
                             }
                         ],
@@ -8861,28 +8732,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "Iterable<K>",
-                                "relativePath": "lib/src/core/keyed_trooper.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/core/keyed_trooper.dart"
-                    },
-                    {
-                        "returnTypeName": "Future<void>",
-                        "name": "removeKey",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "key",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_trooper.dart"
                             }
                         ],
@@ -11584,6 +11433,28 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "invalidateKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "keys",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Iterable<K>",
+                                "relativePath": "lib/src/core/keyed_trooper.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart"
+                    },
+                    {
                         "returnTypeName": "Future<Map<K, T>>",
                         "name": "getAll",
                         "isDeprecated": false,
@@ -11695,18 +11566,18 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
-                        "returnTypeName": "void",
-                        "name": "invalidateKeys",
+                        "returnTypeName": "Future<void>",
+                        "name": "removeKey",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [
                             {
                                 "isRequired": true,
                                 "isNamed": false,
-                                "name": "keys",
+                                "name": "key",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Iterable<K>",
+                                "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_trooper.dart"
                             }
                         ],
@@ -11729,28 +11600,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "Iterable<K>",
-                                "relativePath": "lib/src/core/keyed_trooper.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/core/keyed_trooper.dart"
-                    },
-                    {
-                        "returnTypeName": "Future<void>",
-                        "name": "removeKey",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "key",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_trooper.dart"
                             }
                         ],
@@ -13697,6 +13546,28 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "invalidateKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "keys",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Iterable<K>",
+                                "relativePath": "lib/src/core/keyed_trooper.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart"
+                    },
+                    {
                         "returnTypeName": "Future<Map<K, T>>",
                         "name": "getAll",
                         "isDeprecated": false,
@@ -13808,18 +13679,18 @@
                         "relativePath": "lib/src/core/keyed_trooper.dart"
                     },
                     {
-                        "returnTypeName": "void",
-                        "name": "invalidateKeys",
+                        "returnTypeName": "Future<void>",
+                        "name": "removeKey",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "parameters": [
                             {
                                 "isRequired": true,
                                 "isNamed": false,
-                                "name": "keys",
+                                "name": "key",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Iterable<K>",
+                                "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_trooper.dart"
                             }
                         ],
@@ -13842,28 +13713,6 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "Iterable<K>",
-                                "relativePath": "lib/src/core/keyed_trooper.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/core/keyed_trooper.dart"
-                    },
-                    {
-                        "returnTypeName": "Future<void>",
-                        "name": "removeKey",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "key",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "K",
                                 "relativePath": "lib/src/core/keyed_trooper.dart"
                             }
                         ],
@@ -14695,6 +14544,47 @@
                     "trooper.dart"
                 ],
                 "relativePath": "lib/src/core/trooper_mutation.dart"
+            },
+            {
+                "name": "AccessorAt",
+                "isDeprecated": false,
+                "isExperimental": false,
+                "isSealed": false,
+                "isRequired": false,
+                "typeParameterNames": [
+                    "T",
+                    "P"
+                ],
+                "superTypeNames": [],
+                "executableDeclarations": [
+                    {
+                        "returnTypeName": "Accessor<T, ()>",
+                        "name": "at",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/bound_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/bound_accessor.dart"
+                    }
+                ],
+                "fieldDeclarations": [],
+                "entryPoints": [
+                    "trooper.dart"
+                ],
+                "relativePath": "lib/src/core/bound_accessor.dart"
             },
             {
                 "name": "TrooperException",
@@ -18594,6 +18484,987 @@
                     "trooper.dart"
                 ],
                 "relativePath": "lib/src/telemetry/trooper_logger.dart"
+            },
+            {
+                "name": "FakeAccessor",
+                "isDeprecated": false,
+                "isExperimental": false,
+                "isSealed": false,
+                "isRequired": false,
+                "typeParameterNames": [
+                    "T",
+                    "P"
+                ],
+                "superTypeNames": [
+                    "Object",
+                    "Accessor<T, P>",
+                    "Invalidatable"
+                ],
+                "executableDeclarations": [
+                    {
+                        "returnTypeName": "void",
+                        "name": "emitState",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "state",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StatefulData<T>",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "emitData",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "data",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "T",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "metadata",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "DataMetadata?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "emitLoading",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "progress",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "double?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "emitRefreshing",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "data",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "T",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "progress",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "double?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "metadata",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "DataMetadata?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "emitError",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "error",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Object",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "stackTrace",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StackTrace?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "staleData",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "T?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "emitStreamError",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "error",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Object",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "stackTrace",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StackTrace?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<void>",
+                        "name": "close",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "FakeAccessor<T, P>",
+                        "name": "new",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "initialData",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "T?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "initialState",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StatefulData<T>?",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "constructor",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "StatefulStream<T>",
+                        "name": "watch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "initialParameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P?",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "eager",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<T>",
+                        "name": "get",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "forceRefresh",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<T>",
+                        "name": "refresh",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "trigger",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "forceRefresh",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "StatefulData<T>",
+                        "name": "current",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "T?",
+                        "name": "currentData",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "invalidate",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/invalidatable.dart"
+                    }
+                ],
+                "fieldDeclarations": [
+                    {
+                        "typeName": "int",
+                        "name": "getCount",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": true
+                    },
+                    {
+                        "typeName": "int",
+                        "name": "refreshCount",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": true
+                    },
+                    {
+                        "typeName": "int",
+                        "name": "triggerCount",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": true
+                    },
+                    {
+                        "typeName": "int",
+                        "name": "invalidateCount",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": true
+                    },
+                    {
+                        "typeName": "int",
+                        "name": "watchCount",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": true
+                    },
+                    {
+                        "typeName": "P?",
+                        "name": "lastParameter",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": true
+                    },
+                    {
+                        "typeName": "bool",
+                        "name": "isClosed",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "bool",
+                        "name": "hasListeners",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "StatefulStream<T>",
+                        "name": "stream",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    }
+                ],
+                "entryPoints": [
+                    "testing.dart"
+                ],
+                "relativePath": "lib/src/testing/fake_accessor.dart"
+            },
+            {
+                "name": "FakeKeyedAccessor",
+                "isDeprecated": false,
+                "isExperimental": false,
+                "isSealed": false,
+                "isRequired": false,
+                "typeParameterNames": [
+                    "K",
+                    "T",
+                    "P"
+                ],
+                "superTypeNames": [
+                    "Object",
+                    "KeyedAccessor<K, T, P>",
+                    "Accessor<Map<K, T>, ()>",
+                    "Invalidatable"
+                ],
+                "executableDeclarations": [
+                    {
+                        "returnTypeName": "Future<void>",
+                        "name": "close",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "FakeKeyedAccessor<K, T, P>",
+                        "name": "new",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "initialData",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Map<K, T>",
+                                "relativePath": "lib/src/testing/fake_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "constructor",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Accessor<T, P>",
+                        "name": "binary[]",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "key",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "K",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "invalidateKey",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "key",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "K",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "invalidateKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "keys",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Iterable<K>",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<Map<K, T>>",
+                        "name": "getAll",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "keys",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Iterable<K>",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "forceRefresh",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<Map<K, T>>",
+                        "name": "refreshKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "keys",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Iterable<K>",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "triggerKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "keys",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Iterable<K>",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "forceRefresh",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/core/keyed_accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Stream<Map<K, StatefulData<T>>>",
+                        "name": "watchAll",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Stream<Set<K>>",
+                        "name": "watchKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "StatefulStream<T>",
+                        "name": "watch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "initialParameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P?",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "eager",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<T>",
+                        "name": "get",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "forceRefresh",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<T>",
+                        "name": "refresh",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "trigger",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "forceRefresh",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/core/accessor.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "StatefulData<T>",
+                        "name": "current",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "T?",
+                        "name": "currentData",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/accessor.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "invalidate",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/invalidatable.dart"
+                    }
+                ],
+                "fieldDeclarations": [
+                    {
+                        "typeName": "int",
+                        "name": "invalidateCount",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": true
+                    },
+                    {
+                        "typeName": "Map<K, StatefulData<T>>",
+                        "name": "currentStates",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Map<K, T>",
+                        "name": "currentDataMap",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Set<K>",
+                        "name": "activeKeys",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "int",
+                        "name": "count",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "StatefulStream<Map<K, T>>",
+                        "name": "stream",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/testing/fake_accessor.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    }
+                ],
+                "entryPoints": [
+                    "testing.dart"
+                ],
+                "relativePath": "lib/src/testing/fake_accessor.dart"
             }
         ],
         "executableDeclarations": [],
@@ -18641,7 +19512,7 @@
         "packageDependencies": [
             {
                 "packageName": "meta",
-                "packageVersion": "^1.19.0"
+                "packageVersion": "^1.18.0"
             }
         ]
     },

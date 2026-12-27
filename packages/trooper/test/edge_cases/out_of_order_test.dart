@@ -127,16 +127,28 @@ void main() {
         );
         expect(keyedQuery.cache.get<String>(activeQKey), 'User-1-Active');
 
-        // Obsolete key for (1, all) is NOT polluted
+        // Key for (1, all) has its own result
         final allQKey = QueryKey.keyed(
           'keyed_forward',
           key: 1,
           parameter: (filter: 'all'),
         );
-        expect(keyedQuery.cache.get<String>(allQKey), isNull);
+        expect(keyedQuery.cache.get<String>(allQKey), 'User-1-All');
 
         keyedQuery.dispose();
       },
     );
+
+    test('parallel reads of different parameters keep their data', () async {
+      final query = QueryTrooper<String, ({int id})>(
+        namespace: 'user',
+        fetch: (p) async => 'user${p.id}',
+      );
+      final users = await Future.wait([
+        for (var id = 11; id <= 14; id++) query.get((id: id)),
+      ]);
+      expect(users, ['user11', 'user12', 'user13', 'user14']);
+      await query.dispose();
+    });
   });
 }

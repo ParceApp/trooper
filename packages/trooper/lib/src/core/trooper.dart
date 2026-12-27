@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/config/trooper_config.dart';
+import 'package:trooper/src/core/eager_watch.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/effects/trooper_side_effects.dart';
 import 'package:trooper/src/storage/storage_access.dart';
@@ -142,10 +143,13 @@ abstract base class Trooper<T, P extends Parameter>
   StatefulStream<T> watch({P? initialParameter, bool eager = false}) {
     ensureNotDisposed('watch');
     if (eager && initialParameter != null) {
-      final state = current();
-      if (state is DataInitial ||
-          isParamChanged(initialParameter) ||
-          (config.hasCache && cache.isStale(buildQueryKey(initialParameter)))) {
+      if (isParamChanged(initialParameter) ||
+          needsLoad(
+            current(),
+            isWatched: streamController.hasListeners,
+            config: config,
+            isStale: () => cache.isStale(buildQueryKey(initialParameter)),
+          )) {
         get(initialParameter).ignore();
       }
     }

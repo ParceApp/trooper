@@ -183,7 +183,8 @@ class ProfileController extends TrooperController {
   late final logout = mutation<void, ()>(
     namespace: 'logout',
     action: (_) => api.logout(),
-    invalidateOnSuccess: [this],
+    // invalidateOnSuccess would load the profile again.
+    sideEffects: TrooperMutationSideEffects(onSuccess: (_, _) => clearAll()),
   );
 }
 
@@ -267,13 +268,43 @@ controller.orders.invalidateKeys([101, 102]);
 await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'}, const ());
 ```
 
+## Invalidate or Clear
+
+| Call | Cache and storage | On screen | Loads again |
+| :--- | :--- | :--- | :--- |
+| `invalidate()`, `invalidateKey(key)`, `invalidateOnSuccess` | deleted | old data as `DataRefreshing` | if someone watches |
+| `controller.clearAll()`, `keyed.clearAll()` | deleted | empty (`DataInitial`) | no |
+
+- Use `invalidate()` when the server has newer data. Several calls in the same moment load
+  once. If loading fails, the old data stays available as `DataError.staleData`.
+- Use `clearAll()` on logout. A `late final` trooper that was not used since the app started
+  is unknown to its controller. If it persists private data, create it in the constructor:
+  `manageAll([orders, messages])`.
+- `controller.invalidate()` and `didChangeDependencies()` skip local troopers, because what
+  the user entered cannot be loaded again.
+
+## Binding a Parameter
+
+Widgets and blocs should not need to know the parameter of a query. `at()` binds it:
+
+```dart
+final Accessor<List<Book>, ()> dogs = controller.search.at((query: 'dogs'));
+
+dogs.watch(initialParameter: (), eager: true);
+await dogs.get(());
+```
+
+A trooper without a key has **one** state. When another screen loads
+`search.at((query: 'cats'))`, the first screen shows cats as well. Use `keyedQuery` to show
+several of them at the same time, for example one user per ID.
+
 ## Pagination
 
 Trooper supports two pagination styles: classic numbered pages and load more (infinite scroll).
 
 ### Classic Pages
 
-Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh, and its default `forward` conflict policy drops the stale result when users tap through pages quickly:
+Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh. When users tap through pages quickly, the stream shows only the page they asked for last:
 
 ```dart
 class ArticleController extends TrooperController {
@@ -319,6 +350,7 @@ controller.articleFeed.fetchNextPage();
 - The feed stays `DataLoaded` while a next page loads or fails. Render the footer from `data.isFetchingNextPage`, `data.nextPageError`, and `data.hasNextPage`, and call `retryNextPage()` from a retry button.
 - `LoadMoreData<List<E>, PP>.items` flattens all pages into one list.
 - Invalidating the page query (for example via a mutation's `invalidateOnSuccess`) reloads the feed's first page.
+- If the first page does not fill the screen, nobody can scroll. Call `fetchNextPage()` once after the first page as well, for example when `maxScrollExtent` is `0`.
 - Watch the feed, not the page query. The page query only holds the most recently requested page.
 
 ## Retry Policies & Timeouts
@@ -473,6 +505,8 @@ class SecureStorageBackend implements StorageBackend {
 
 - Every method may throw. Trooper reports the failure as a `PersistenceErrorEvent` and
   continues without L2; a failing backend never fails a read.
+- A read of a query or stream that takes longer than `TrooperConfig.timeout` (5 seconds
+  without one) counts as a miss.
 - Calls can overlap, also for the same key. Trooper only waits for its own purges: after
   `invalidate()` or `clearAll()`, later calls start once the purge's deletes are done.
 - The backend may be shared with app data. Trooper only touches keys with its
@@ -531,6 +565,12 @@ type behaves the same:
   nothing, so a mutation's `invalidateOnSuccess` never fails because a target is gone.
 - `dispose()` can be called more than once.
 
+`defaultCache`, `defaultQueryQueue` and `defaultMutationQueue` are not disposed with the
+controller, because other controllers may share them. Whoever created them disposes them.
+
+A child controller is managed with `late final settings = manage(SettingsController())`. If it
+is first used after `initialize()`, it is initialized at that moment.
+
 To hook into the lifecycle of a controller, override `onInit`, `onPause`, `onResume`,
 `onRecover`, `onDependenciesChanged` or `onDispose`. The drivers (`initialize()`,
 `dispose()` …) cannot be overridden; they call your hook and then the children.
@@ -581,8 +621,8 @@ test('fetches user and serves subsequent read from cache', () async {
 ```
 
 Concrete troopers are `final` classes and cannot be mocked with `implements`. Let the code
-under test depend on `Accessor<T, P>` (or `KeyedAccessor`) and pass a `FakeAccessor` from
-`package:trooper_bloc/testing.dart`, or test against a real controller with a fake API as
+under test depend on `Accessor<T, P>` (or `KeyedAccessor`) and pass a `FakeAccessor` (or `FakeKeyedAccessor`) from
+`package:trooper/testing.dart`, or test against a real controller with a fake API as
 above.
 
 ## API Stability
