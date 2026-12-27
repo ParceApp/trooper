@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/eager_watch.dart';
@@ -27,7 +28,7 @@ import 'package:trooper/types/parameter.dart';
 /// - Configuration parameters through [config].
 abstract base class Trooper<T, P extends Parameter>
     with LifecycleAware, StorageAccess
-    implements Accessor<T, P> {
+    implements Accessor<T, P>, Clearable {
   /// Creates a [Trooper] with the specified [namespace] and dependencies.
   ///
   /// [config] can be set if a custom [TrooperConfig] is desired; otherwise, the global default ([TrooperConfig.defaultConfig]) is used.
@@ -191,6 +192,13 @@ abstract base class Trooper<T, P extends Parameter>
 
   @override
   void invalidate() {
+    if (!isDisposed) purge();
+  }
+
+  /// Deletes the cached and persisted data and what is shown, without loading
+  /// it again.
+  @override
+  void clear() {
     if (!isDisposed) purge();
   }
 

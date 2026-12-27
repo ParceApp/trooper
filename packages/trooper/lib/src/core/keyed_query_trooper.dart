@@ -280,9 +280,9 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   }
 
   @override
-  Future<void> clearAll() {
+  Future<void> clear() {
     _engine.abandon();
-    return super.clearAll();
+    return super.clear();
   }
 
   @override

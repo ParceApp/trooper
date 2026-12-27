@@ -86,10 +86,10 @@ void main() {
       expect(shop.feed.currentData()?.isFetchingNextPage, isFalse);
     });
 
-    test('clearAll() empties it without loading', () async {
+    test('clear() empties it without loading', () async {
       shop
         ..invalidate()
-        ..clearAll();
+        ..clear();
       await pumpEventQueue();
       expect(shop.feed.current(), isA<DataInitial<_Feed>>());
       expect(shop.requests, isEmpty);
@@ -98,7 +98,7 @@ void main() {
 
   for (final isWatched in [true, false]) {
     final name = isWatched ? 'watched' : 'unwatched';
-    test('clearAll() shows the initial value of $name local state', () async {
+    test('clear() shows the initial value of $name local state', () async {
       final states = <StatefulData<Object?>>[];
       if (isWatched) {
         final cart = shop.cart.stream.listen(states.add);
@@ -112,7 +112,7 @@ void main() {
       await pumpEventQueue();
       states.clear();
 
-      shop.clearAll();
+      shop.clear();
       await pumpEventQueue();
 
       expect(shop.cart.current(), isA<DataLoaded<List<String>>>());
@@ -131,17 +131,84 @@ void main() {
     addTearDown(tabs.dispose);
     tabs
       ..setKey(1, 'other', ())
-      ..invalidate();
+      ..clear();
     expect(tabs[1].currentData(), 'tab 1');
   });
 
-  test('invalidateKey() shows the initial value of a local key', () {
+  test('removeKey() shows the initial value of a local key', () {
     shop.drafts
       ..setKey(1, 'one', ())
       ..setKey(2, 'two', ())
-      ..invalidateKey(1);
+      ..removeKey(1);
     expect(shop.drafts[1].currentData(), 'empty');
     expect(shop.drafts[2].currentData(), 'two');
     expect(shop.drafts.stream.currentDataMap, {2: 'two'});
   });
+
+  test('invalidate() keeps local state, which cannot be loaded again', () {
+    shop
+      ..cart.set(['shoes'], ())
+      ..drafts.setKey(1, 'text', ())
+      ..cart.invalidate()
+      ..drafts.invalidateKey(1)
+      ..drafts[1].invalidate()
+      ..drafts.invalidate()
+      ..invalidate();
+    expect(shop.cart.currentData(), ['shoes']);
+    expect(shop.drafts[1].currentData(), 'text');
+  });
+
+  test('clear() on a watched query deletes without loading', () async {
+    var loads = 0;
+    final query = QueryTrooper<int, ()>(
+      namespace: 'count',
+      fetch: (_) async => ++loads,
+    );
+    addTearDown(query.dispose);
+    final screen = query
+        .watch(initialParameter: (), eager: true)
+        .listen((_) {});
+    addTearDown(screen.cancel);
+    await pumpEventQueue();
+
+    query.clear();
+    await pumpEventQueue();
+    expect(query.current(), isA<DataInitial<int>>());
+    expect(loads, 1);
+
+    expect(await query.get(()), 2, reason: 'the cache is empty');
+  });
+
+  test('controller.clear() clears extra targets that support it', () async {
+    final clearable = _Notes();
+    final other = _Badge();
+    final controller = _WithExtras([clearable, other]);
+    addTearDown(controller.dispose);
+
+    controller.invalidate();
+    expect(clearable.calls, ['invalidate']);
+    expect(other.calls, ['invalidate']);
+    controller.clear();
+    expect(clearable.calls, ['invalidate', 'clear']);
+    expect(other.calls, ['invalidate', 'invalidate']);
+  });
+}
+
+class _WithExtras extends TrooperController {
+  _WithExtras(this.extraInvalidatables);
+
+  @override
+  final List<Invalidatable> extraInvalidatables;
+}
+
+class _Badge implements Invalidatable {
+  final List<String> calls = [];
+
+  @override
+  void invalidate() => calls.add('invalidate');
+}
+
+class _Notes extends _Badge implements Clearable {
+  @override
+  void clear() => calls.add('clear');
 }

@@ -123,28 +123,25 @@ void main() {
       await keyed.close();
     });
 
-    test(
-      'clearAll and close cleanly tear down all child controllers',
-      () async {
-        final keyed = KeyedStatefulStream<int, String>();
-        keyed.emitData(1, 'One');
-        keyed.emitData(2, 'Two');
+    test('clear and close cleanly tear down all child controllers', () async {
+      final keyed = KeyedStatefulStream<int, String>();
+      keyed.emitData(1, 'One');
+      keyed.emitData(2, 'Two');
 
-        expect(keyed.count, 2);
+      expect(keyed.count, 2);
 
-        await keyed.clearAll();
-        expect(keyed.count, 0);
-        expect(keyed.activeKeys, isEmpty);
+      await keyed.clear();
+      expect(keyed.count, 0);
+      expect(keyed.activeKeys, isEmpty);
 
-        keyed.emitData(3, 'Three');
-        expect(keyed.count, 1);
+      keyed.emitData(3, 'Three');
+      expect(keyed.count, 1);
 
-        await keyed.dispose();
-        expect(keyed.isClosed, isTrue);
+      await keyed.dispose();
+      expect(keyed.isClosed, isTrue);
 
-        // Subsequent emissions on closed manager are safely dropped
-        keyed.emitData(3, 'After close');
-      },
-    );
+      // Subsequent emissions on closed manager are safely dropped
+      keyed.emitData(3, 'After close');
+    });
   });
 }
