@@ -233,34 +233,52 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// Removes the persisted entries of [key] for every parameter, including
   /// those written in earlier sessions. Requests for [key] still in flight
   /// are cancelled with a [TrooperCancelledException].
-  void invalidateKey(K key) {
-    if (!isDisposed) purgeKey(key);
+  void invalidateKey(K key) => invalidateKeys([key]);
+
+  /// Invalidates multiple [keys] like [invalidateKey], in one pass.
+  void invalidateKeys(Iterable<K> keys) {
+    if (!isDisposed) purgeKeys(keys.toSet());
   }
 
-  /// Drops the cached and persisted data of [key] without loading it again.
+  /// Drops the cached and persisted data of [keys] without loading it again.
   ///
-  /// With [keepState] the visible state stays until a reload replaces it.
+  /// The visible state of [keepStateOf] stays until a reload replaces it.
   @internal
-  void purgeKey(K key, {bool keepState = false}) {
-    queryQueue.cancelSlot(namespace, key, reason: 'Key was invalidated');
-    final param = lastParamOf(key);
-    if (param != null && telemetry.hasListeners) {
-      telemetry.emit(
-        CacheInvalidatedEvent(
-          QueryKey.keyed(namespace, key: key, parameter: param),
-        ),
-      );
+  void purgeKeys(Set<K> keys, {Set<Object> keepStateOf = const {}}) {
+    for (final key in keys) {
+      final parameter = lastParamOf(key);
+      if (parameter != null && telemetry.hasListeners) {
+        telemetry.emit(
+          CacheInvalidatedEvent(
+            QueryKey.keyed(namespace, key: key, parameter: parameter),
+          ),
+        );
+      }
     }
-    cache.removeWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
+    _dropStored(keys, reason: 'Key was invalidated');
+    for (final key in keys) {
+      if (keepStateOf.contains(key)) {
+        stream.notifyInvalidated(key);
+      } else {
+        lastParams.remove(key);
+        stream.emitInitial(key);
+      }
+    }
+  }
+
+  /// Cancels the requests of [keys] and removes them from cache and storage,
+  /// for every parameter and including entries of earlier sessions.
+  void _dropStored(Set<K> keys, {required String reason}) {
+    for (final key in keys) {
+      queryQueue.cancelSlot(namespace, key, reason: reason);
+    }
+    cache.removeWhere((k) => k.matchesName(namespace) && keys.contains(k.key));
+    final entities = {for (final key in keys) QueryKey.encodeEntity(key)};
+    purgeStorage(
+      where: (storageKey) => entities.contains(
+        QueryKey.storageEntity(storageKey, namespace: namespace),
+      ),
     );
-    _purgeKeyStorage(key);
-    if (keepState) {
-      stream.notifyInvalidated(key);
-    } else {
-      lastParams.remove(key);
-      stream.emitInitial(key);
-    }
   }
 
   /// Invalidates all keys belonging to this query family. Implements [Invalidatable].
@@ -309,33 +327,19 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     bool forceRefresh = false,
   }) => accessor.triggerKeys(keys, parameter, forceRefresh: forceRefresh);
 
-  /// Invalidates the cache entry and resets state to [DataInitial] for multiple [keys].
-  void invalidateKeys(Iterable<K> keys) {
-    for (final key in keys) {
-      invalidateKey(key);
-    }
-  }
-
-  /// Removes multiple [keys] from the stream, cache, and optional persistent storage.
-  Future<void> removeKeys(Iterable<K> keys) async {
-    for (final key in keys) {
-      await removeKey(key);
-    }
-  }
-
   /// Removes [key] from the stream, cache, and optional persistent storage.
   ///
   /// Persisted entries of [key] are removed for every parameter, including
   /// those written in earlier sessions.
-  Future<void> removeKey(K key) async {
+  Future<void> removeKey(K key) => removeKeys([key]);
+
+  /// Removes multiple [keys] like [removeKey], in one pass.
+  Future<void> removeKeys(Iterable<K> keys) async {
     if (isDisposed) return;
-    queryQueue.cancelSlot(namespace, key, reason: 'Key was removed');
-    lastParams.remove(key);
-    cache.removeWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
-    );
-    _purgeKeyStorage(key);
-    await stream.removeKey(key);
+    final toRemove = keys.toSet();
+    _dropStored(toRemove, reason: 'Key was removed');
+    toRemove.forEach(lastParams.remove);
+    await stream.removeKeys(toRemove);
   }
 
   void _scheduleRelease(K key) {
@@ -362,16 +366,6 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     lastParams.remove(key);
     unawaited(stream.removeKey(key));
   }
-
-  /// Purges the persisted entries of [key] for every parameter, including
-  /// those written in earlier sessions.
-  void _purgeKeyStorage(K key) => purgeStorage(
-    where: (storageKey) => QueryKey.storageKeyMatchesEntity(
-      storageKey,
-      namespace: namespace,
-      entityKey: key,
-    ),
-  );
 
   /// Pauses cache expiration timers while backgrounded.
   @override

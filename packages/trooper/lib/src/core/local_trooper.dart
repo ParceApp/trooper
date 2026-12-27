@@ -326,21 +326,8 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     super.invalidate();
   }
 
-  /// Invalidates cache and optionally resets the state back to [initialValue].
+  /// Does nothing: local state has no source that could give another answer,
+  /// and a token refresh must not wipe what the user entered.
   @override
-  FutureOr<void> didChangeDependencies() {
-    if (isDisposed) return null;
-    final param = lastParam ?? _emptyParam;
-    invalidate();
-    if (config.refreshAfterChangeDependencies) {
-      if (param != null) {
-        reset(param);
-      } else {
-        streamController.emitData(
-          initialValue,
-          metadata: DataMetadata.now(source: DataSource.local),
-        );
-      }
-    }
-  }
+  FutureOr<void> didChangeDependencies() {}
 }

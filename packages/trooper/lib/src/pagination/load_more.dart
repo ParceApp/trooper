@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/state/visible_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
 import 'package:trooper/types/parameter.dart';
@@ -195,6 +196,9 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   Future<void>? _nextPageFuture;
   Completer<void>? _nextPageDone;
   bool _sourceHadState = false;
+
+  /// Whether pages may come from a request that the source is running already.
+  bool _joinsSource = false;
   bool _isDisposed = false;
 
   /// Whether this feed has been disposed.
@@ -220,7 +224,10 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   }) {
     _ensureNotDisposed('watch');
     if (eager && initialParameter != null) {
-      if (current() is DataInitial || _filter != initialParameter) {
+      final needsRetry = _controller.isError && !_controller.hasListeners;
+      if (current() is DataInitial ||
+          needsRetry ||
+          _filter != initialParameter) {
         get(initialParameter).ignore();
       }
     }
@@ -329,11 +336,14 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     if (_isDisposed) return null;
     final filter = _filter;
     if (filter == null) return null;
+    // The source may recover as well; joining its request avoids a second one.
+    _joinsSource = true;
     if (_controller.isError) {
       refresh(filter).ignore();
     } else if (_controller.currentData?.hasNextPageError ?? false) {
       retryNextPage().ignore();
     }
+    _joinsSource = false;
   }
 
   @override
@@ -351,7 +361,9 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     final generation = _generation;
     _filter = filter;
 
-    final previous = filterChanged ? null : _controller.currentData;
+    final previous = filterChanged
+        ? null
+        : _controller.currentState.visibleData;
     if (previous != null) {
       _controller.emitRefreshing(
         previous.copyWith(isFetchingNextPage: false, clearNextPageError: true),
@@ -369,10 +381,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     LoadMoreData<TPage, PP>? previous,
   ) async {
     try {
-      final page = await source.refresh((
-        filter: filter,
-        page: initialPageParam,
-      ));
+      final page = await _loadPage(filter, initialPageParam);
       final pages = [page];
       final data = LoadMoreData<TPage, PP>(
         pages: pages,
@@ -399,9 +408,14 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     }
   }
 
+  Future<TPage> _loadPage(F filter, PP page) {
+    final parameter = (filter: filter, page: page);
+    return _joinsSource ? source.get(parameter) : source.refresh(parameter);
+  }
+
   Future<void> _fetchNextPage(F filter, PP pageParam, int generation) async {
     try {
-      final page = await source.refresh((filter: filter, page: pageParam));
+      final page = await _loadPage(filter, pageParam);
       final latest = _controller.currentData;
       if (generation != _generation || latest == null) return;
 
