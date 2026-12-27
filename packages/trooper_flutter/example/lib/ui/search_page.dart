@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:trooper_flutter/trooper_flutter.dart';
+import 'package:trooper_flutter_example/data/library_api.dart';
 import 'package:trooper_flutter_example/data/library_controller.dart';
 import 'package:trooper_flutter_example/ui/book_tile.dart';
 
@@ -27,14 +28,27 @@ class _SearchPageState extends State<SearchPage> {
       ),
       body: _term.isEmpty
           ? const Center(child: Text('Type a word and press enter.'))
-          : TrooperBuilder(
-              library.search.at((term: _term)),
-              data: (context, books) => books.isEmpty
-                  ? Center(child: Text('Nothing found for "$_term".'))
-                  : ListView(
-                      children: [for (final book in books) BookTile(book)],
-                    ),
-            ),
+          : _results(library),
     );
   }
+
+  // #region switching
+  Widget _results(LibraryController library) => TrooperBuilder(
+    library.search.at((term: _term)),
+    data: (context, books) => _BookList(books),
+    switching: (context, previous) =>
+        Opacity(opacity: 0.5, child: _BookList(previous)),
+  );
+  // #endregion
+}
+
+class _BookList extends StatelessWidget {
+  const _BookList(this.books);
+
+  final List<Book> books;
+
+  @override
+  Widget build(BuildContext context) => books.isEmpty
+      ? const Center(child: Text('Nothing found.'))
+      : ListView(children: [for (final book in books) BookTile(book)]);
 }

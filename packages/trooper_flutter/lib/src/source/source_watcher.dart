@@ -6,6 +6,7 @@ import 'package:trooper_flutter/src/source/source_binding.dart';
 /// Watches the [source] of a widget for as long as the widget is mounted.
 mixin SourceWatcher<T, W extends StatefulWidget> on State<W> {
   late SourceBinding<T> _binding;
+  late Accessor<T, ()> _source;
 
   /// What the widget configures now.
   Accessor<T, ()> get source;
@@ -16,6 +17,12 @@ mixin SourceWatcher<T, W extends StatefulWidget> on State<W> {
 
   /// Called after [snapshot] moved on from [previous] without a rebuild.
   void onSnapshot(Snapshot<T> previous);
+
+  /// Called while the widget rebuilds with another source.
+  ///
+  /// [previous] is the last snapshot of [old], and [snapshot] is already that
+  /// of the new [source].
+  void onSourceChanged(Accessor<T, ()> old, Snapshot<T> previous) {}
 
   /// Loads again what failed.
   void retry() {
@@ -31,12 +38,14 @@ mixin SourceWatcher<T, W extends StatefulWidget> on State<W> {
   @override
   void didUpdateWidget(W oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (_binding.update(source)) {
-      _snapshot = _binding.snapshot;
+    final (oldSource, oldBinding, previous) = (_source, _binding, _snapshot);
+    if (oldBinding.update(source)) {
+      _source = source;
+      _snapshot = oldBinding.snapshot;
     } else {
-      final previous = _binding;
       _bind();
-      previous.dispose();
+      onSourceChanged(oldSource, previous);
+      oldBinding.dispose();
     }
   }
 
@@ -56,6 +65,7 @@ mixin SourceWatcher<T, W extends StatefulWidget> on State<W> {
       rethrow;
     }
     _binding = binding;
+    _source = source;
   }
 
   void _onChange() {

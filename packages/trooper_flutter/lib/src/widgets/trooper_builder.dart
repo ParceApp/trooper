@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:trooper/trooper.dart';
+import 'package:trooper_flutter/src/source/previous_data.dart';
 import 'package:trooper_flutter/src/source/snapshot.dart';
 import 'package:trooper_flutter/src/source/source_watcher.dart';
 import 'package:trooper_flutter/src/widgets/fallback_views.dart';
@@ -40,6 +41,7 @@ class TrooperBuilder<T> extends StatefulWidget {
     required Widget Function(BuildContext context, T data) this.data,
     this.loading,
     this.error,
+    this.switching,
     super.key,
   }) : _builder = null;
 
@@ -64,6 +66,7 @@ class TrooperBuilder<T> extends StatefulWidget {
     this.source, {
     required Widget Function(BuildContext context, StatefulData<T> state)
     this._builder,
+    this.switching,
     super.key,
   }) : data = null,
        loading = null,
@@ -86,6 +89,25 @@ class TrooperBuilder<T> extends StatefulWidget {
   /// [data], it returns a sliver if this widget is among slivers.
   final TrooperErrorBuilder? error;
 
+  /// What to show when [source] changes to another key or parameter, until the
+  /// new one has loaded.
+  ///
+  /// Gets the data that was on the screen before. Without this, the builder
+  /// shows the loading widget, as for the first load.
+  ///
+  /// ```dart
+  /// TrooperBuilder(
+  ///   c.books[genre],
+  ///   data: (context, books) => BookList(books),
+  ///   switching: (context, previous) =>
+  ///       Opacity(opacity: 0.5, child: BookList(previous)),
+  /// )
+  /// ```
+  ///
+  /// Not called for data that was cleared, for example on logout. Like [data],
+  /// it returns a sliver if this widget is among slivers.
+  final Widget Function(BuildContext context, T previous)? switching;
+
   final Widget Function(BuildContext context, StatefulData<T> state)? _builder;
 
   @override
@@ -97,9 +119,42 @@ class _TrooperBuilderState<T> extends State<TrooperBuilder<T>>
   @override
   Accessor<T, ()> get source => widget.source;
 
+  /// What the widget showed before its source changed, until the new source
+  /// has an answer.
+  PreviousData<T>? _previous;
+
+  @override
+  void onSourceChanged(Accessor<T, ()> old, Snapshot<T> previous) {
+    if (snapshot.state is! DataInitial && snapshot.state is! DataLoading ||
+        widget.switching == null) {
+      _forgetPrevious();
+    } else if (previous.value case (final data,)) {
+      _previous = PreviousData(
+        data,
+        old,
+        onGone: () {
+          if (mounted) setState(_forgetPrevious);
+        },
+      );
+    }
+  }
+
+  void _forgetPrevious() {
+    _previous?.dispose();
+    _previous = null;
+  }
+
+  @override
+  void dispose() {
+    _forgetPrevious();
+    super.dispose();
+  }
+
   @override
   void onSnapshot(Snapshot<T> previous) {
-    if (_looksDifferent(previous, snapshot)) setState(() {});
+    final isAnswered = _previous != null && snapshot.state is! DataLoading;
+    if (isAnswered) _forgetPrevious();
+    if (isAnswered || _looksDifferent(previous, snapshot)) setState(() {});
     if (widget._builder != null || snapshot.value == null) return;
     for (final failure in snapshot.failuresSince(previous)) {
       if (!mounted) return;
@@ -117,6 +172,12 @@ class _TrooperBuilderState<T> extends State<TrooperBuilder<T>>
   @override
   Widget build(BuildContext context) {
     final Snapshot(:state, :value) = snapshot;
+    if ((_previous, widget.switching) case (
+      final previous?,
+      final switching?,
+    )) {
+      return switching(context, previous.data);
+    }
     if (widget._builder case final builder?) return builder(context, state);
     if (value != null) return widget.data!(context, value.$1);
     return switch (state) {

@@ -112,8 +112,15 @@ void main() {
     expect(find.textContaining('of Oslo'), findsWidgets);
     await tester.enterText(find.byType(TextField), 'xyz');
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await tester.pumpAndSettle();
-    expect(find.text('Nothing found for "xyz".'), findsOneWidget);
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(
+      find.textContaining('of Oslo'),
+      findsWidgets,
+      reason: 'the old results stay until the new ones are there',
+    );
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('Nothing found.'), findsOneWidget);
     await close(tester);
   });
 }

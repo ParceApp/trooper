@@ -102,6 +102,7 @@ void main() {
                         c.pages,
                         data: (_, f) => Text('${f.items.length} pages'),
                         loading: (_) => const SizedBox(),
+                        switching: (_, _) => const SizedBox(),
                         error: (_, _, _) => const SizedBox(),
                       ),
                       LoadMoreFooter(

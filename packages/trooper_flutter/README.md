@@ -218,6 +218,25 @@ A single place can differ with the `loading` and `error` arguments of `TrooperBu
 `CustomScrollView` the defaults are turned into slivers for you, and your own arguments
 return a sliver like `data` does.
 
+### When the key or the parameter changes
+
+The user opens another chapter, or types another search term. Until the new data is there,
+you see the loading widget, as for the first load. To show something else, add `switching`.
+It gets the data that was on the screen before:
+
+<!-- snippet: packages/trooper_flutter/example/lib/ui/search_page.dart#switching -->
+```dart
+Widget _results(LibraryController library) => TrooperBuilder(
+  library.search.at((term: _term)),
+  data: (context, books) => _BookList(books),
+  switching: (context, previous) =>
+      Opacity(opacity: 0.5, child: _BookList(previous)),
+);
+```
+
+The old data leaves the screen as soon as the new source has data or an error. Data that was
+cleared, for example on logout, is not passed on.
+
 ### The complete state
 
 If a screen shows more than the data, `TrooperBuilder.state` gives you every case, and the
