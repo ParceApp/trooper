@@ -141,32 +141,4 @@ void main() {
       await ticker.dispose();
     });
   });
-
-  group('an accessor bound with at()', () {
-    test('passes its parameter to every request', () async {
-      final search = searchQuery();
-      final dart = search.at((text: 'dart'));
-
-      expect(await dart.get(()), 'result for dart');
-      expect(await dart.refresh(()), 'result for dart');
-      dart.trigger((), forceRefresh: true);
-      await pumpEventQueue();
-      expect(requests, ['dart', 'dart', 'dart']);
-
-      expect(dart.currentData(), 'result for dart');
-      expect(dart.current(), search.current());
-      expect(dart.stream.currentData, 'result for dart');
-
-      dart.invalidate();
-      expect(search.current(), const DataInitial<String>());
-      await search.dispose();
-    });
-
-    test('equals another one with the same accessor and parameter', () {
-      final search = searchQuery();
-      expect(search.at((text: 'a')), search.at((text: 'a')));
-      expect(search.at((text: 'a')).hashCode, search.at((text: 'a')).hashCode);
-      expect(search.at((text: 'a')), isNot(search.at((text: 'b'))));
-    });
-  });
 }

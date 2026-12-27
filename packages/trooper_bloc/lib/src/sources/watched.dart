@@ -143,7 +143,8 @@ final class WatchedHandle<T> implements Watched<T> {
     // Updates during a pause are dropped instead of buffered: resume() reads
     // the current state, and replaying outdated ones would make the UI jump.
     if (_isDisposed || _isPaused) return;
-    if (state != _liveState) _fruitlessAttempts = 0;
+    if (state == _liveState) return; // for example the replay on listening
+    _fruitlessAttempts = 0;
     _liveState = state;
     _onUpdate(this);
   }
@@ -179,8 +180,7 @@ final class WatchedHandle<T> implements Watched<T> {
   void resume() {
     if (!_isPaused) return;
     _isPaused = false;
-    final fresh = accessor.current();
-    if (fresh != _liveState) _update(fresh);
+    _update(accessor.current());
   }
 
   /// Cancels the stream subscription and marks this handle as disposed.
