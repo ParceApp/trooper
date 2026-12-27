@@ -1,4 +1,5 @@
 import 'package:trooper/src/codec/trooper_codec.dart';
+import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/storage/cache_entry.dart';
@@ -13,6 +14,8 @@ final class StoredValues<T> {
   /// Creates the L2 access of [_owner]. Without a [_codec] nothing is stored.
   StoredValues(this._owner, this._codec);
 
+  static const Duration _maxReadTime = Duration(seconds: 5);
+
   final StorageAccess _owner;
   final TrooperCodec<T>? _codec;
 
@@ -25,6 +28,9 @@ final class StoredValues<T> {
   /// [isCurrent] tells whether the caller still wants the value once the read
   /// is done. If not, the entry is neither returned nor deleted, because it may
   /// have been replaced in the meantime.
+  ///
+  /// A read that takes longer than the configured timeout, or [_maxReadTime],
+  /// counts as a miss: a storage that hangs must not block the source.
   Future<CacheEntry<T>?> restore(
     QueryKey key, {
     required bool Function() isCurrent,
@@ -34,8 +40,19 @@ final class StoredValues<T> {
     final codec = _codec;
     if (storage == null || codec == null) return null;
 
+    final timeout = _owner.config.timeout ?? _maxReadTime;
     try {
-      final serialized = await storage.read(key.storageKey);
+      final serialized = await storage
+          .read(key.storageKey)
+          .timeout(
+            timeout,
+            onTimeout: () => throw TrooperTimeoutException(
+              timeout: timeout,
+              message:
+                  'Reading ${key.describe()} from storage took longer than '
+                  '${timeout.inMilliseconds} ms.',
+            ),
+          );
       if (!isCurrent() || serialized == null) return null;
 
       final envelope = StorageEnvelope.tryDecode(serialized);
@@ -54,6 +71,10 @@ final class StoredValues<T> {
         timeToLive: envelope.timeToLive,
         source: DataSource.storage,
       );
+    } on TrooperTimeoutException catch (error, stackTrace) {
+      // The entry may be fine, so it stays.
+      _owner.reportPersistenceError(key, error, stackTrace, timeout);
+      return null;
     } catch (error, stackTrace) {
       if (isCurrent()) _owner.discardStored(storage, key, error, stackTrace);
       return null;

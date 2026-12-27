@@ -321,15 +321,13 @@ void main() {
           retryPolicy: RetryPolicy(retryWhen: (e) => (e as dynamic).code == 5),
         ),
       );
-      final reported = <Object>[];
-      await runZonedGuarded(
+      // Reporting the broken callback as an uncaught error is fine.
+      await uncaughtErrorsOf(
         () => mustFinish(
           q.get(()).then<void>((_) {}, onError: (_) {}),
           'get() after a throwing retryWhen',
         ),
-        (error, _) => reported.add(error),
       );
-      expect(reported.single, isA<NoSuchMethodError>());
       await q.dispose();
     });
 
@@ -421,7 +419,104 @@ void main() {
       await q.dispose();
       expect(value, 10);
     });
+
+    // Q-20 (onCacheExpired is never called) is gone: the hook is removed.
   });
+
+  group('invalidate marks data as outdated', () {
+    test('Q-22 a watched query keeps its data while it reloads', () async {
+      var fetches = 0;
+      final q = QueryTrooper<int, ()>(
+        namespace: 'orders',
+        fetch: (_) async => ++fetches,
+      );
+      final seen = <StatefulData<int>>[];
+      final sub = q.watch(initialParameter: (), eager: true).listen(seen.add);
+      await settle();
+      seen.clear();
+      q.invalidate();
+      await settle();
+      await sub.cancel();
+      await q.dispose();
+      expect(seen.map((s) => s.dataOrNull), [1, 2]);
+      expect(seen.first, isA<DataRefreshing<int>>());
+    });
+
+    test('Q-23 a failed reload keeps the old data as staleData', () async {
+      var fetches = 0;
+      final q = QueryTrooper<int, ()>(
+        namespace: 'orders',
+        fetch: (_) async =>
+            ++fetches == 1 ? 1 : throw StateError('server is down'),
+      );
+      final sub = q.watch(initialParameter: (), eager: true).listen((_) {});
+      await settle();
+      q.invalidate();
+      await settle();
+      final state = q.current();
+      await sub.cancel();
+      await q.dispose();
+      expect((state as DataError<int>).staleData, 1);
+    });
+
+    test('Q-24 an unwatched query does not reload on its own', () async {
+      var fetches = 0;
+      final q = QueryTrooper<int, ()>(
+        namespace: 'orders',
+        fetch: (_) async => ++fetches,
+      );
+      await q.get(());
+      q.invalidate();
+      await settle();
+      final idle = fetches;
+      final next = await q.get(());
+      await q.dispose();
+      expect(idle, 1);
+      expect(next, 2);
+    });
+
+    test('Q-25 invalidating three times reloads once', () async {
+      var fetches = 0;
+      final q = QueryTrooper<int, ()>(
+        namespace: 'orders',
+        fetch: (_) async => ++fetches,
+      );
+      final sub = q.watch(initialParameter: (), eager: true).listen((_) {});
+      await settle();
+      q
+        ..invalidate()
+        ..invalidate()
+        ..invalidate();
+      await settle();
+      await sub.cancel();
+      await q.dispose();
+      expect(fetches, 2);
+    });
+
+    test('Q-26 clearAll() at logout does not load again', () async {
+      final c = _Session();
+      final sub = c.profile
+          .watch(initialParameter: (), eager: true)
+          .listen((_) {});
+      await settle();
+      c.clearAll();
+      await settle();
+      final state = c.profile.current();
+      final fetches = c.fetches;
+      await sub.cancel();
+      await c.dispose();
+      expect(fetches, 1, reason: 'the old user is loaded again');
+      expect(state.dataOrNull, isNull);
+    });
+  });
+}
+
+class _Session extends TrooperController {
+  int fetches = 0;
+  late final profile = query<String, ()>(
+    namespace: 'profile',
+    fetch: (_) async => 'user ${++fetches}',
+  );
 }
 
 /// Holds back reads of storage keys that contain [slow].

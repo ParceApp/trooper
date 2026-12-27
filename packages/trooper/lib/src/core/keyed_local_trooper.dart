@@ -497,27 +497,10 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     await super.clearAll();
   }
 
-  /// Purges cache and resets all active keys back to baseline via [initialValueFactory].
+  /// Does nothing: local state has no source that could give another answer,
+  /// and a token refresh must not wipe what the user entered.
   @override
-  FutureOr<void> didChangeDependencies() {
-    if (isDisposed) return null;
-    final params = Map<K, P>.of(lastParams);
-    invalidate();
-    if (config.refreshAfterChangeDependencies) {
-      for (final key in activeKeys) {
-        final param = params[key];
-        if (param != null) {
-          resetKey(key, param);
-        } else {
-          stream.emitData(
-            key,
-            initialValueFactory(key),
-            metadata: DataMetadata.now(source: DataSource.local),
-          );
-        }
-      }
-    }
-  }
+  FutureOr<void> didChangeDependencies() {}
 
   @override
   Future<void> dispose() async {

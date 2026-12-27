@@ -10,6 +10,7 @@ import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/state/visible_data.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -130,6 +131,16 @@ final class QueryEngine<T> {
     request.onData(data);
   }
 
+  /// Shows that the visible data is about to be loaded again.
+  void showReloading(QueryRequest<T> request) {
+    final data = request.state.visibleData;
+    if (data == null) return;
+    _show(
+      request,
+      DataRefreshing(data, metadata: request.state.metadataOrNull),
+    );
+  }
+
   /// Detaches running reads, so that they change neither state nor caches.
   void abandon([bool Function(QueryKey key)? where]) {
     bool matches(QueryKey key) => where == null || where(key);
@@ -168,25 +179,11 @@ final class QueryEngine<T> {
     required bool parameterChanged,
   }) async {
     final key = request.key;
-    final timeout = _config.timeout;
-    var isTimedOut = false;
-    var restoring = _stored.restore(
+    final entry = await _stored.restore(
       key,
-      isCurrent: () =>
-          !operation.isAbandoned && !operation.isOverwritten && !isTimedOut,
+      isCurrent: () => !operation.isAbandoned && !operation.isOverwritten,
       allowExpired: _keepsStaleData,
     );
-    if (timeout != null) {
-      // A storage that hangs must not keep the source from answering.
-      restoring = restoring.timeout(
-        timeout,
-        onTimeout: () {
-          isTimedOut = true;
-          return null;
-        },
-      );
-    }
-    final entry = await restoring;
     if (operation.isAbandoned) {
       throw TrooperCancelledException(
         message:
@@ -234,7 +231,7 @@ final class QueryEngine<T> {
     final entry = _cache.getEntry<T>(key);
     // Data of another parameter must not appear under this one.
     final shown = parameterChanged ? null : request.state;
-    final staleData = entry?.data ?? shown?.dataOrNull;
+    final staleData = entry?.data ?? shown?.visibleData;
 
     final joinsRefresh =
         !forceRefresh &&
