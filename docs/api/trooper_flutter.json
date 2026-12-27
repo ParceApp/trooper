@@ -317,6 +317,15 @@
                             {
                                 "isRequired": false,
                                 "isNamed": true,
+                                "name": "switching",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Widget Function(BuildContext, T)?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
                                 "name": "key",
                                 "isDeprecated": false,
                                 "isExperimental": false,
@@ -352,6 +361,15 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "Widget Function(BuildContext, StatefulData<T>)",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "switching",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Widget Function(BuildContext, T)?",
                                 "relativePath": "lib/src/widgets/trooper_builder.dart"
                             },
                             {
@@ -408,6 +426,17 @@
                     {
                         "typeName": "Accessor<T, ()>",
                         "name": "source",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/widgets/trooper_builder.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Widget Function(BuildContext, T)?",
+                        "name": "switching",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
