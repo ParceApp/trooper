@@ -93,9 +93,11 @@ least one minor release before they are removed in the next major release
   codecs (`string`, `integer`, `doublePrecision`, `boolean`, `dateTime`, `model`, `json`,
   `enumeration`, `list`, `map`) and `custom`.
 * **Persisted local state** never expires, stores `null`, is restored by `initialize()` and
-  survives failed or unreadable reads. Every parameter has its own value.
-* **`storage.clearPersisted()`** deletes everything Trooper persisted, for example on logout,
-  also for troopers that were not used since the start.
+  survives failed or unreadable reads.
+* **`storage.clear()`** for a logout: empties the troopers on this storage at once, cancels their
+  requests and deletes everything they persisted, also in earlier sessions.
+  **`storage.scope('device')`** is a part of the storage that stays, with a `clear()` of its own.
+  **`TrooperController(clearWith: storage)`** includes troopers without `persist:`.
 * **Stable storage format**: entries are stored in `StorageEnvelope` v1 under versioned keys
   (`trooper:1:<namespace>:<parameter>[:<key>]`). Entries in an unknown format are discarded
   and fetched again; parameters without a stable `toString()` are not persisted

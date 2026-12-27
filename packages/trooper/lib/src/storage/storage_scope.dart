@@ -9,7 +9,7 @@ import 'package:trooper/src/storage/storage_backend.dart';
 ///   ...,
 ///   persist: storage.jsonList(Order.fromJson),
 /// );
-/// late final theme = local<ThemeMode, ()>(
+/// late final theme = local<ThemeMode>(
 ///   ...,
 ///   persist: storage.scope('device').enumeration(ThemeMode.values),
 /// );

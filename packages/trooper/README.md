@@ -313,7 +313,8 @@ exist on controllers, queries, streams, feeds and local state.
 
 - Use `invalidate()` when the server has newer data. Several calls in the same moment load
   once. If loading fails, the old data stays available as `DataError.staleData`.
-- Use `clear()` on logout, see [Logout](#logout).
+- On logout, call `clear()` on the storage instead of single controllers, see
+  [Logout](#logout). Without persisted data, `controller.clear()` is enough.
 - `invalidate()` does nothing on local troopers, because what the user entered cannot be loaded
   again. `clear()` deletes the value and its stored copy and shows the initial value.
 - Your own classes in `extraInvalidatables` implement `Clearable` next to `Invalidatable` if
@@ -506,14 +507,14 @@ class SettingsController extends TrooperController {
     persist: _storage.json(User.fromJson),
   );
 
-  late final theme = local<AppTheme, ()>(
+  late final theme = local<AppTheme>(
     namespace: 'theme',
     initialValue: .light,
     persist: _storage.enumeration(AppTheme.values),
   );
 
   // Most troopers need no storage: leave persist out.
-  late final selectedTab = local<int, ()>(
+  late final selectedTab = local<int>(
     namespace: 'selected_tab',
     initialValue: 0,
   );
@@ -550,9 +551,8 @@ What happens after a restart:
 
 - **Queries** show the stored value first. If it is older than `timeToLive`, they load a new
   one in the background. **Streams** show it until the first event arrives.
-- **Local state** never expires, because it cannot be loaded again. After
-  `controller.initialize()`, local troopers with the parameter `()` restore themselves. Others
-  restore with `get` or `watch(eager: true)`.
+- **Local state** never expires, because it cannot be loaded again. `controller.initialize()`
+  restores it. A key of a `keyedLocal` is restored by `getKey` or `watchKey(key, eager: true)`.
 - An entry that cannot be read, for example after a change of the model, is reported as a
   `PersistenceErrorEvent`. Queries load it again. Local state starts with its initial value.
 - If a trooper gets another data type, also change its `namespace`. An `int` stored as `5` would
@@ -563,6 +563,103 @@ such as `(category: 'shoes', page: 1)`. A class needs a `toString()` that contai
 fields. With `package:equatable`, override `stringify` to return `true`, because release builds
 otherwise print only the class name. Trooper does not store data for a parameter it cannot tell
 apart, and debug builds report that.
+
+### Logout
+
+One line deletes the data of the user:
+
+```dart
+await storage.clear();
+```
+
+It empties the troopers that use this storage at once, cancels their requests and loads
+nothing again. Then it deletes what they stored, also in screens that nobody opened since the
+app started. Two things are up to you: what should stay, and data that is only in memory.
+
+<!-- snippet: packages/trooper/example/logout/main.dart#simple -->
+```dart
+class ShopController extends TrooperController {
+  ShopController(this._api, this._storage) : super(clearWith: _storage);
+
+  final Api _api;
+  final StorageBackend _storage;
+
+  // Deleted on logout.
+  late final orders = query<List<Order>, ()>(
+    namespace: 'orders',
+    fetch: (_) => _api.getOrders(),
+    persist: _storage.jsonList(Order.fromJson),
+  );
+
+  // Stays on the device.
+  late final theme = local<AppTheme>(
+    namespace: 'theme',
+    initialValue: .light,
+    persist: _storage.scope('device').enumeration(AppTheme.values),
+  );
+
+  // Only in memory. Emptied on logout because of clearWith.
+  late final search = query<List<String>, ({String term})>(
+    namespace: 'search',
+    fetch: (param) => _api.findProducts(param.term),
+  );
+}
+```
+
+- **`storage.scope('device')`** is a part of the storage that `storage.clear()` leaves alone.
+  Whatever has no scope is deleted, so forgetting a scope never leaks data to the next user.
+- **`clearWith: storage`** also empties the troopers of this controller that have no
+  `persist:`. They know no storage, so without it they keep showing the data of the previous
+  user until they load again. You do not need it if you dispose the controller on logout.
+
+If your app has several lifetimes, you can name each of them. Every scope is a storage of its
+own, with the same `json`, `string` and `clear()`:
+
+<!-- snippet: packages/trooper/example/logout/main.dart#scopes -->
+```dart
+class ScopedShopController extends TrooperController {
+  ScopedShopController(this._api, {required this.session, required this.device})
+    : super(clearWith: session);
+
+  final Api _api;
+  final StorageBackend session;
+  final StorageBackend device;
+
+  late final orders = query<List<Order>, ()>(
+    namespace: 'orders',
+    fetch: (_) => _api.getOrders(),
+    persist: session.jsonList(Order.fromJson),
+  );
+
+  late final theme = local<AppTheme>(
+    namespace: 'theme',
+    initialValue: .light,
+    persist: device.enumeration(AppTheme.values),
+  );
+}
+```
+
+```dart
+final session = storage.scope('session');
+final device = storage.scope('device');
+
+await session.clear(); // Deletes the orders, keeps the theme.
+```
+
+`session.clear()` deletes nothing else. Call `storage.clear()` as well if some troopers have no
+scope.
+
+Good to know:
+
+- Sign out first, then clear. A request that starts after `clear()` stores its data again.
+- `clear()` throws a `TrooperStorageException` if something could not be deleted. Call it again
+  in that case, because private data may still be there.
+- A query that a widget still watches stays empty until the next `get` or `trigger`. Screens that
+  are built after the next login load with `watch(initialParameter: ..., eager: true)`.
+- `controller.clear()` deletes everything in one controller, whatever its scope.
+- Create the storage object once. Two objects over the same store do not know each other's
+  troopers. This also applies to an [encrypting wrapper](#sensitive-data): clear both.
+- A storage class with its own method `clear()` hides this one. Name it differently.
 
 ### Choosing a storage
 
@@ -604,7 +701,8 @@ Trooper itself does **not** encrypt anything:
   again.
 - Storage keys have the layout `trooper:1:<namespace>:<parameter>[:<key>]`, built from
   `toString()` of parameter and entity key. Keys stay readable, because `invalidate()` and
-  `clear()` find the entries of a namespace by this prefix. Do not put secrets into the
+  `clear()` find the entries of a namespace by this prefix. In a scope, `trooper@<scope>/`
+  comes first. Do not put secrets into the
   parameters or entity keys of persisted queries.
 - Release builds with `--obfuscate` rename the fields of named records in every build, so
   after an app update the entry of `(page: 3)` is no longer found and the data is fetched
@@ -697,8 +795,8 @@ value, or `null`) and `getAllKeys`.
 - Calls can overlap, but Trooper runs its writes and deletes of one key one after the other, so
   the last one wins. `invalidate()` and `clear()` wait for running writes, and later writes
   wait for them. A call that hangs holds up the others for 5 seconds at most.
-- The backend may be shared with app data. Trooper only touches keys with its
-  `trooper:1:<namespace>:` prefix and never clears the backend as a whole.
+- The backend may be shared with app data. Trooper only touches keys that start with
+  `trooper:`, or `trooper@<scope>/` in a scope, and never clears the backend as a whole.
 
 ## Observability & Logging
 

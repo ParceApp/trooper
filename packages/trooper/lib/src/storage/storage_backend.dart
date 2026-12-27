@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
+import 'package:trooper/src/storage/storage_scope.dart';
 
 /// An abstract interface for asynchronous key-value persistence backends (L2 storage).
 ///
@@ -21,8 +22,10 @@ import 'package:trooper/src/storage/storage_envelope.dart';
 ///   two objects over the same store do not wait for each other.
 /// - **Shared backends:** the backend may also hold data of the app. Trooper
 ///   only reads, writes and deletes keys that start with
-///   [QueryKey.storagePrefix] of one of its namespaces, and it never clears the
-///   backend as a whole.
+///   [QueryKey.storagePrefix] of one of its namespaces, in a scope after
+///   `trooper@<scope>/`. It never clears the backend as a whole.
+/// - **Names:** do not add a method `clear()` or `scope()`. It would hide the one
+///   from [StorageScopes].
 /// - **Keys and values** are non-empty strings; [read] returns exactly the
 ///   last value passed to [write] for that key, or `null`.
 ///

@@ -11291,18 +11291,6 @@
                 "superTypeNames": [],
                 "executableDeclarations": [
                     {
-                        "returnTypeName": "Future<void>",
-                        "name": "clearPersisted",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/storage/persistence.dart"
-                    },
-                    {
                         "returnTypeName": "PersistenceOf<T Function(T?)>",
                         "name": "enumeration",
                         "isDeprecated": false,
@@ -14331,6 +14319,56 @@
                     "trooper.dart"
                 ],
                 "relativePath": "lib/src/storage/storage_envelope.dart"
+            },
+            {
+                "name": "StorageScopes",
+                "isDeprecated": false,
+                "isExperimental": false,
+                "isSealed": false,
+                "isRequired": false,
+                "typeParameterNames": [],
+                "superTypeNames": [],
+                "executableDeclarations": [
+                    {
+                        "returnTypeName": "Future<void>",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/storage_scope.dart"
+                    },
+                    {
+                        "returnTypeName": "StorageBackend",
+                        "name": "scope",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "name",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "String",
+                                "relativePath": "lib/src/storage/storage_scope.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/storage_scope.dart"
+                    }
+                ],
+                "fieldDeclarations": [],
+                "entryPoints": [
+                    "trooper.dart"
+                ],
+                "relativePath": "lib/src/storage/storage_scope.dart"
             },
             {
                 "name": "StreamTrooper",
@@ -17777,6 +17815,15 @@
                                 "isExperimental": false,
                                 "typeName": "TrooperMutationQueue?",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "clearWith",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StorageBackend?",
+                                "relativePath": "lib/src/controller/trooper_controller.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -18147,6 +18194,17 @@
                     }
                 ],
                 "fieldDeclarations": [
+                    {
+                        "typeName": "StorageBackend?",
+                        "name": "clearWith",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/controller/trooper_controller.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
                     {
                         "typeName": "CacheStore?",
                         "name": "defaultCache",
