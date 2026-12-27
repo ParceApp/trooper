@@ -8,6 +8,7 @@ import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/keyed_trooper.dart';
 import 'package:trooper/src/core/query_engine.dart';
+import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/effects/trooper_keyed_side_effects.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/stateful_data.dart';
@@ -180,11 +181,13 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   StatefulStream<T> watchKey(K key, {P? initialParameter, bool eager = false}) {
     ensureNotDisposed('watchKey');
     if (eager && initialParameter != null) {
-      final state = currentKey(key);
-      if (state is DataInitial ||
-          isParamChanged(key, initialParameter) ||
-          (config.hasCache &&
-              cache.isStale(buildQueryKey(key, initialParameter)))) {
+      if (isParamChanged(key, initialParameter) ||
+          needsLoad(
+            currentKey(key),
+            isWatched: stream.hasKeyListeners(key),
+            config: config,
+            isStale: () => cache.isStale(buildQueryKey(key, initialParameter)),
+          )) {
         getKey(key, initialParameter).ignore();
       }
     }
@@ -217,7 +220,7 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
     final all = keys.toSet();
     final watched = _watchedParameters(all);
     purgeKeys(all, keepStateOf: _keepsStaleData ? {...watched.keys} : const {});
-    watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());
+    _reload(watched);
   }
 
   /// Drops the cached and persisted data of all keys and cancels requests in
@@ -229,7 +232,30 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
     if (isDisposed) return;
     final watched = _watchedParameters(lastParams.keys);
     purge(keepStateOf: _keepsStaleData ? {...watched.keys} : const {});
-    watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());
+    _reload(watched);
+  }
+
+  final Map<K, P> _reloads = {};
+
+  /// Loads [parameters] again, once for all invalidations of the same moment.
+  void _reload(Map<K, P> parameters) {
+    for (final MapEntry(:key, value: parameter) in parameters.entries) {
+      _engine.showReloading(_KeyedQueryRequest(this, key, parameter));
+    }
+    if (_reloads.isEmpty && parameters.isNotEmpty) {
+      scheduleMicrotask(() {
+        final reloads = Map<K, P>.of(_reloads);
+        _reloads.clear();
+        if (isDisposed) return;
+        reloads.forEach((key, parameter) {
+          // Someone may have asked for other data meanwhile.
+          if (parameter == (lastParamOf(key) ?? parameter)) {
+            getKey(key, parameter).ignore();
+          }
+        });
+      });
+    }
+    _reloads.addAll(parameters);
   }
 
   /// The last parameters of those [keys] that someone listens to.

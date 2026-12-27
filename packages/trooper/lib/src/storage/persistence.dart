@@ -1,5 +1,6 @@
 import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
+import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/storage/persistable.dart';
 import 'package:trooper/src/storage/storage_backend.dart';
 
@@ -99,4 +100,24 @@ extension PersistIn on StorageBackend {
 
   /// Persists a [DateTime].
   Persistence<DateTime> get dateTime => .to(this, .dateTime);
+
+  /// Deletes everything that Trooper persisted in this storage, for example on
+  /// logout. Other data in the storage stays.
+  ///
+  /// `TrooperController.clearAll()` only knows the troopers that were used since
+  /// the app started. This also deletes what the others persisted earlier. Call
+  /// both, the controllers first: that also drops the data in memory. Throws if
+  /// the storage fails, because private data may then still be there.
+  ///
+  /// ```dart
+  /// controller.clearAll();
+  /// await storage.clearPersisted();
+  /// ```
+  Future<void> clearPersisted() async {
+    final keys = await getAllKeys();
+    await Future.wait([
+      for (final key in keys)
+        if (key.startsWith(QueryKey.storageRoot)) delete(key),
+    ]);
+  }
 }

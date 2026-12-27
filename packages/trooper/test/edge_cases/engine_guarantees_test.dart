@@ -480,23 +480,105 @@ void main() {
     });
   });
 
+  group('eager watch', () {
+    test('loads again when the screen of a failed query reopens', () async {
+      var loads = 0;
+      final q = QueryTrooper<int, ()>(
+        namespace: 'eg_w',
+        fetch: (_) async => ++loads == 1 ? throw StateError('down') : loads,
+        config: const TrooperConfig.noCache(),
+      );
+      StreamSubscription<Object> open() =>
+          q.watch(initialParameter: (), eager: true).listen((_) {});
+      var screen = open();
+      await pumpEventQueue();
+      expect(q.current().isError, isTrue);
+
+      // A rebuild must not repeat a failing request.
+      final rebuilt = open();
+      await pumpEventQueue();
+      expect(loads, 1);
+      await screen.cancel();
+      await rebuilt.cancel();
+
+      screen = open();
+      await pumpEventQueue();
+      expect(q.currentData(), 2);
+      await screen.cancel();
+
+      // Without a cache nothing is fresh, so reopening loads once more.
+      final (first, second) = (open(), open());
+      await pumpEventQueue();
+      expect(loads, 3);
+      await first.cancel();
+      await second.cancel();
+      await q.dispose();
+    });
+
+    test(
+      'LoadMore loads again when the screen of a failed feed reopens',
+      () async {
+        var loads = 0;
+        final pages = QueryTrooper<List<int>, ({() filter, int page})>(
+          namespace: 'eg_f',
+          fetch: (p) async =>
+              ++loads == 1 ? throw StateError('down') : [p.page],
+        );
+        final feed = LoadMore(
+          source: pages,
+          initialPageParam: 1,
+          nextPageParam: (_, _) => null,
+        );
+        final screen = feed
+            .watch(initialParameter: (), eager: true)
+            .listen((_) {});
+        await pumpEventQueue();
+        await screen.cancel();
+        final reopened = feed
+            .watch(initialParameter: (), eager: true)
+            .listen((_) {});
+        await pumpEventQueue();
+        expect(feed.currentData()?.items, [1]);
+        await reopened.cancel();
+        await feed.dispose();
+        await pages.dispose();
+      },
+    );
+  });
+
+  test('a retry after a failed refresh keeps the old data visible', () async {
+    var loads = 0;
+    final q = QueryTrooper<int, ()>(
+      namespace: 'eg_r',
+      fetch: (_) async => ++loads == 2 ? throw StateError('down') : loads,
+    );
+    await q.get(());
+    await expectLater(q.refresh(()), throwsStateError);
+    expect((q.current() as DataError<int>).staleData, 1);
+    final retry = q.refresh(());
+    await pumpEventQueue(times: 0);
+    expect(q.current(), isA<DataRefreshing<int>>());
+    expect(await retry, 3);
+    await q.dispose();
+  });
+
   group('didChangeDependencies', () {
-    test('LocalTrooper returns to its initial value', () async {
+    test('LocalTrooper keeps what the user entered', () async {
       final t = LocalTrooper<int, ()>(namespace: 'eg_l', initialValue: 1)
         ..set(5, ());
       await t.didChangeDependencies();
       expect(t.current(), isA<DataLoaded<int>>());
-      expect(t.currentData(), 1);
+      expect(t.currentData(), 5);
       await t.dispose();
     });
 
-    test('KeyedLocalTrooper returns to its initial values', () async {
+    test('KeyedLocalTrooper keeps what the user entered', () async {
       final t = KeyedLocalTrooper<String, int, ()>(
         namespace: 'eg_kl',
         initialValue: 1,
       )..setKey('k', 5, ());
       await t.didChangeDependencies();
-      expect(t.currentKeyData('k'), 1);
+      expect(t.currentKeyData('k'), 5);
       await t.dispose();
     });
 

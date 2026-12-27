@@ -79,12 +79,16 @@ extension type const QueryKey._(
   /// never read again.
   static const int storageKeyVersion = 1;
 
+  /// Prefix shared by every [storageKey], whatever its layout version.
+  @internal
+  static const String storageRoot = 'trooper:';
+
   /// Prefix shared by the [storageKey] of every query in [namespace].
   ///
   /// Used to find all persisted entries of a namespace, including those
   /// written in earlier sessions.
   static String storagePrefix(String namespace) =>
-      'trooper:$storageKeyVersion:${Uri.encodeComponent(namespace)}:';
+      '$storageRoot$storageKeyVersion:${Uri.encodeComponent(namespace)}:';
 
   /// Generates a deterministic key suitable for persistence backends
   /// (Filesystem, SharedPreferences, SQLite, Redis).

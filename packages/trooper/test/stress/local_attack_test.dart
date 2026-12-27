@@ -62,17 +62,17 @@ void main() {
     expect(seen, isNull);
   });
 
-  test('L-06 didChangeDependencies resets to the initial value', () async {
+  test('L-06 didChangeDependencies keeps local state', () async {
     final t = LocalTrooper<String, ()>(namespace: 't', initialValue: 'a');
     t.set('b', ());
     await t.didChangeDependencies();
     final state = t.current();
     await t.dispose();
     expect(state, isA<DataLoaded<String>>());
-    expect(state.dataOrNull, 'a');
+    expect(state.dataOrNull, 'b', reason: 'a token refresh wipes the input');
   });
 
-  test('L-07 keyed didChangeDependencies resets to initial values', () async {
+  test('L-07 keyed didChangeDependencies keeps local state', () async {
     final t = KeyedLocalTrooper<int, String, ()>(
       namespace: 't',
       initialValue: 'a',
@@ -81,7 +81,7 @@ void main() {
     await t.didChangeDependencies();
     final state = t.currentKey(1);
     await t.dispose();
-    expect(state.dataOrNull, 'a');
+    expect(state.dataOrNull, 'b');
   });
 
   test('L-08 invalidating a controller keeps persisted drafts', () async {

@@ -168,29 +168,6 @@ mixin StorageAccess {
     }
   }
 
-  /// Reports why the entry for [key] could not be restored and deletes it.
-  ///
-  /// Without [error], the entry was not a readable envelope of the current
-  /// version (see [StorageEnvelope.tryDecode]).
-  @internal
-  void discardStored(
-    StorageBackend storage,
-    QueryKey key, [
-    Object? error,
-    StackTrace? stackTrace,
-  ]) {
-    reportPersistenceError(
-      key,
-      error ??
-          TrooperStorageException(
-            'Discarded the L2 entry for ${key.describe()}: it is not a '
-            'readable envelope of version ${StorageEnvelope.currentVersion}.',
-          ),
-      stackTrace,
-    );
-    deleteStored(storage, key);
-  }
-
   /// Deletes every persisted entry of [namespace], including entries written
   /// in earlier sessions, optionally narrowed by [where].
   ///

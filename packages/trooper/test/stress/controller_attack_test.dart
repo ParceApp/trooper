@@ -9,25 +9,21 @@ import 'stress_support.dart';
 
 void main() {
   group('controller', () {
-    test(
-      'C-01 clearAll purges troopers not used in this session',
-      () async {
-        final storage = GatedStorage();
-        final yesterday = _Shop(storage);
-        await yesterday.orders.get(());
-        await settle();
-        await yesterday.dispose();
-        expect(storage.data, isNotEmpty);
+    test('C-01 a logout purges troopers not used in this session', () async {
+      final storage = GatedStorage();
+      final yesterday = _Shop(storage);
+      await yesterday.orders.get(());
+      await settle();
+      await yesterday.dispose();
+      expect(storage.data, isNotEmpty);
 
-        // Next app start: the user logs out before opening the orders screen.
-        final today = _Shop(storage)..clearAll();
-        await settle();
-        await today.dispose();
-        expect(storage.data, isEmpty, reason: 'orders survive the logout');
-      },
-      skip:
-          'Open decision: a controller does not know unused late final troopers',
-    );
+      // Next app start: the user logs out before opening the orders screen.
+      final today = _Shop(storage)..clearAll();
+      await storage.clearPersisted();
+      await settle();
+      await today.dispose();
+      expect(storage.data, isEmpty, reason: 'orders survive the logout');
+    });
 
     test(
       'C-02 a field first used while pausing does not break pause',
@@ -66,15 +62,30 @@ void main() {
       expect(result, 1);
     });
 
-    test('C-05 same namespace with other types is rejected clearly', () async {
+    test('C-06 the next screen can use the app cache again', () async {
+      final appCache = CacheStore();
+      final firstScreen = _Counter(appCache);
+      await firstScreen.value.get(());
+      await firstScreen.dispose(); // the only user of the cache for a moment
+      final secondScreen = _Counter(appCache);
+      final result = await Future.sync(
+        () => secondScreen.value.get(()),
+      ).then<Object>((v) => v, onError: (Object e) => e);
+      await secondScreen.dispose();
+      expect(result, 1);
+    });
+
+    test('C-05 same namespace with other types never mixes up', () async {
+      // Two good answers: each query gets its own data, or the controller
+      // rejects the second one with a clear StateError.
       final c = _Twins();
       final a = c.numbers.get(());
-      final result = await c.texts
-          .get(())
-          .then<Object>((v) => v, onError: (Object e) => e);
+      final result = await Future.sync(
+        () => c.texts.get(()),
+      ).then<Object>((v) => v, onError: (Object e) => e);
       await a;
       await c.dispose();
-      expect(result, isNot(isA<TypeError>()));
+      expect(result, anyOf('text', isA<StateError>()));
     });
   });
 
@@ -254,7 +265,10 @@ class _Counter extends TrooperController {
 class _Twins extends TrooperController {
   _Twins() : super(defaultQueryQueue: TrooperQueryQueue());
   late final numbers = query<int, ()>(namespace: 'x', fetch: (_) async => 1);
-  late final texts = query<String, ()>(namespace: 'x', fetch: (_) async => '');
+  late final texts = query<String, ()>(
+    namespace: 'x',
+    fetch: (_) async => 'text',
+  );
 }
 
 class _Failing implements Invalidatable {

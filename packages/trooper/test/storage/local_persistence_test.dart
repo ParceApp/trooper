@@ -113,6 +113,109 @@ void main() {
     });
   });
 
+  // Nothing else holds this data, so whatever goes wrong must not delete it.
+  group('persisted state survives', () {
+    final build = <String, Accessor<String, ()> Function()>{
+      'LocalTrooper': () => theme(),
+      'KeyedLocalTrooper': () => drafts()['a'],
+    };
+    final keys = {
+      'LocalTrooper': const QueryKey('theme', ()).storageKey,
+      'KeyedLocalTrooper': const QueryKey.keyed(
+        'drafts',
+        key: 'a',
+        parameter: (),
+      ).storageKey,
+    };
+
+    for (final MapEntry(key: name, value: start) in build.entries) {
+      final initial = name == 'LocalTrooper' ? 'system' : '';
+
+      test('an entry this app version cannot read ($name)', () async {
+        await storage.write(keys[name]!, '{"version":99}');
+
+        expect(await start().get(()), initial);
+        await pumpEventQueue();
+
+        expect(storage.entries, hasLength(1));
+      });
+
+      test('a failing read ($name)', () async {
+        await storage.write(
+          keys[name]!,
+          StorageEnvelope(payload: 'saved', createdAt: DateTime.now()).encode(),
+        );
+        storage.failOnRead = true;
+        expect(await start().get(()), initial);
+        await pumpEventQueue();
+
+        storage.failOnRead = false;
+        expect(await start().get(()), 'saved');
+      });
+    }
+
+    test('dispose() while it is read', () async {
+      await theme().setAsync('dark', ());
+      await drafts().setKeyAsync('a', 'Hello', ());
+      storage.readDelay = ttl;
+
+      final themeTrooper = theme();
+      final draftTrooper = drafts();
+      final reads = [themeTrooper.get(()), draftTrooper.getKey('a', ())];
+      await themeTrooper.dispose();
+      await draftTrooper.dispose();
+      expect(await reads.wait, ['system', '']);
+      await pumpEventQueue();
+
+      expect(storage.entries, hasLength(2));
+    });
+
+    test('a storage that hangs', () async {
+      await theme().setAsync('dark', ());
+      storage.readDelay = const Duration(seconds: 1);
+      final trooper = LocalTrooper<String, ()>(
+        namespace: 'theme',
+        initialValue: 'system',
+        persist: storage.string,
+        config: const TrooperConfig(timeout: ttl),
+      );
+      addTearDown(trooper.dispose);
+
+      expect(await trooper.get(()), 'system');
+      expect(storage.entries, hasLength(1));
+    });
+  });
+
+  group('invalidate() shows the initial value and never DataInitial', () {
+    test('LocalTrooper', () async {
+      final trooper = theme()..set('dark', ());
+      final states = <StatefulData<String>>[];
+      final subscription = trooper.stream.listen(states.add);
+      trooper.invalidate();
+      await pumpEventQueue();
+      await subscription.cancel();
+
+      expect(states.map((state) => state.dataOrNull), ['dark', 'system']);
+      expect(storage.entries, isEmpty);
+    });
+
+    test('KeyedLocalTrooper, which forgets keys nobody watches', () async {
+      final trooper = drafts()
+        ..setKey('watched', 'Hello', ())
+        ..setKey('other', 'Hello', ());
+      final states = <StatefulData<String>>[];
+      final subscription = trooper.watchKey('watched').listen(states.add);
+      trooper.invalidate();
+      await pumpEventQueue();
+
+      expect(states.map((state) => state.dataOrNull), ['Hello', '']);
+      expect(trooper.currentDataMap, {'watched': ''});
+      expect(trooper.currentKeyData('other'), '');
+      expect(storage.entries, isEmpty);
+      await subscription.cancel();
+    });
+  });
+
   group('null as a value', () {
     test('LocalTrooper.get and update keep null after set(null)', () async {
       final trooper = LocalTrooper<int?, ()>(

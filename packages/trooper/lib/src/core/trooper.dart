@@ -142,10 +142,13 @@ abstract base class Trooper<T, P extends Parameter>
   StatefulStream<T> watch({P? initialParameter, bool eager = false}) {
     ensureNotDisposed('watch');
     if (eager && initialParameter != null) {
-      final state = current();
-      if (state is DataInitial ||
-          isParamChanged(initialParameter) ||
-          (config.hasCache && cache.isStale(buildQueryKey(initialParameter)))) {
+      if (isParamChanged(initialParameter) ||
+          needsLoad(
+            current(),
+            isWatched: streamController.hasListeners,
+            config: config,
+            isStale: () => cache.isStale(buildQueryKey(initialParameter)),
+          )) {
         get(initialParameter).ignore();
       }
     }
@@ -309,3 +312,19 @@ class _BoundTrooperAccessor<T, P extends Parameter> implements Accessor<T, P> {
   @override
   void invalidate() => _trooper.invalidate();
 }
+
+/// Whether an eager watch has to load, given the visible [state].
+///
+/// While someone watches already, neither a failure nor a missing cache is a
+/// reason: a widget that watches in its build method would load forever.
+@internal
+bool needsLoad(
+  StatefulData<Object?> state, {
+  required bool isWatched,
+  required TrooperConfig config,
+  required bool Function() isStale,
+}) => switch (state) {
+  DataInitial() => true,
+  DataError() => !isWatched,
+  _ => config.hasCache ? isStale() : !isWatched,
+};

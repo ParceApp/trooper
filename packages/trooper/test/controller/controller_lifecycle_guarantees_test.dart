@@ -52,10 +52,8 @@ void main() {
     await page.dispose();
     expect(await app.value.get(()), 1);
     await app.dispose();
-    expect(
-      () => cache.getEntry<int>(const QueryKey('n', ())),
-      throwsStateError,
-    );
+    expect(cache.isDisposed, isFalse);
+    await cache.dispose();
   });
 
   test('invalidate() keeps local values, clearAll() resets them', () async {

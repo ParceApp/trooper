@@ -76,26 +76,13 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     this.defaultTelemetry,
     this.defaultQueryQueue,
     this.defaultMutationQueue,
-  }) {
-    for (final resource in _sharedResources) {
-      _users[resource] = (_users[resource] ?? 0) + 1;
-    }
-  }
-
-  /// How many controllers use a shared cache or queue. The last one that is
-  /// disposed disposes it.
-  static final Expando<int> _users = Expando();
-
-  late final List<LifecycleAware> _sharedResources = [
-    ?defaultQueryQueue,
-    ?defaultMutationQueue,
-    ?defaultCache,
-  ];
+  });
 
   /// Default configuration used by child troopers unless explicitly overridden.
   final TrooperConfig? defaultConfig;
 
-  /// Default cache store shared by child troopers.
+  /// Default cache store shared by child troopers, not disposed with this
+  /// controller.
   final CacheStore? defaultCache;
 
   /// Default telemetry hub shared by child troopers.
@@ -107,8 +94,8 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   /// Default mutation queue shared by child mutations.
   final TrooperMutationQueue? defaultMutationQueue;
 
-  final List<LifecycleAware> _managedChildren = [];
-  final List<Invalidatable> _managedInvalidatables = [];
+  final Set<LifecycleAware> _managedChildren = {};
+  final Set<Invalidatable> _managedInvalidatables = {};
   bool _isDisposed = false;
 
   /// The running or finished [initialize].
@@ -218,8 +205,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
         'Cannot register child to an already disposed TrooperController.',
       );
     }
-    if (child is LifecycleAware && !_managedChildren.contains(child)) {
-      _managedChildren.add(child);
+    if (child is LifecycleAware && _managedChildren.add(child)) {
       if (_isInitialized) {
         // Used for the first time after initialize(), e.g. a `late final`.
         // Deferred, because this controller may still be building the field.
@@ -228,9 +214,7 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
         });
       }
     }
-    if (child is Invalidatable && !_managedInvalidatables.contains(child)) {
-      _managedInvalidatables.add(child);
-    }
+    if (child is Invalidatable) _managedInvalidatables.add(child);
     return child;
   }
 
@@ -700,8 +684,8 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
   /// namespace, including those of earlier sessions.
   ///
   /// A `late final` trooper that was not used yet is unknown to this
-  /// controller. Pass troopers that persist private data to [manageAll] in the
-  /// constructor, so that their data is removed as well.
+  /// controller. On logout, call `storage.clearPersisted()` as well: it deletes
+  /// what every trooper persisted, also in earlier sessions.
   void clearAll() {
     defaultCache?.clear();
     _forEachInvalidatable((target) {
@@ -848,8 +832,10 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
 
   /// Disposes this controller via [onDispose], then disposes all managed
   /// children and [extraLifecycleChildren] in reverse registration order (LIFO),
-  /// followed by the default queues and cache, unless another controller that
-  /// got the same ones is still in use.
+  /// and cancels their requests.
+  ///
+  /// [defaultCache] and the default queues stay usable, because other
+  /// controllers may share them. Whoever created them disposes them.
   @override
   @nonVirtual
   Future<void> dispose() async {
@@ -876,8 +862,8 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
     // Started in order but not awaited one by one, so a child that never
     // finishes keeps neither its siblings nor the shared resources alive.
     await Future.wait([
-      for (final resource in [...children, ..._releaseSharedResources()])
-        Future.sync(resource.dispose).catchError((Object e, StackTrace st) {
+      for (final child in children)
+        Future.sync(child.dispose).catchError((Object e, StackTrace st) {
           firstError ??= e;
           firstStackTrace ??= st;
         }),
@@ -887,12 +873,6 @@ abstract class TrooperController with LifecycleAware implements Invalidatable {
       Error.throwWithStackTrace(firstError!, firstStackTrace!);
     }
   }
-
-  /// The shared resources that no other controller uses any more.
-  List<LifecycleAware> _releaseSharedResources() => [
-    for (final resource in _sharedResources)
-      if ((_users[resource] = _users[resource]! - 1) == 0) resource,
-  ];
 
   /// Complete purge of all caches and managed state.
   /// Fancy alias for [clearAll].

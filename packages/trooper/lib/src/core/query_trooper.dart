@@ -127,7 +127,22 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
     purge(
       keepState: config.stalePolicy == StalePolicy.keepStaleWhileRevalidate,
     );
-    refresh(parameter).ignore();
+    _reload(parameter);
+  }
+
+  bool _isReloadScheduled = false;
+
+  /// Loads [parameter] again, once for all invalidations of the same moment.
+  void _reload(P parameter) {
+    _engine.showReloading(_QueryRequest(this, parameter));
+    if (_isReloadScheduled) return;
+    _isReloadScheduled = true;
+    scheduleMicrotask(() {
+      _isReloadScheduled = false;
+      // Someone may have asked for other data meanwhile.
+      if (isDisposed || parameter != (lastParam ?? parameter)) return;
+      get(parameter).ignore();
+    });
   }
 
   @internal

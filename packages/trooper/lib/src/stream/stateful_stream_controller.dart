@@ -36,7 +36,8 @@ final class StatefulStreamController<T> with LifecycleAware {
     this._distinct = true,
     void Function()? onListen,
     void Function()? onCancel,
-  }) : _currentState = initialState {
+  }) : _initialState = initialState,
+       _currentState = initialState {
     _broadcastController = StreamController<StatefulData<T>>.broadcast(
       onListen: onListen,
       onCancel: onCancel,
@@ -66,6 +67,7 @@ final class StatefulStreamController<T> with LifecycleAware {
 
   late final StreamController<StatefulData<T>> _broadcastController;
   late final StatefulStream<T> _statefulStream;
+  final StatefulData<T> _initialState;
   StatefulData<T> _currentState;
   final bool _distinct;
   final List<void Function(StatefulData<T> state)> _observers = [];
@@ -138,8 +140,9 @@ final class StatefulStreamController<T> with LifecycleAware {
   void emitError(Object error, {StackTrace? stackTrace, T? staleData}) =>
       emit(DataError<T>(error, stackTrace: stackTrace, staleData: staleData));
 
-  /// Convenience method to reset to [DataInitial].
-  void emitInitial() => emit(DataInitial<T>());
+  /// Returns to the initial state given in the constructor, by default
+  /// [DataInitial].
+  void emitInitial() => emit(_initialState);
 
   /// Closes the controller and terminates the stream.
   ///

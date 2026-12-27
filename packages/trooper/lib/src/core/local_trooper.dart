@@ -8,9 +8,8 @@ import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
-import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/persistence.dart';
-import 'package:trooper/src/storage/storage_envelope.dart';
+import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/telemetry/trooper_event.dart';
 import 'package:trooper/types/parameter.dart';
 
@@ -27,7 +26,7 @@ import 'package:trooper/types/parameter.dart';
 /// final themeTrooper = LocalTrooper<String, ()>(
 ///   namespace: 'app_theme',
 ///   initialValue: 'system',
-///   codec: TrooperCodec.string,
+///   persist: storage.string,
 /// );
 ///
 /// // Read or watch:
@@ -80,6 +79,12 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// The codec of [persist], or `null` if the data is not persisted.
   @internal
   late final TrooperCodec<T>? codec = persist.codecFor<T>();
+
+  late final StoredValues<T> _stored = StoredValues<T>(
+    this,
+    codec,
+    keepUnreadable: true,
+  );
 
   /// The parameter of a parameterless trooper, known without any call.
   P? get _emptyParam => const () is P ? const () as P : null;
@@ -194,41 +199,26 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     final key = buildQueryKey(parameter);
 
     // Hydrate from L2 storage if configured and not yet hydrated
-    if (!_isHydrated && storageFor(key) != null && codec != null) {
-      final storage = storageFor(key)!;
-      final currentCodec = codec!;
+    if (!_isHydrated && _stored.isEnabledFor(key)) {
       final invalidations = _invalidations;
       // Whatever this read would apply or delete is out of date once the state
       // has moved on while it ran.
-      bool superseded() => _isHydrated || invalidations != _invalidations;
+      bool isCurrent() =>
+          !_isHydrated && !isDisposed && invalidations == _invalidations;
 
-      try {
-        final serialized = await storage.read(key.storageKey);
-        if (superseded()) return _value;
-        if (serialized != null) {
-          final envelope = StorageEnvelope.tryDecode(serialized);
-          if (envelope == null) {
-            discardStored(storage, key);
-          } else {
-            final decoded = currentCodec.decode(envelope.payload);
-            final entry = CacheEntry<T>(
-              decoded,
-              createdAt: envelope.createdAt,
-              source: DataSource.storage,
-            );
-            cache.putEntry(key, entry);
-            streamController.emitData(decoded, metadata: entry.metadata);
-            runSideEffect(() => sideEffects?.onData?.call(decoded, parameter));
-            _isHydrated = true;
-            return decoded;
-          }
-        }
-      } catch (error, stackTrace) {
-        if (superseded()) return _value;
-        discardStored(storage, key, error, stackTrace);
-      }
-
+      final stored = await _stored.restore(
+        key,
+        isCurrent: isCurrent,
+        allowExpired: true,
+      );
+      if (!isCurrent()) return _value;
       _isHydrated = true;
+      if (stored != null) {
+        cache.putEntry(key, stored);
+        streamController.emitData(stored.data, metadata: stored.metadata);
+        runSideEffect(() => sideEffects?.onData?.call(stored.data, parameter));
+        return stored.data;
+      }
     }
 
     return _value;
@@ -262,7 +252,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   @override
   FutureOr<void> recover() {}
 
-  /// Invalidates cache, clears persistent storage, and resets state to [DataInitial].
+  /// Deletes the persisted value and returns to [initialValue].
   @override
   void invalidate() {
     if (isDisposed) return;
@@ -271,21 +261,8 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     super.invalidate();
   }
 
-  /// Invalidates cache and optionally resets the state back to [initialValue].
+  /// Does nothing: local state has no source that could give another answer,
+  /// and a token refresh must not wipe what the user entered.
   @override
-  FutureOr<void> didChangeDependencies() {
-    if (isDisposed) return null;
-    final param = lastParam ?? _emptyParam;
-    invalidate();
-    if (config.refreshAfterChangeDependencies) {
-      if (param != null) {
-        reset(param);
-      } else {
-        streamController.emitData(
-          initialValue,
-          metadata: DataMetadata.now(source: DataSource.local),
-        );
-      }
-    }
-  }
+  FutureOr<void> didChangeDependencies() {}
 }
