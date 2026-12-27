@@ -8,6 +8,7 @@ environment:
 workspace:
   - packages/trooper
   - packages/trooper_bloc
+  - packages/trooper_flutter
 
 dev_dependencies:
   very_good_analysis: ^11.0.0
