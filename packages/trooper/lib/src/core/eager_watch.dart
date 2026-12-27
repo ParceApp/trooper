@@ -1,4 +1,5 @@
 import 'package:trooper/src/config/trooper_config.dart';
+import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 
 /// Whether an eager watch has to load, given the visible [state].
@@ -15,3 +16,14 @@ bool needsLoad(
   DataError() => !isWatched,
   _ => config.hasCache ? isStale() : !isWatched,
 };
+
+/// Whether [state] shows loaded data that is too old and nothing loads yet.
+///
+/// Reads the age from the state, because pausing removes expired entries from
+/// the cache. A value written with `set()` is not outdated: the server may not
+/// know it yet.
+bool isOutdated(StatefulData<Object?> state) =>
+    state is DataLoaded &&
+    state is! DataRefreshing &&
+    (state.metadata?.isStale ?? false) &&
+    state.metadata?.source != DataSource.local;

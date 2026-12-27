@@ -22,7 +22,12 @@ extension AccessorAt<T, P extends Parameter> on Accessor<T, P> {
   /// `search.at((query: 'dogs'))`, everyone who watches
   /// `search.at((query: 'cats'))` sees dogs as well. Use a keyed query to show
   /// several parameters at the same time.
-  Accessor<T, ()> at(P parameter) => _BoundAccessor(this, parameter);
+  Accessor<T, ()> at(P parameter) {
+    final accessor = this;
+    // Already bound, or never had a parameter.
+    if (accessor is Accessor<T, ()>) return accessor as Accessor<T, ()>;
+    return _BoundAccessor(this, parameter);
+  }
 }
 
 final class _BoundAccessor<T, P extends Parameter> implements Accessor<T, ()> {

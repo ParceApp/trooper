@@ -291,18 +291,33 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
     return super.dispose();
   }
 
-  /// Recovers all keys that are currently in an error state by triggering [refreshKey].
+  /// Resumes the cache and loads outdated keys again if someone watches them,
+  /// see [TrooperConfig.refetchOnResume].
+  @override
+  FutureOr<void> resume() {
+    super.resume();
+    if (config.refetchOnResume) _loadOutdated();
+  }
+
+  /// Loads failed keys again, and watched keys whose data is outdated, see
+  /// [TrooperConfig.refetchOnReconnect].
   @override
   FutureOr<void> recover() {
     if (isDisposed) return null;
     for (final key in stream.activeKeys) {
-      if (stream.stateOf(key).isError) {
-        final param = lastParamOf(key);
-        if (param != null) {
-          refreshKey(key, param).ignore();
-        }
+      final parameter = lastParamOf(key);
+      if (parameter != null && stream.stateOf(key).isError) {
+        refreshKey(key, parameter).ignore();
       }
     }
+    if (config.refetchOnReconnect) _loadOutdated();
+  }
+
+  void _loadOutdated() {
+    if (isDisposed) return;
+    _watchedParameters(lastParams.keys).forEach((key, parameter) {
+      if (isOutdated(stream.stateOf(key))) getKey(key, parameter).ignore();
+    });
   }
 
   /// Purges cache, cancels in-flight requests, and refreshes keys that have active listeners.

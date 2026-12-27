@@ -1559,6 +1559,24 @@
                             {
                                 "isRequired": false,
                                 "isNamed": true,
+                                "name": "refetchOnResume",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool?",
+                                "relativePath": "lib/src/config/trooper_config.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "refetchOnReconnect",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool?",
+                                "relativePath": "lib/src/config/trooper_config.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
                                 "name": "timeout",
                                 "isDeprecated": false,
                                 "isExperimental": false,
@@ -1644,6 +1662,24 @@
                             {
                                 "isRequired": false,
                                 "isNamed": true,
+                                "name": "refetchOnResume",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/config/trooper_config.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "refetchOnReconnect",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/config/trooper_config.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
                                 "name": "timeout",
                                 "isDeprecated": false,
                                 "isExperimental": false,
@@ -1694,6 +1730,24 @@
                                 "isRequired": false,
                                 "isNamed": true,
                                 "name": "refreshAfterChangeDependencies",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/config/trooper_config.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "refetchOnResume",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "bool",
+                                "relativePath": "lib/src/config/trooper_config.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "refetchOnReconnect",
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "bool",
@@ -1784,6 +1838,28 @@
                     {
                         "typeName": "bool",
                         "name": "refreshAfterChangeDependencies",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/config/trooper_config.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "bool",
+                        "name": "refetchOnResume",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/config/trooper_config.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "bool",
+                        "name": "refetchOnReconnect",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
