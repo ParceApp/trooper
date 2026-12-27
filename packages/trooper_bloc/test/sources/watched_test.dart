@@ -7,9 +7,9 @@ void main() {
   group('WatchedHandle', () {
     test('initializes state synchronously from accessor.current()', () {
       final fake = FakeAccessor<String, ()>(initialData: 'hello');
-      final handle = WatchedHandle<String, ()>(
+      final handle = WatchedHandle<String>(
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) {},
       );
 
@@ -25,9 +25,9 @@ void main() {
       () async {
         final fake = FakeAccessor<String, ()>(initialData: 'v1');
         var updateCalls = 0;
-        final handle = WatchedHandle<String, ()>(
+        final handle = WatchedHandle<String>(
           accessor: fake,
-          initialParameter: const (),
+          open: fake.watch,
           onUpdate: (_) => updateCalls++,
         );
         handle.attach();
@@ -44,9 +44,9 @@ void main() {
 
     test('a snapshot freezes state while liveState keeps updating', () async {
       final fake = FakeAccessor<String, ()>(initialData: 'initial');
-      final handle = WatchedHandle<String, ()>(
+      final handle = WatchedHandle<String>(
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) {},
       )..attach();
       final snapshot = SourceSnapshot([handle]);
@@ -67,13 +67,13 @@ void main() {
       () async {
         final fake = FakeAccessor<String, ({int id})>();
         var updateCalls = 0;
-        final handle = WatchedHandle<String, ({int id})>(
+        final handle = WatchedHandle<String>(
           accessor: fake,
+          open: fake.watch,
           onUpdate: (_) => updateCalls++,
         );
         handle.attach();
 
-        expect(handle.initialParameter, isNull);
         expect(handle.state, isA<DataInitial<String>>());
 
         fake.emitData('item-2');
@@ -86,9 +86,9 @@ void main() {
     test('resume delivers the update missed while paused', () async {
       final fake = FakeAccessor<int, ()>(initialData: 10);
       var updateCalls = 0;
-      final handle = WatchedHandle<int, ()>(
+      final handle = WatchedHandle<int>(
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) => updateCalls++,
       );
       handle.attach();
@@ -108,9 +108,9 @@ void main() {
     test('disposal cancels subscription and ignores further updates', () async {
       final fake = FakeAccessor<String, ()>(initialData: 'init');
       var updateCalls = 0;
-      final handle = WatchedHandle<String, ()>(
+      final handle = WatchedHandle<String>(
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) => updateCalls++,
       );
       handle.attach();
@@ -125,9 +125,9 @@ void main() {
     test('exposes backing accessor and handles stream errors', () async {
       final fake = FakeAccessor<String, ()>(initialData: 'initial');
       var updateCalls = 0;
-      final handle = WatchedHandle<String, ()>(
+      final handle = WatchedHandle<String>(
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) => updateCalls++,
       );
       handle.attach();

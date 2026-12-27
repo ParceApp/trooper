@@ -6,7 +6,7 @@ typedef WatchedUpdateCallback = void Function(Watched<dynamic> source);
 
 /// Strongly-typed reactive handle over a watched [Accessor].
 ///
-/// Created by calling `watch(accessor)` inside a `Tloc` or `Tubit`.
+/// Created by calling `watch(accessor)` or `observe(accessor)` inside a `Tloc` or `Tubit`.
 ///
 /// Exposes synchronous snapshot access via [state] for idiomatic Dart 3.5+ pattern matching:
 /// ```dart
@@ -53,7 +53,7 @@ abstract interface class Watched<T> {
 /// event handlers, keeps reading the live state.
 final class SourceSnapshot {
   /// Freezes the current state of all [handles].
-  SourceSnapshot(Iterable<WatchedHandle<dynamic, Parameter>> handles)
+  SourceSnapshot(Iterable<WatchedHandle<dynamic>> handles)
     : _states = {for (final handle in handles) handle: handle.liveState};
 
   static final Object _zoneKey = Object();
@@ -62,7 +62,7 @@ final class SourceSnapshot {
   static SourceSnapshot? get current =>
       Zone.current[_zoneKey] as SourceSnapshot?;
 
-  final Map<WatchedHandle<dynamic, Parameter>, StatefulData<dynamic>> _states;
+  final Map<WatchedHandle<dynamic>, StatefulData<dynamic>> _states;
 
   /// Runs [body] so that every [Watched.state] it reads comes from here.
   R run<R>(R Function() body) => runZoned(body, zoneValues: {_zoneKey: this});
@@ -72,13 +72,12 @@ final class SourceSnapshot {
 }
 
 /// Concrete implementation of [Watched] supporting snapshots and lifecycle events.
-final class WatchedHandle<T, P extends Parameter> implements Watched<T> {
-  /// Creates a [WatchedHandle] bound to [accessor] with an optional [initialParameter].
+final class WatchedHandle<T> implements Watched<T> {
+  /// Creates a [WatchedHandle] over [accessor], first subscribed with [open].
   WatchedHandle({
     required this.accessor,
+    required this._open,
     required this._onUpdate,
-    this.initialParameter,
-    this.eager = false,
   }) : _liveState = accessor.current();
 
   /// How often in a row a stream may end without having delivered anything new
@@ -87,13 +86,9 @@ final class WatchedHandle<T, P extends Parameter> implements Watched<T> {
   static const _maxFruitlessAttempts = 3;
 
   /// The underlying [Accessor] being watched.
-  final Accessor<T, P> accessor;
+  final Accessor<T, Parameter> accessor;
 
-  /// The initial parameter passed when watching, or `null` if watched passively.
-  final P? initialParameter;
-
-  /// Whether watching is eager (triggers initial fetch).
-  final bool eager;
+  final StatefulStream<T> Function() _open;
   final WatchedUpdateCallback _onUpdate;
 
   StreamSubscription<StatefulData<T>>? _subscription;
@@ -126,9 +121,7 @@ final class WatchedHandle<T, P extends Parameter> implements Watched<T> {
   /// Begins listening to the underlying [Accessor].
   void attach() {
     if (_isDisposed || _subscription != null) return;
-    _subscribe(
-      accessor.watch(initialParameter: initialParameter, eager: eager),
-    );
+    _subscribe(_open());
   }
 
   void _subscribe(StatefulStream<T> stream) {

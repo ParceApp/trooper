@@ -364,7 +364,7 @@ void main() {
     });
 
     test(
-      'watch initializes parameterized accessor with initial parameter and receives subsequent background updates',
+      'watch accepts a parameterized accessor bound with at() and receives subsequent background updates',
       () async {
         final fake = FakeAccessor<String, ({int id})>(initialData: 'first_id');
         final bloc = ParameterizedTloc(fake);
@@ -382,7 +382,7 @@ void main() {
     );
 
     test(
-      'watch passively listens to parameterized accessor without initial parameter',
+      'observe listens to a parameterized accessor without a parameter',
       () async {
         final fake = FakeAccessor<String, ({String query})>();
         final bloc = PassiveParameterizedTloc(fake);
@@ -602,9 +602,7 @@ class ParameterizedTloc extends Tloc<TestEvent, TestState> {
   late final Watched<String> item;
 
   @override
-  List<Watched<Object?>> get sources => [
-    item = watch(accessor, initialParameter: (id: 1), eager: true),
-  ];
+  List<Watched<Object?>> get sources => [item = watch(accessor.at((id: 1)))];
 
   @override
   FutureOr<MatchResult> matchSources(Emit<TestState> emit) {
@@ -635,7 +633,7 @@ class PassiveParameterizedTloc extends Tloc<TestEvent, TestState> {
   late final Watched<String> item;
 
   @override
-  List<Watched<Object?>> get sources => [item = watch(accessor)];
+  List<Watched<Object?>> get sources => [item = observe(accessor)];
 
   @override
   FutureOr<MatchResult> matchSources(Emit<TestState> emit) {

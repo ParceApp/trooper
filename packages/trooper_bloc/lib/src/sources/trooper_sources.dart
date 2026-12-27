@@ -9,7 +9,7 @@ import 'package:trooper_bloc/src/sources/watched.dart';
 ///
 /// Shared between `Tloc` (BLoC) and `Tubit` (Cubit).
 mixin TrooperSources<S> {
-  final List<WatchedHandle<dynamic, Parameter>> _managedHandles = [];
+  final List<WatchedHandle<dynamic>> _managedHandles = [];
   bool _isDeriveScheduled = false;
   int _generation = 0;
   bool _initialized = false;
@@ -51,26 +51,43 @@ mixin TrooperSources<S> {
   /// and at least one watched source is in a [DataError] state, or [matchSources] throws.
   void onAnyError(Object error, StackTrace? stackTrace, Emit<S> emit);
 
-  /// Watches an [Accessor].
+  /// Loads [accessor] and derives a new state whenever it changes.
   ///
-  /// If [initialParameter] is omitted or `null`:
-  /// - If `P` is `()`, defaults to `()`.
-  /// - Otherwise, passively listens to the underlying resource stream without triggering an initial fetch.
+  /// Data that is still fresh is used as it is, and several blocs watching the
+  /// same resource share one request. If loading fails, [onAnyError] is called.
   ///
-  /// Set [eager] to `true` to immediately trigger a fetch with [initialParameter] upon watching.
-  /// Any background fetch, refresh, or trigger on the accessor (regardless of parameter)
-  /// will emit on this stream and trigger [matchSources].
-  Watched<T> watch<T, P extends Parameter>(
-    Accessor<T, P> accessor, {
-    P? initialParameter,
-    bool eager = false,
-  }) {
-    final effectiveParam =
-        initialParameter ?? (const () is P ? const () as P : null);
-    final handle = WatchedHandle<T, P>(
+  /// Fill in the parameter of a parameterized resource with `at`:
+  /// ```dart
+  /// late final user = watch(store.users[id]);
+  /// late final results = watch(store.search.at((query: 'dart')));
+  /// ```
+  ///
+  /// To react to a resource that something else loads, use [observe]. That also
+  /// applies to a whole keyed collection such as `store.users`, which has no
+  /// request of its own.
+  Watched<T> watch<T>(Accessor<T, ()> accessor) => _addSource(
+    accessor,
+    () => accessor.watch(initialParameter: (), eager: true),
+  );
+
+  /// Derives a new state whenever [accessor] changes, but never loads it.
+  ///
+  /// Suits resources that load on demand, for example a search:
+  /// ```dart
+  /// late final results = observe(store.search);
+  ///
+  /// void search(String query) => store.search.trigger((query: query));
+  /// ```
+  Watched<T> observe<T>(Accessor<T, Parameter> accessor) =>
+      _addSource(accessor, accessor.watch);
+
+  Watched<T> _addSource<T>(
+    Accessor<T, Parameter> accessor,
+    StatefulStream<T> Function() open,
+  ) {
+    final handle = WatchedHandle<T>(
       accessor: accessor,
-      initialParameter: effectiveParam,
-      eager: eager,
+      open: open,
       onUpdate: _onSourceUpdate,
     );
     if (isClosed) return handle;
