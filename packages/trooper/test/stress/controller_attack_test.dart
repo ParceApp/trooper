@@ -61,6 +61,19 @@ void main() {
       expect(result, 1);
     });
 
+    test('C-06 the next screen can use the app cache again', () async {
+      final appCache = CacheStore();
+      final firstScreen = _Counter(appCache);
+      await firstScreen.value.get(());
+      await firstScreen.dispose(); // the only user of the cache for a moment
+      final secondScreen = _Counter(appCache);
+      final result = await Future.sync(
+        () => secondScreen.value.get(()),
+      ).then<Object>((v) => v, onError: (Object e) => e);
+      await secondScreen.dispose();
+      expect(result, 1);
+    });
+
     test('C-05 same namespace with other types never mixes up', () async {
       // Two good answers: each query gets its own data, or the controller
       // rejects the second one with a clear StateError.

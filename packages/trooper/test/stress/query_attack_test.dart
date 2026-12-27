@@ -321,9 +321,12 @@ void main() {
           retryPolicy: RetryPolicy(retryWhen: (e) => (e as dynamic).code == 5),
         ),
       );
-      await mustFinish(
-        q.get(()).then<void>((_) {}, onError: (_) {}),
-        'get() after a throwing retryWhen',
+      // Reporting the broken callback as an uncaught error is fine.
+      await uncaughtErrorsOf(
+        () => mustFinish(
+          q.get(()).then<void>((_) {}, onError: (_) {}),
+          'get() after a throwing retryWhen',
+        ),
       );
       await q.dispose();
     });
