@@ -204,9 +204,7 @@ void main() {
       await tester.pumpWidget(_pageWithScope(log, (context) => page = context));
       Navigator.of(page)
           .push(
-            MaterialPageRoute<void>(
-              builder: (context) => Text(_user(context)),
-            ),
+            MaterialPageRoute<void>(builder: (context) => Text(_user(context))),
           )
           .ignore();
       await tester.pumpAndSettle();

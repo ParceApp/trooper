@@ -111,7 +111,12 @@ class _LoadMoreFooterState extends State<LoadMoreFooter> {
     if (!data.hasNextPage) return widget.end ?? const SizedBox.shrink();
     return _WhenVisible(
       onVisible: _loadNextPage,
-      child: widget.loading?.call(context) ?? const DefaultLoadingView(),
+      // Outside the visible area nothing loads yet, and an animation there
+      // would keep the app drawing frames.
+      child: TickerMode(
+        enabled: data.isFetchingNextPage,
+        child: widget.loading?.call(context) ?? const DefaultLoadingView(),
+      ),
     );
   }
 }
