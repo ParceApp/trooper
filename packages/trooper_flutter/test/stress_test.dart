@@ -65,6 +65,7 @@ void main() {
         data: (_, data) => _Shown(source, 'data $data'),
         loading: (_) => _Shown(source, 'loading'),
         error: (_, error, _) => _Shown(source, 'error $error'),
+        switching: (_, previous) => _Shown(source, 'old $previous'),
       );
       Widget tile(StressController c, int kind) => switch (kind % 6) {
         0 => show(c.feed),
@@ -102,7 +103,6 @@ void main() {
                         c.pages,
                         data: (_, f) => Text('${f.items.length} pages'),
                         loading: (_) => const SizedBox(),
-                        switching: (_, _) => const SizedBox(),
                         error: (_, _, _) => const SizedBox(),
                       ),
                       LoadMoreFooter(
