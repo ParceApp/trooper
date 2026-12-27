@@ -73,7 +73,7 @@ void main() {
           Column(
             children: [
               TrooperBuilder(c.feed, data: text),
-              TrooperBuilder(c.search.at((term: 'a')), data: text),
+              TrooperBuilder(c.search.withParams((term: 'a')), data: text),
               TrooperBuilder(c.items[1], data: text),
             ],
           ),
@@ -116,9 +116,13 @@ void main() {
     });
 
     testWidgets('follows a changed parameter', (tester) async {
-      await tester.show(TrooperBuilder(c.search.at((term: 'a')), data: text));
+      await tester.show(
+        TrooperBuilder(c.search.withParams((term: 'a')), data: text),
+      );
       await tester.pumpAndSettle();
-      await tester.show(TrooperBuilder(c.search.at((term: 'b')), data: text));
+      await tester.show(
+        TrooperBuilder(c.search.withParams((term: 'b')), data: text),
+      );
       expect(find.text('search a'), findsNothing);
       await tester.pumpAndSettle();
       expect(find.text('search b'), findsOneWidget);
@@ -195,7 +199,7 @@ void main() {
       await tester.finish(c);
     });
 
-    testWidgets('but not after clearAll(), and loads again', (tester) async {
+    testWidgets('but not after clear(), and loads again', (tester) async {
       await tester.show(
         Column(
           children: [
@@ -208,7 +212,7 @@ void main() {
       api
         ..gate = Completer()
         ..answers['feed'] = 'feed of Bob';
-      c.clearAll();
+      c.clear();
       await tester.pump();
       await tester.pump();
       expect(find.text('feed'), findsNothing);
@@ -220,12 +224,12 @@ void main() {
       await tester.finish(c);
     });
 
-    testWidgets('clearAll() on logout loads nothing for removed pages', (
+    testWidgets('clear() on logout loads nothing for removed pages', (
       tester,
     ) async {
       await tester.show(TrooperBuilder(c.feed, data: text));
       await tester.pumpAndSettle();
-      c.clearAll();
+      c.clear();
       await tester.show(const Text('login'));
       await tester.pumpAndSettle();
       expect(api.requests, ['feed']);
@@ -601,8 +605,8 @@ void main() {
       await tester.show(
         Column(
           children: [
-            TrooperBuilder(c.search.at((term: 'a')), data: text),
-            TrooperBuilder(c.search.at((term: 'b')), data: text),
+            TrooperBuilder(c.search.withParams((term: 'a')), data: text),
+            TrooperBuilder(c.search.withParams((term: 'b')), data: text),
           ],
         ),
       );
@@ -625,15 +629,15 @@ void main() {
         await tester.show(
           Column(
             children: [
-              TrooperBuilder(c.search.at((term: term)), data: text),
+              TrooperBuilder(c.search.withParams((term: term)), data: text),
               TrooperBuilder(
-                c.search.at((term: term)).select((s) => s.length),
+                c.search.withParams((term: term)).select((s) => s.length),
                 data: text,
               ),
               TrooperBuilder(c.items[1], data: text),
               TrooperBuilder(c.items[2], data: text),
               TrooperBuilder(c.feed, data: text),
-              TrooperBuilder(c.feed.at(()), data: text),
+              TrooperBuilder(c.feed.withParams(()), data: text),
             ],
           ),
         );

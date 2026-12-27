@@ -137,7 +137,7 @@ final class SourceSlot<T> {
       final sources = <Stream<Object?>, Accessor<Object?, ()>>{};
       for (final SourceSlot(:_source, :_listeners) in _mounted.values) {
         final stream = _source.stream.rawBroadcastStream;
-        // A trooper that is shown without `at` has no parameter to mix up.
+        // A trooper that is shown directly has no parameter to mix up.
         if (_listeners.isEmpty || stream == null || _source is Trooper) {
           continue;
         }
@@ -155,8 +155,9 @@ final class SourceSlot<T> {
                 'last.',
               ),
               ErrorHint(
-                'Declare it with keyedQuery and show c.items[id] instead of '
-                'c.item.at((id: id)).',
+                'What is on the screen at the same time needs a key: declare '
+                'it with keyedQuery and show c.items[id] instead of '
+                'c.item.withParams((id: id)).',
               ),
             ]),
             library: 'trooper_flutter',

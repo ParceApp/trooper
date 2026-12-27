@@ -59,7 +59,11 @@ void main() {
 
   group('switching shows the previous data', () {
     testWidgets('while another parameter loads', (tester) async {
-      await change(tester, c.search.at((term: 'a')), c.search.at((term: 'b')));
+      await change(
+        tester,
+        c.search.withParams((term: 'a')),
+        c.search.withParams((term: 'b')),
+      );
       expect(find.text('old search a'), findsOneWidget);
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('old search a'), findsOneWidget);
@@ -81,8 +85,8 @@ void main() {
       final lists = _ListController(api);
       await change(
         tester,
-        lists.books.at((genre: 'crime')).select((b) => b.pages.first),
-        lists.books.at((genre: 'poetry')).select((b) => b.pages.first),
+        lists.books.withParams((genre: 'crime')).select((b) => b.pages.first),
+        lists.books.withParams((genre: 'poetry')).select((b) => b.pages.first),
       );
       expect(find.text('old crime 1'), findsOneWidget);
       await answer(tester);
@@ -95,8 +99,8 @@ void main() {
       final stored = _StoredController(api);
       await change(
         tester,
-        stored.search.at((term: 'a')),
-        stored.search.at((term: 'b')),
+        stored.search.withParams((term: 'a')),
+        stored.search.withParams((term: 'b')),
       );
       expect(find.text('old search a'), findsOneWidget);
       await tester.pump();
@@ -206,9 +210,13 @@ void main() {
   });
 
   group('switching never keeps data that is gone:', () {
-    testWidgets('clearAll() while the new parameter loads', (tester) async {
-      await change(tester, c.search.at((term: 'a')), c.search.at((term: 'b')));
-      c.clearAll();
+    testWidgets('clear() while the new parameter loads', (tester) async {
+      await change(
+        tester,
+        c.search.withParams((term: 'a')),
+        c.search.withParams((term: 'b')),
+      );
+      c.clear();
       await tester.pump();
       await tester.pump();
       expect(find.textContaining('old'), findsNothing);
@@ -218,12 +226,22 @@ void main() {
       await tester.finish(c);
     });
 
-    testWidgets('clearAll() while the new key loads', (tester) async {
+    testWidgets('clear() while the new key loads', (tester) async {
       await change(tester, c.items[1], c.items[2]);
-      c.clearAll();
+      c.clear();
       await tester.pump();
       await tester.pump();
       expect(find.textContaining('old'), findsNothing);
+      await answer(tester);
+      expect(find.text('item 2'), findsOneWidget);
+      await tester.finish(c);
+    });
+
+    testWidgets('the old key is removed', (tester) async {
+      await change(tester, c.items[1], c.items[2]);
+      c.items.removeKey(1).ignore();
+      await tester.streamsClose();
+      expect(find.text('loading'), findsOneWidget);
       await answer(tester);
       expect(find.text('item 2'), findsOneWidget);
       await tester.finish(c);

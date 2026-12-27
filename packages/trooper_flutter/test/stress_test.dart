@@ -151,7 +151,7 @@ void main() {
           case 9:
             c.items.removeKey(random.nextInt(30)).ignore();
           case 10 when step % 3 == 0:
-            c.clearAll();
+            c.clear();
           case 11 when step % 4 == 0:
             rebuild(() => user++);
           default:

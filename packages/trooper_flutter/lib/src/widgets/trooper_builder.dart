@@ -23,11 +23,11 @@ import 'package:trooper_flutter/src/widgets/trooper_defaults.dart';
 /// It takes every source that needs no further parameter:
 ///
 /// ```dart
-/// c.feed                          // a query without parameter
-/// c.users[id]                     // one key of a keyed query
-/// c.search.at((query: 'dart'))    // a query with its parameter
-/// c.cart.select((c) => c.total)   // a part of the data
-/// c.user.and(c.orders)            // two sources at once
+/// c.feed                                 // a query without parameter
+/// c.users[id]                            // one key of a keyed query
+/// c.search.withParams((term: 'dart'))    // a query with its parameter
+/// c.cart.select((c) => c.total)          // a part of the data
+/// c.user.and(c.orders)                   // two sources at once
 /// ```
 ///
 /// Passing `c.search` without its parameter does not compile.

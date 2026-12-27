@@ -159,7 +159,7 @@ TrooperBuilder(c.wishList, data: (_, wishes) => Text('$wishes')),
 TrooperBuilder(c.book[id], data: (_, book) => Text(book.title)),
 // A query with its parameter.
 TrooperBuilder(
-  c.search.at((term: 'oslo')),
+  c.search.withParams((term: 'oslo')),
   data: (_, books) => Text('${books.length} books'),
 ),
 // A part of the data. Rebuilds only when that part changes.
@@ -178,11 +178,13 @@ TrooperBuilder(
 ```
 
 Mistakes are compile errors: a missing parameter (`TrooperBuilder(c.search, ...)`), a wrong
-one (`c.search.at((name: 'oslo'))`), or the wrong type in `data`.
+one (`c.search.withParams((name: 'oslo'))`), or the wrong type in `data`.
 
-A plain `query` has one state. To show two parameters at the same time, for example two open
-book pages, use `keyedQuery` and `c.book[id]`. In debug mode you get an error with this
-advice if two widgets ask one query for different parameters.
+**Key or parameter?** A key says which object you want, and every key has its own state:
+`c.book[1]` and `c.book[2]`. A parameter says how you ask for it, for example the text of a
+search field or a language, and a new value replaces the old one. So if two of them can be on
+the screen at the same time, use `keyedQuery` and a key. In debug mode you get an error with
+this advice if two widgets ask one query for different parameters.
 
 ### Loading and errors, once for the whole app
 
@@ -227,7 +229,7 @@ It gets the data that was on the screen before:
 <!-- snippet: packages/trooper_flutter/example/lib/ui/search_page.dart#switching -->
 ```dart
 Widget _results(LibraryController library) => TrooperBuilder(
-  library.search.at((term: _term)),
+  library.search.withParams((term: _term)),
   data: (context, books) => _BookList(books),
   switching: (context, previous) =>
       Opacity(opacity: 0.5, child: _BookList(previous)),
@@ -333,15 +335,13 @@ late final session = local<String?, ()>(
 );
 
 void login(String name) => session.set(name, ());
-void logout() {
-  // Forgets all data, so the next user never sees it.
-  clearAll();
-  session.set(null, ());
-}
+
+/// Deletes all data, so the next user never sees it. The session is `null`.
+void logout() => clear();
 ```
 
-`clearAll()` empties one controller and those below it, also on disk. Call it on every
-controller that holds data of a user.
+`clear()` deletes the data of one controller and those below it, also on disk, and local state
+returns to its initial value. Call it on every controller that holds data of a user.
 
 ## Things that happen once
 
@@ -408,7 +408,7 @@ Every widget here takes a source, wherever its controller comes from.
 | A widget appears | Loads if there is no data, if it is older than `timeToLive`, or if the last attempt failed |
 | It rebuilds, or more widgets show the same source | Nothing |
 | `invalidate()`, for example after a mutation | Loads again what is on the screen, and keeps the old data visible |
-| `clearAll()`, for example on logout | Hides all data at once, and loads again what is still on the screen |
+| `clear()`, for example on logout | Hides all data at once, and loads again what is still on the screen |
 | The app comes back after 10 seconds or more | Loads again what is on the screen and older than `timeToLive`. Endless lists and queries without a cache stay as they are |
 | The device is online again (`TrooperScope.online`) | Loads again what failed or is outdated |
 | Data gets old while you look at it | Nothing. Call `reload`, or use a stream |

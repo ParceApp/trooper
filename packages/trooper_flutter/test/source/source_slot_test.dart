@@ -115,7 +115,7 @@ void main() {
       expect(api.requests.length, inInclusiveRange(2, 4));
     });
 
-    testWidgets('clearAll() and a load in one go hide the old data', (
+    testWidgets('clear() and a load in one go hide the old data', (
       tester,
     ) async {
       api.answers['feed'] = 'secret of Ann';
@@ -124,7 +124,7 @@ void main() {
       api
         ..answers['feed'] = 'feed of Bob'
         ..gate = Completer();
-      c.clearAll();
+      c.clear();
       c.feed.trigger(());
       await tester.pump();
       await tester.pump();
@@ -151,28 +151,28 @@ void main() {
       expect(visible, 0);
     });
 
-    testWidgets('clearAll() returns local state to its initial value', (
+    testWidgets('clear() returns local state to its initial value', (
       tester,
     ) async {
       c.cart.set(['a'], ());
       await tester.show(TrooperBuilder(c.cart, data: text));
       await tester.pumpAndSettle();
       expect(find.text('[a]'), findsOneWidget);
-      c.clearAll();
+      c.clear();
       await tester.pumpAndSettle();
       expect(find.text('[]'), findsOneWidget);
       await tester.finish(c);
     });
 
-    testWidgets('clearAll() twice while loading still loads', (tester) async {
+    testWidgets('clear() twice while loading still loads', (tester) async {
       await tester.show(TrooperBuilder(c.feed, data: text));
       await tester.pumpAndSettle();
       api.gate = Completer();
-      c.clearAll();
+      c.clear();
       await tester.pump();
       await tester.pump();
       expect(api.requests, hasLength(2));
-      c.clearAll();
+      c.clear();
       await tester.pump();
       api.gate!.complete();
       for (var i = 0; i < 50; i++) {
@@ -199,11 +199,15 @@ void main() {
           retryPolicy: RetryPolicy.none(),
         ),
       );
-      await tester.show(TrooperBuilder(search.at((term: 'a')), data: text));
+      await tester.show(
+        TrooperBuilder(search.withParams((term: 'a')), data: text),
+      );
       await tester.pumpAndSettle();
       expect(find.text('result of a'), findsOneWidget);
       api.failure = 'offline';
-      await tester.show(TrooperBuilder(search.at((term: 'b')), data: text));
+      await tester.show(
+        TrooperBuilder(search.withParams((term: 'b')), data: text),
+      );
       final first = find.text('result of a').evaluate().length;
       await tester.pumpAndSettle();
       final state = search.current();
@@ -322,7 +326,7 @@ void main() {
       );
       outside.value = created.single;
       await tester.pumpAndSettle();
-      created.single.clearAll();
+      created.single.clear();
       setUser(() => user = 'Bob');
       await tester.pump();
       await tester.pump();

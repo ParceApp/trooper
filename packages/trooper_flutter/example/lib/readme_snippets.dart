@@ -15,7 +15,7 @@ Widget titles(LibraryController c, int id) => Column(
     TrooperBuilder(c.book[id], data: (_, book) => Text(book.title)),
     // A query with its parameter.
     TrooperBuilder(
-      c.search.at((term: 'oslo')),
+      c.search.withParams((term: 'oslo')),
       data: (_, books) => Text('${books.length} books'),
     ),
     // A part of the data. Rebuilds only when that part changes.
@@ -81,11 +81,9 @@ class SessionController extends TrooperController {
   );
 
   void login(String name) => session.set(name, ());
-  void logout() {
-    // Forgets all data, so the next user never sees it.
-    clearAll();
-    session.set(null, ());
-  }
+
+  /// Deletes all data, so the next user never sees it. The session is `null`.
+  void logout() => clear();
   // #endregion
 }
 

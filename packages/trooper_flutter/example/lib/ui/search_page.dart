@@ -34,7 +34,7 @@ class _SearchPageState extends State<SearchPage> {
 
   // #region switching
   Widget _results(LibraryController library) => TrooperBuilder(
-    library.search.at((term: _term)),
+    library.search.withParams((term: _term)),
     data: (context, books) => _BookList(books),
     switching: (context, previous) =>
         Opacity(opacity: 0.5, child: _BookList(previous)),
