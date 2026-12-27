@@ -56,6 +56,7 @@ This repository is organized as a unified Dart 3.5+ workspace:
 |---|---|---|---|
 | [`packages/trooper`](file:///Users/hannes/Developer/trooper/packages/trooper) | [`trooper`](https://pub.dev/packages/trooper) | Core pure Dart engine: multi-tier caching (L1/L2), zero-flicker SWR, request coalescing, push streams, mutations, and controllers | [![pub package](https://img.shields.io/pub/v/trooper.svg)](https://pub.dev/packages/trooper) |
 | [`packages/trooper_bloc`](file:///Users/hannes/Developer/trooper/packages/trooper_bloc) | [`trooper_bloc`](https://pub.dev/packages/trooper_bloc) | High-performance Flutter BLoC and Cubit integration (`Tloc`, `Tubit`), snapshot-locking, microtask batching, and presentation effects. Re-exports 100% of `trooper` | [![pub package](https://img.shields.io/pub/v/trooper_bloc.svg)](https://pub.dev/packages/trooper_bloc) |
+| [`packages/trooper_flutter`](packages/trooper_flutter) | `trooper_flutter` | Flutter widgets that need no other state management package: `TrooperBuilder`, `TrooperScope`, mutations, endless lists, pause and resume with the app. Re-exports 100% of `trooper` | not published yet |
 
 
 

@@ -2,6 +2,7 @@
 
 `trooper.json` and `trooper_bloc.json` are the public API of both packages as frozen for
 1.0, extracted with [`dart_apitool`](https://pub.dev/packages/dart_apitool) 0.23.2.
+`trooper_flutter.json` is the API of a 0.x package and may still change in minor releases.
 
 ## Regenerate
 
@@ -13,7 +14,7 @@ dart pub global activate dart_apitool 0.23.2
 tool/api/extract.sh
 ```
 
-The script writes both files and replaces the temporary package path the extractor records,
+The script writes all files and replaces the temporary package path the extractor records,
 so the output is reproducible.
 
 ## Check a change for API differences
@@ -56,5 +57,5 @@ dart pub global run dart_apitool:main diff --old pub://trooper/1.0.0 --new packa
   Changes to `QueryKey` have to be reviewed by hand.
 - Members annotated `@internal` are left out. They are not part of the public API, even
   where Dart forces them to be public (for example `Trooper.streamController`).
-- `trooper_bloc.json` lists only the symbols `trooper_bloc` declares itself; the re-exported
-  `trooper` API is covered by `trooper.json`.
+- `trooper_bloc.json` and `trooper_flutter.json` list only the symbols that the package
+  declares itself; the re-exported `trooper` API is covered by `trooper.json`.
