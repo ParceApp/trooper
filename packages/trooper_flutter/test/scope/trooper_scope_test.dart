@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:trooper_flutter/src/scope/controller_lifecycle.dart';
 import 'package:trooper_flutter/trooper_flutter.dart';
 
 import '../helpers/controllers.dart';
@@ -304,6 +305,35 @@ void main() {
       expect(log, ['c.init', 'c.pause']);
       await tester.pump(const Duration(seconds: 1));
       expect(log, ['c.init', 'c.pause', 'c.resume']);
+    });
+
+    testWidgets('catches up on the pause if the system froze the app', (
+      tester,
+    ) async {
+      final controller = LoggingController(log);
+      addTearDown(controller.dispose);
+      var now = DateTime(2026);
+      final lifecycle = ControllerLifecycle(
+        controller,
+        pauseAfter: const Duration(seconds: 10),
+        now: () => now,
+      );
+      addTearDown(lifecycle.dispose);
+      _hide(tester);
+      // No timer fires while iOS suspends the app.
+      now = now.add(const Duration(minutes: 5));
+      _show(tester);
+      await tester.pump();
+      expect(log, ['c.pause', 'c.resume']);
+    });
+
+    testWidgets('an error in the online stream is reported', (tester) async {
+      final online = StreamController<bool>();
+      addTearDown(online.close);
+      await tester.pumpWidget(scope(online: online.stream));
+      online.addError('no plugin');
+      await tester.pump();
+      expect(tester.takeException(), 'no plugin');
     });
 
     testWidgets('recovers when the device is online again', (tester) async {
