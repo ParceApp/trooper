@@ -30,18 +30,13 @@ final class SourceSlot<T> {
   /// Calls [listener] on every change until [detach], and loads the source if
   /// it is missing or stale.
   void attach(VoidCallback listener) {
-    // A failure that others already show waits for a retry. Otherwise an error
-    // view that contains another widget of the same source would load forever.
-    final isShownFailure = _listeners.isNotEmpty && _source.current().isError;
     final StatefulStream<T> stream;
     try {
-      stream = _source.watch(initialParameter: (), eager: !isShownFailure);
+      stream = _source.watch(initialParameter: (), eager: true);
     } catch (_) {
       _release();
       rethrow;
     }
-    // Without a cache, the core does not consider a failure as stale.
-    if (_listeners.isEmpty && _source.current().isError) _source.trigger(());
     _listeners.add(listener);
     _subscription ??= stream.listen(
       (_) => _onChange(),
@@ -138,8 +133,6 @@ final class SourceSlot<T> {
       _isCheckScheduled = false;
       final sources = <Stream<Object?>, Accessor<Object?, ()>>{};
       for (final SourceSlot(:_source) in _mounted.values) {
-        // Used directly, it has no parameter that could differ.
-        if (_source is Trooper || _source is LoadMore) continue;
         final stream = _source.stream.rawBroadcastStream;
         if (stream == null) continue;
         final other = sources[stream] ??= _source;
