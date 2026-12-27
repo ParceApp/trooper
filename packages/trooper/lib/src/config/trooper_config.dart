@@ -18,7 +18,8 @@ final class TrooperConfig {
     this.retryPolicy,
   });
 
-  /// Ephemeral configuration without caching (TTL = 0).
+  /// Ephemeral configuration without caching (TTL = 0). Fetched data is not
+  /// persisted either.
   const TrooperConfig.noCache({
     this.conflictPolicy = QueryConflictPolicy.forward,
     this.deduplicate = true,

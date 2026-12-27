@@ -8,7 +8,7 @@ import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/keyed_trooper.dart';
 import 'package:trooper/src/core/query_engine.dart';
-import 'package:trooper/src/core/trooper.dart';
+import 'package:trooper/src/core/eager_watch.dart';
 import 'package:trooper/src/effects/trooper_keyed_side_effects.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/stateful_data.dart';
