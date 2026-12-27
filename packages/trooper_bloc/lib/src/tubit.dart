@@ -3,42 +3,41 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meta/meta.dart';
 import 'package:trooper_bloc/src/sources/trooper_sources.dart';
 
-/// Base class for reactive Cubits integrating Trooper data sources with `flutter_bloc`.
+/// A [Cubit] that derives its state from Trooper sources.
 ///
-/// Ideal for state-driven screens without custom event queues. State changes are emitted
-/// directly and synchronously when sources change.
-///
-/// ### Example:
+/// Like a `Tloc`, but called through methods instead of events:
 /// ```dart
 /// class ProfileTubit extends Tubit<ProfileState> {
-///   ProfileTubit({required this.userId}) : super(const ProfileLoadingState());
+///   ProfileTubit(this.store, this.userId) : super(const ProfileLoading());
 ///
+///   final ProfileController store;
 ///   final String userId;
-///   late final Watched<UserProfile> profile;
+///
+///   late final user = watch(store.users[userId]);
 ///
 ///   @override
-///   List<Watched<Object?>> get sources => [
-///     profile = watch(store.users[userId]),
-///   ];
+///   List<Watched<Object?>> get sources => [user];
+///
+///   void refresh() => store.users[userId].trigger((), forceRefresh: true);
 ///
 ///   @override
-///   FutureOr<MatchResult> matchSources(Emit<ProfileState> emit) {
-///     switch (profile.state) {
-///       case DataLoaded(data: final user):
-///         emit(ProfileLoadedState(user));
-///         return .handled;
+///   MatchResult matchSources(Emit<ProfileState> emit) {
+///     if (user.state case DataLoaded(:final data)) {
+///       emit(ProfileLoaded(data));
+///       return .handled;
 ///     }
-///     return .unhandled;
+///     return .unhandled; // continues with onAnyError or onAnyLoading
 ///   }
 ///
 ///   @override
-///   void onAnyLoading(Emit<ProfileState> emit) => emit(const ProfileLoadingState());
+///   void onAnyLoading(Emit<ProfileState> emit) => emit(const ProfileLoading());
 ///
 ///   @override
-///   void onAnyError(Object error, StackTrace? st, Emit<ProfileState> emit) =>
-///       emit(ProfileErrorState(error));
-///
-///   Future<void> refresh() => store.users.refreshKey(userId);
+///   void onAnyError(
+///     Object error,
+///     StackTrace? stackTrace,
+///     Emit<ProfileState> emit,
+///   ) => emit(ProfileFailed(error));
 /// }
 /// ```
 ///

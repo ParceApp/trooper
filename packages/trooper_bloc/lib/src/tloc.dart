@@ -4,62 +4,56 @@ import 'package:meta/meta.dart';
 import 'package:trooper_bloc/src/events.dart';
 import 'package:trooper_bloc/src/sources/trooper_sources.dart';
 
-/// Base class for reactive BLoCs integrating Trooper data sources with `flutter_bloc`.
+/// A [Bloc] that derives its state from Trooper sources.
 ///
-/// Ensures type-safe state derivation, snapshot-locking against race conditions,
-/// and automatic error/loading cascades.
+/// [watch] loads a resource, [sources] lists what the bloc depends on, and
+/// [matchSources] turns the loaded data into a state. Requests, caching,
+/// refreshing and error handling stay in the troopers.
 ///
-/// ### Example:
 /// ```dart
-/// sealed class LectureEvent extends TlocEvent {
-///   const LectureEvent();
-/// }
-///
-/// class LectureRefreshEvent extends LectureEvent {
-///   const LectureRefreshEvent();
-/// }
-///
 /// class LectureTloc extends Tloc<LectureEvent, LectureState> {
-///   LectureTloc({required this.lectureId}) : super(const LectureLoadingState());
+///   LectureTloc(this.store, this.id) : super(const LectureLoading());
 ///
-///   final String lectureId;
+///   final LectureController store;
+///   final String id;
 ///
-///   late final Watched<Lecture> lecture;
-///   late final Watched<List<TimetableEntry>> entries;
-///
-///   @override
-///   List<Watched<Object?>> get sources => [
-///     lecture = watch(store.lectures[lectureId]),
-///     entries = watch(store.timetableEntries[lectureId]),
-///   ];
+///   late final lecture = watch(store.lectures[id]);
+///   late final bookmarks = watch(store.bookmarks);
 ///
 ///   @override
-///   FutureOr<MatchResult> matchSources(Emit<LectureState> emit) {
-///     switch ((lecture.state, entries.state)) {
-///       case (DataLoaded(data: final l), DataLoaded(data: final e)):
-///         emit(LectureLoadedState(lecture: l, timetableEntries: e));
+///   List<Watched<Object?>> get sources => [lecture, bookmarks];
+///
+///   @override
+///   void handlers() {
+///     on<LectureRefreshed>((event, emit) {
+///       store.lectures[id].trigger((), forceRefresh: true);
+///     });
+///   }
+///
+///   @override
+///   MatchResult matchSources(Emit<LectureState> emit) {
+///     switch ((lecture.state, bookmarks.state)) {
+///       case (DataLoaded(data: final lecture), DataLoaded(data: final ids)):
+///         emit(LectureLoaded(lecture, isBookmarked: ids.contains(id)));
 ///         return .handled;
 ///       default:
-///         return .unhandled;
+///         return .unhandled; // continues with onAnyError or onAnyLoading
 ///     }
 ///   }
 ///
 ///   @override
-///   void onAnyLoading(Emit<LectureState> emit) => emit(const LectureLoadingState());
+///   void onAnyLoading(Emit<LectureState> emit) => emit(const LectureLoading());
 ///
 ///   @override
-///   void onAnyError(Object error, StackTrace? stackTrace, Emit<LectureState> emit) =>
-///       emit(LectureErrorState(error));
-///
-///   @override
-///   void handlers() {
-///     on<LectureRefreshEvent>((_, _) async {
-///       await store.lectures.refreshKey(lectureId);
-///       await store.timetableEntries.refreshKey(lectureId);
-///     });
-///   }
+///   void onAnyError(
+///     Object error,
+///     StackTrace? stackTrace,
+///     Emit<LectureState> emit,
+///   ) => emit(LectureFailed(error));
 /// }
 /// ```
+///
+/// Use a `Tubit` if the screen needs no events.
 ///
 /// ### Extending
 /// Extend this class; do not `implements` it. Implementing it is not

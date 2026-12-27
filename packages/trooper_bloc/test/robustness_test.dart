@@ -161,12 +161,14 @@ void main() {
   });
 
   test('close ends although a source never finishes cancelling', () async {
+    Stream<String> neverEnds() async* {
+      await Completer<void>().future;
+      yield 'never';
+    }
+
     final ticker = StreamTrooper<String, ()>(
       namespace: 'ticker',
-      streamFactory: (_, _) async* {
-        await Completer<void>().future;
-        yield 'never';
-      },
+      streamFactory: (_, _) => neverEnds(),
     );
     final tubit = TextTubit([ticker]);
     await pumpEventQueue();

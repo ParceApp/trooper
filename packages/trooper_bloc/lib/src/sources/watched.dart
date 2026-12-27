@@ -8,16 +8,15 @@ typedef WatchedUpdateCallback = void Function(Watched<dynamic> source);
 ///
 /// Created by calling `watch(accessor)` or `observe(accessor)` inside a `Tloc` or `Tubit`.
 ///
-/// Exposes synchronous snapshot access via [state] for idiomatic Dart 3.5+ pattern matching:
+/// Exposes synchronous snapshot access via [state] for Dart pattern matching:
 /// ```dart
 /// late final user = watch(store.users[userId]);
 ///
 /// @override
-/// FutureOr<MatchResult> matchSources(Emit<ProfileState> emit) {
-///   switch (user.state) {
-///     case DataLoaded(:final data):
-///       emit(ProfileLoadedState(data));
-///       return .handled;
+/// MatchResult matchSources(Emit<ProfileState> emit) {
+///   if (user.state case DataLoaded(:final data)) {
+///     emit(ProfileLoaded(data));
+///     return .handled;
 ///   }
 ///   return .unhandled;
 /// }
@@ -80,11 +79,6 @@ final class WatchedHandle<T> implements Watched<T> {
     required this._onUpdate,
   }) : _liveState = accessor.current();
 
-  /// How often in a row a stream may end without having delivered anything new
-  /// before the handle stops watching. Guards against accessors whose streams
-  /// always end immediately.
-  static const _maxFruitlessAttempts = 3;
-
   /// The underlying [Accessor] being watched.
   final Accessor<T, Parameter> accessor;
 
@@ -93,7 +87,6 @@ final class WatchedHandle<T> implements Watched<T> {
 
   StreamSubscription<StatefulData<T>>? _subscription;
   StatefulData<T> _liveState;
-  int _fruitlessAttempts = 0;
 
   bool _isDisposed = false;
   bool _isPaused = false;
@@ -121,10 +114,7 @@ final class WatchedHandle<T> implements Watched<T> {
   /// Begins listening to the underlying [Accessor].
   void attach() {
     if (_isDisposed || _subscription != null) return;
-    _subscribe(_open());
-  }
-
-  void _subscribe(StatefulStream<T> stream) {
+    final stream = _open();
     _liveState = accessor.current();
     _subscription = stream.listen(
       _update,
@@ -135,7 +125,6 @@ final class WatchedHandle<T> implements Watched<T> {
           staleData: _liveState.dataOrNull,
         ),
       ),
-      onDone: _watchAgain,
     );
   }
 
@@ -144,33 +133,8 @@ final class WatchedHandle<T> implements Watched<T> {
     // the current state, and replaying outdated ones would make the UI jump.
     if (_isDisposed || _isPaused) return;
     if (state == _liveState) return; // for example the replay on listening
-    _fruitlessAttempts = 0;
     _liveState = state;
     _onUpdate(this);
-  }
-
-  /// Subscribes again after the stream ended.
-  ///
-  /// Keyed troopers end the stream of a key on `removeKey` and `clearAll`, and
-  /// serve a new one when the key is used again.
-  void _watchAgain() {
-    _subscription = null;
-    if (_isDisposed || ++_fruitlessAttempts > _maxFruitlessAttempts) return;
-
-    final StatefulStream<T> stream;
-    try {
-      stream = accessor.watch();
-    } on StateError {
-      return; // The accessor is disposed: keep its last state.
-    }
-    final previous = _liveState;
-    _subscribe(stream);
-    if (_isPaused) {
-      _liveState = previous;
-    } else if (_liveState != previous) {
-      _fruitlessAttempts = 0;
-      _onUpdate(this);
-    }
   }
 
   /// Pauses event propagation from this handle.
