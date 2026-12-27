@@ -451,6 +451,28 @@
                         "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "unwatch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Watched<Object?>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "Watched<T>",
                         "name": "watch",
                         "isDeprecated": false,
@@ -909,6 +931,28 @@
                         "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "unwatch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Watched<Object?>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "Watched<T>",
                         "name": "watch",
                         "isDeprecated": false,
@@ -1265,6 +1309,28 @@
                         "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "unwatch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Watched<Object?>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "Watched<T>",
                         "name": "watch",
                         "isDeprecated": false,
@@ -1323,7 +1389,7 @@
                 "isDeprecated": false,
                 "isExperimental": false,
                 "isSealed": false,
-                "isRequired": false,
+                "isRequired": true,
                 "typeParameterNames": [
                     "T"
                 ],

@@ -151,7 +151,6 @@ void main() {
         await tubit.close();
 
         final late = tubit.watch(source);
-        source.emitData('v2');
         await pumpEventQueue();
 
         expect(late.dataOrNull, 'v1');

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meta/meta.dart';
+import 'package:trooper_bloc/src/sources/watched.dart';
 
 /// Mixin adding one-off presentation effect capabilities (snackbars, dialogs, navigation)
 /// to a `Tloc`, `Tubit` or any other BLoC or Cubit.
@@ -39,10 +40,11 @@ mixin Effects<F> on Closable {
 
   /// Emits a one-off presentation [effect] to active listeners.
   ///
-  /// Ignored once the host component is closed.
+  /// Ignored once the host component is closed, and in a run of `matchSources`
+  /// that newer data has already replaced.
   @protected
   void emitEffect(F effect) {
-    if (isClosed) return;
+    if (isClosed || SourceSnapshot.current?.isCurrent() == false) return;
     _effectsController.add(effect);
   }
 

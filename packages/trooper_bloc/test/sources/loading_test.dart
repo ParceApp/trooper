@@ -104,6 +104,28 @@ void main() {
     });
   });
 
+  test('a bloc can follow another entry that is already loaded', () async {
+    final users = KeyedQueryTrooper<int, String, ()>(
+      namespace: 'users',
+      fetch: (id, _) async => 'user$id',
+    );
+    await users[2].get(());
+    final tubit = _SelectingTubit(users);
+    await pumpEventQueue();
+    final states = <String>[tubit.state];
+    tubit.stream.listen(states.add);
+
+    tubit.select(2);
+    await pumpEventQueue();
+    expect(states, ['user1', 'user2']);
+
+    users.setKey(1, 'renamed', ());
+    await pumpEventQueue();
+    expect(states, ['user1', 'user2']);
+    await tubit.close();
+    await users.dispose();
+  });
+
   group('invalidate', () {
     test('a mutation reloads what is on screen without a spinner', () async {
       var version = 0;
@@ -168,4 +190,29 @@ void main() {
       await ticker.dispose();
     });
   });
+}
+
+class _SelectingTubit extends Tubit<String> {
+  _SelectingTubit(this.users) : super('init');
+
+  final KeyedQueryTrooper<int, String, ()> users;
+  late var user = watch(users[1]);
+
+  @override
+  List<Watched<Object?>> get sources => [user];
+
+  void select(int id) {
+    unwatch(user);
+    user = watch(users[id]);
+  }
+
+  @override
+  MatchResult matchSources(Emit<String> emit) => joinLoaded([user], emit);
+
+  @override
+  void onAnyLoading(Emit<String> emit) => emit('loading');
+
+  @override
+  void onAnyError(Object error, StackTrace? stackTrace, Emit<String> emit) =>
+      emit('error: $error');
 }

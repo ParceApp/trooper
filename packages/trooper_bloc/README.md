@@ -148,6 +148,7 @@ BlocProvider(
 | show what something else loads, for example a search | `observe(controller.search)` |
 | reload after pull-to-refresh | `controller.settings.trigger((), forceRefresh: true)` |
 | reload after a write | `invalidateOnSuccess: [settings]` on the mutation |
+| follow another entry in the same bloc | `unwatch(lecture)`, then `lecture = watch(controller.lectures[other])` |
 | run `matchSources` again, for example after a filter in the bloc changed | `rederive()` |
 
 `watch` uses cached data that is still fresh, and several blocs that watch the same resource
@@ -415,8 +416,10 @@ MatchResult matchSources(Emit<LectureState> emit) {
 
 - **Consistent data.** During one run of `matchSources`, `source.state` does not change, even
   after an `await`.
+- **Current data in handlers.** Outside of `matchSources`, `source.state` is always the latest
+  state, also right after `set` or `await refresh`.
 - **The newest data wins.** If a source changes while an async `matchSources` waits, a new run
-  starts and the old one can no longer emit.
+  starts, and the old one can no longer emit states or effects.
 - **One run per change.** Sources that change together lead to one run, not one each.
 - **Errors do not crash the bloc.** An exception in `matchSources` is reported to
   `BlocObserver.onError` and passed to `onAnyError`.

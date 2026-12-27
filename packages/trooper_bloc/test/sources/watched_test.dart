@@ -49,7 +49,7 @@ void main() {
         open: fake.watch,
         onUpdate: (_) {},
       )..attach();
-      final snapshot = SourceSnapshot([handle]);
+      final snapshot = SourceSnapshot([handle], isCurrent: () => true);
 
       await snapshot.run(() async {
         fake.emitData('update');

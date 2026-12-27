@@ -93,8 +93,28 @@ mixin TrooperSources<S> {
     if (isClosed) return handle;
     _managedHandles.add(handle);
     if (_isPaused) handle.pause();
-    if (_initialized) handle.attach();
+    if (_initialized) {
+      handle.attach();
+      // A source created during a run is part of that run already.
+      if (SourceSnapshot.current == null) _scheduleSourceUpdate();
+    }
     return handle;
+  }
+
+  /// Stops watching [source], for example because the user selected something
+  /// else:
+  /// ```dart
+  /// void select(String id) {
+  ///   unwatch(lecture);
+  ///   lecture = watch(store.lectures[id]);
+  /// }
+  /// ```
+  ///
+  /// Not needed when closing the bloc.
+  void unwatch(Watched<Object?> source) {
+    if (!_managedHandles.remove(source)) return;
+    (source as WatchedHandle<dynamic>).dispose();
+    _scheduleSourceUpdate();
   }
 
   /// Initializes all declared [sources] and evaluates initial state.
@@ -154,7 +174,7 @@ mixin TrooperSources<S> {
       if (isCurrent()) emitTarget(state);
     }
 
-    final snapshot = SourceSnapshot(_managedHandles);
+    final snapshot = SourceSnapshot(_managedHandles, isCurrent: isCurrent);
     await snapshot.run(() async {
       try {
         final outcome = matchSources(guardedEmit);

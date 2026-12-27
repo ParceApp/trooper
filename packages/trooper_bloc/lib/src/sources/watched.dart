@@ -49,35 +49,59 @@ abstract interface class Watched<T> {
 /// Runs can overlap: a run that awaits something may still be suspended when
 /// newer data starts the next one. Each run therefore gets its own snapshot,
 /// found through the [Zone] its code runs in. Code outside of [run], such as
-/// event handlers, keeps reading the live state.
+/// event handlers, reads the live state.
 final class SourceSnapshot {
   /// Freezes the current state of all [handles].
-  SourceSnapshot(Iterable<WatchedHandle<dynamic>> handles)
-    : _states = {for (final handle in handles) handle: handle.liveState};
+  ///
+  /// [isCurrent] tells whether the run has not been replaced by a newer one.
+  SourceSnapshot(
+    Iterable<WatchedHandle<dynamic>> handles, {
+    required this.isCurrent,
+  }) : _states = {for (final handle in handles) handle: handle._freeze()};
 
   static final Object _zoneKey = Object();
 
   /// The snapshot of the surrounding `matchSources` run, if there is one.
-  static SourceSnapshot? get current =>
-      Zone.current[_zoneKey] as SourceSnapshot?;
+  static SourceSnapshot? get current {
+    final snapshot = Zone.current[_zoneKey] as SourceSnapshot?;
+    return snapshot == null || snapshot._isReleased ? null : snapshot;
+  }
+
+  /// Whether the run has not been replaced by a newer one.
+  final bool Function() isCurrent;
 
   final Map<WatchedHandle<dynamic>, StatefulData<dynamic>> _states;
 
+  /// The zone [run] was called in, without the zones of other snapshots. A
+  /// run started from within a run would otherwise keep all of them alive.
+  final Zone _outerZone =
+      (Zone.current[_zoneKey] as SourceSnapshot?)?._outerZone ?? Zone.current;
+
+  bool _isReleased = false;
+
   /// Runs [body] so that every [Watched.state] it reads comes from here.
-  R run<R>(R Function() body) => runZoned(body, zoneValues: {_zoneKey: this});
+  R run<R>(R Function() body) =>
+      _outerZone.fork(zoneValues: {_zoneKey: this}).run(body);
 
   /// Unfreezes the states for callbacks that outlive the run.
-  void release() => _states.clear();
+  void release() {
+    _isReleased = true;
+    _states.clear();
+  }
+
+  // A source that is used for the first time during the run is frozen then.
+  StatefulData<dynamic> _stateOf(WatchedHandle<dynamic> handle) =>
+      _states.putIfAbsent(handle, () => handle.liveState);
 }
 
 /// Concrete implementation of [Watched] supporting snapshots and lifecycle events.
 final class WatchedHandle<T> implements Watched<T> {
-  /// Creates a [WatchedHandle] over [accessor], first subscribed with [open].
+  /// Creates a [WatchedHandle] over [accessor], subscribed with [open].
   WatchedHandle({
     required this.accessor,
     required this._open,
     required this._onUpdate,
-  }) : _liveState = accessor.current();
+  });
 
   /// The underlying [Accessor] being watched.
   final Accessor<T, Parameter> accessor;
@@ -86,18 +110,34 @@ final class WatchedHandle<T> implements Watched<T> {
   final WatchedUpdateCallback _onUpdate;
 
   StreamSubscription<StatefulData<T>>? _subscription;
-  StatefulData<T> _liveState;
+
+  /// What the last derivation used or was told about.
+  StatefulData<T>? _knownState;
+
+  /// The state shown during a pause.
+  StatefulData<T>? _pausedState;
+
+  /// An error of the stream itself, which the accessor does not know about.
+  /// Applies until the next event.
+  DataError<T>? _streamError;
 
   bool _isDisposed = false;
-  bool _isPaused = false;
 
   /// The latest state of the underlying accessor, or the state at the time of
   /// [pause] while paused.
-  StatefulData<T> get liveState => _liveState;
+  ///
+  /// Read from the accessor instead of remembered from the stream, whose
+  /// events arrive later: code that just changed the data sees the change, and
+  /// all sources show the same moment.
+  StatefulData<T> get liveState =>
+      _pausedState ?? _streamError ?? accessor.current();
 
   @override
-  StatefulData<T> get state =>
-      SourceSnapshot.current?._states[this] as StatefulData<T>? ?? _liveState;
+  StatefulData<T> get state {
+    final snapshot = SourceSnapshot.current;
+    if (snapshot == null) return liveState;
+    return snapshot._stateOf(this) as StatefulData<T>;
+  }
 
   @override
   bool get hasData => state.isLoaded;
@@ -115,36 +155,43 @@ final class WatchedHandle<T> implements Watched<T> {
   void attach() {
     if (_isDisposed || _subscription != null) return;
     final stream = _open();
-    _liveState = accessor.current();
+    _knownState = liveState;
     _subscription = stream.listen(
-      _update,
-      onError: (Object error, StackTrace stackTrace) => _update(
-        DataError<T>(
+      (_) {
+        _streamError = null;
+        _onEvent();
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        _streamError = DataError<T>(
           error,
           stackTrace: stackTrace,
-          staleData: _liveState.dataOrNull,
-        ),
-      ),
+          staleData: accessor.currentData(),
+        );
+        _onEvent();
+      },
     );
   }
 
-  void _update(StatefulData<T> state) {
-    // Updates during a pause are dropped instead of buffered: resume() reads
-    // the current state, and replaying outdated ones would make the UI jump.
-    if (_isDisposed || _isPaused) return;
-    if (state == _liveState) return; // for example the replay on listening
-    _liveState = state;
+  void _onEvent() {
+    if (_isDisposed || _pausedState != null) return;
+    // Several changes in a row arrive as one event each, but the first one
+    // already leads to a derivation with the latest state.
+    final state = liveState;
+    if (state == _knownState) return;
+    _knownState = state;
     _onUpdate(this);
   }
 
-  /// Pauses event propagation from this handle.
-  void pause() => _isPaused = true;
+  StatefulData<T> _freeze() => _knownState = liveState;
 
-  /// Resumes event propagation and synchronizes state.
+  /// Keeps showing the current state and reports no updates.
+  void pause() => _pausedState ??= liveState;
+
+  /// Continues with the current state of the accessor.
   void resume() {
-    if (!_isPaused) return;
-    _isPaused = false;
-    _update(accessor.current());
+    if (_pausedState == null) return;
+    _pausedState = null;
+    _onEvent();
   }
 
   /// Cancels the stream subscription and marks this handle as disposed.

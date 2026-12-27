@@ -19,6 +19,8 @@ not export `flutter_bloc`: import that for `BlocProvider`, `BlocBuilder` and `Em
    it reads in the initializer list or as `this.field`, because `sources` is read inside the
    super constructor.
 3. `watch(accessor)` loads. `observe(accessor)` only listens. Neither takes other arguments.
+   To follow another resource later, use a field without `final`: `unwatch(x)`, then
+   `x = watch(...)`.
 4. Bind a parameter with `at`: `watch(controller.search.at((query: 'dart')))`. Keyed resources use
    `watch(controller.lectures[id])`. Do not watch a whole keyed collection: nothing loads it.
 5. A resource without keys has one state for all parameters. Use a keyed one to show several.
