@@ -51,13 +51,25 @@ final class _SelectedBinding<R, T> implements SourceBinding<R> {
 
   final SourceBinding<T> _source;
   R Function(T data) _selector;
+  (T, R)? _latest;
+
+  /// Runs the selector once per data. A selector that builds a new list gives
+  /// the same one while the data is only refreshing, so nothing rebuilds.
+  R _select(T data) {
+    if (_latest case (final input, final output) when identical(input, data)) {
+      return output;
+    }
+    final output = _selector(data);
+    _latest = (data, output);
+    return output;
+  }
 
   @override
   Snapshot<R> get snapshot {
     final Snapshot(:state, :value) = _source.snapshot;
     return Snapshot(
-      state.select(_selector),
-      value == null ? null : (_selector(value.$1),),
+      state.select(_select),
+      value == null ? null : (_select(value.$1),),
     );
   }
 
@@ -65,6 +77,7 @@ final class _SelectedBinding<R, T> implements SourceBinding<R> {
   bool update(Accessor<R, ()> source) {
     if (source is! SelectedAccessor<R, T>) return false;
     if (!_source.update(source._source)) return false;
+    if (source._selector != _selector) _latest = null;
     _selector = source._selector;
     return true;
   }

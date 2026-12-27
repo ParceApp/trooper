@@ -340,6 +340,32 @@ void main() {
       await tester.finish(c);
     });
 
+    testWidgets('select() runs once per data, also if it builds a new list', (
+      tester,
+    ) async {
+      final builds = Counter();
+      var runs = 0;
+      await tester.show(
+        TrooperBuilder(
+          c.feed.select((feed) {
+            runs++;
+            return feed.split('');
+          }),
+          data: builds.text(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      api.gate = Completer();
+      c.feed.reload().ignore();
+      await tester.pumpAndSettle();
+      expect(c.feed.current().isRefreshing, isTrue);
+      expect(builds.count, 1);
+      expect(runs, 1);
+      api.gate!.complete();
+      await tester.pumpAndSettle();
+      await tester.finish(c);
+    });
+
     testWidgets('select() uses the closure of the latest build', (
       tester,
     ) async {
