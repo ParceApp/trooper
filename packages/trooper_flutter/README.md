@@ -290,7 +290,8 @@ Widget build(BuildContext context) => TrooperMutationBuilder(
 
 `run` never throws, and a second tap while it runs does nothing. The state belongs to this
 one widget. What loads again after a success is decided once, in the controller, with
-`invalidateOnSuccess`.
+`invalidateOnSuccess`. To reload one key instead of all, pass
+`onSuccess: (_, p) => reviews.invalidateKey(p.bookId)` to the mutation.
 
 State that never leaves the device needs no mutation. Change it with `set` or `update`:
 
