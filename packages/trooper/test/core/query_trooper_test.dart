@@ -170,8 +170,8 @@ void main() {
           ),
         );
 
-        final req1 = query.get((filter: 'active'));
-        final req2 = query.get((filter: 'archived'));
+        final req1 = query.get((filter: 'archived'));
+        final req2 = query.refresh((filter: 'archived'));
 
         completer2.complete('Archived Items');
 

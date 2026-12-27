@@ -240,7 +240,7 @@ void main() {
         reason: async.pendingTimersDebugString.join("\n"),
       );
     });
-  }, skip: 'Known issue: the retry backoff timer is not cancelled on dispose');
+  });
 
   test('controller dispose cascades with in-flight request', () async {
     final gate = Completer<String>();
