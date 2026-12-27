@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
+import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/keyed_trooper.dart';
@@ -238,45 +239,60 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
     return data;
   }
 
-  /// Purges cached and persisted data of [key] and disconnects it.
+  bool get _keepsStaleData =>
+      config.stalePolicy == StalePolicy.keepStaleWhileRevalidate;
+
+  /// Drops cached and persisted data of [key] and disconnects it.
   ///
-  /// While the key is in use, it then connects again with its last parameter.
+  /// While the key is in use, it connects again. The old data stays visible as
+  /// [DataRefreshing] until then, unless the [TrooperConfig.stalePolicy]
+  /// discards stale data.
   @override
   void invalidateKey(K key) {
     if (isDisposed) return;
-    final parameter = lastParamOf(key);
-    final connection = _connections[key];
-    final isNeeded = connection?.forget(reason: 'Stream invalidated') ?? false;
-    super.invalidateKey(key);
-    if (isNeeded && parameter != null) connectKey(key, parameter).ignore();
+    final parameter = _connections[key]?.parameterInUse;
+    purgeKey(key, keepState: _keepsStaleData && parameter != null);
+    if (parameter != null) connectKey(key, parameter).ignore();
   }
 
-  /// Purges cached and persisted data of all keys and disconnects them.
+  /// Drops cached and persisted data of all keys and disconnects them.
   ///
-  /// Keys in use then connect again with their last parameter.
+  /// Keys in use connect again, see [invalidateKey].
   @override
   void invalidate() {
-    if (isDisposed) return;
-    final parameters = Map<K, P>.of(lastParams);
-    for (final key in _forgetAll('Stream invalidated')) {
-      final parameter = parameters[key];
-      if (parameter != null) connectKey(key, parameter).ignore();
-    }
+    if (!isDisposed) _reconnect(keepState: _keepsStaleData);
+  }
+
+  void _reconnect({required bool keepState}) {
+    final parameters = {
+      for (final MapEntry(:key, value: connection) in _connections.entries)
+        key: ?connection.parameterInUse,
+    };
+    purge(keepStateOf: keepState ? parameters.keys.toSet() : const {});
+    parameters.forEach((key, parameter) => connectKey(key, parameter).ignore());
   }
 
   @internal
   @override
-  void purge() => _forgetAll('Stream purged');
+  void purgeKey(K key, {bool keepState = false}) {
+    _connections[key]?.forget(
+      reason: 'Stream invalidated',
+      keepState: keepState,
+    );
+    super.purgeKey(key, keepState: keepState);
+  }
 
-  /// Drops all data and returns the keys that are still in use.
-  List<K> _forgetAll(String reason) {
-    final needed = [
-      for (final MapEntry(:key, value: connection)
-          in _connections.entries.toList())
-        if (connection.forget(reason: reason)) key,
-    ];
-    super.purge();
-    return needed;
+  @internal
+  @override
+  void purge({Set<Object> keepStateOf = const {}}) {
+    for (final MapEntry(:key, value: connection)
+        in _connections.entries.toList()) {
+      connection.forget(
+        reason: 'Stream invalidated',
+        keepState: keepStateOf.contains(key),
+      );
+    }
+    super.purge(keepStateOf: keepStateOf);
   }
 
   void _dropConnection(K key) {
@@ -325,9 +341,8 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   @override
   FutureOr<void> recover() {
     if (isDisposed) return null;
-    for (final key in stream.activeKeys) {
-      final parameter = lastParamOf(key);
-      if (parameter != null) _connectionOf(key).recover(parameter);
+    for (final connection in _connections.values.toList()) {
+      connection.recover();
     }
   }
 
@@ -335,7 +350,7 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
     if (config.refreshAfterChangeDependencies) {
-      invalidate();
+      _reconnect(keepState: false);
     } else {
       purge();
     }
@@ -390,8 +405,11 @@ final class _KeyedStreamSource<K extends Object, T, P extends Parameter>
   QueryKey keyOf(P parameter) => _trooper.buildQueryKey(_key, parameter);
 
   @override
-  FutureOr<Stream<T>> open(P parameter, TrooperCancelToken token) =>
-      _trooper.streamFactory(_key, parameter, token);
+  FutureOr<Stream<T>> open(P parameter, TrooperCancelToken token) {
+    // A watchKey() connects without going through the trooper.
+    _trooper.recordParam(_key, parameter);
+    return _trooper.streamFactory(_key, parameter, token);
+  }
 
   @override
   FutureOr<void> onConnect(P parameter, TrooperCancelToken token) =>

@@ -230,7 +230,9 @@ final class QueryEngine<T> {
     if (!joinsRefresh || parameterChanged) {
       _show(
         request,
-        forceRefresh && staleData != null && _keepsStaleData
+        staleData != null &&
+                _keepsStaleData &&
+                (forceRefresh || _config.hasCache)
             ? DataRefreshing(
                 staleData,
                 metadata: entry?.metadata ?? shown?.metadataOrNull,

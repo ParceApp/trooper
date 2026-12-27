@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
@@ -109,6 +110,15 @@ final class StatefulStreamController<T> with LifecycleAware {
     _broadcastController.add(state);
     for (final observer in List.of(_observers)) {
       observer(state);
+    }
+  }
+
+  /// Tells observers that the shown data is out of date, while listeners keep
+  /// seeing it until it is replaced.
+  @internal
+  void notifyInvalidated() {
+    for (final observer in List.of(_observers)) {
+      observer(DataInitial<T>());
     }
   }
 

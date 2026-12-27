@@ -71,7 +71,14 @@ final class TrooperQueryQueue with LifecycleAware {
 
     // 1. Deduplication: join a request with the same parameter
     if (sameParameter != null && !forceRefresh && deduplicate) {
-      return sameParameter.future as Future<T>;
+      final running = sameParameter.future;
+      if (running is Future<T>) return running;
+      return Future.error(
+        StateError(
+          'Two queries of different types share the name "${key.name}" and a '
+          'query queue. Give each a namespace of its own.',
+        ),
+      );
     }
 
     // Callers are only forwarded to a request for the data they asked for.

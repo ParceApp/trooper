@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
+import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/stream_connection.dart';
 import 'package:trooper/src/core/trooper.dart';
@@ -192,26 +193,30 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
     return data;
   }
 
-  /// Purges cached and persisted data and disconnects from the upstream.
+  /// Drops cached and persisted data and disconnects from the upstream.
   ///
-  /// While the stream is in use, it then connects again with [lastParam].
+  /// While the stream is in use, it connects again. The old data stays visible
+  /// as [DataRefreshing] until then, unless the [TrooperConfig.stalePolicy]
+  /// discards stale data.
   @override
   void invalidate() {
     if (isDisposed) return;
-    final parameter = lastParam;
-    if (_forget('Stream invalidated') && parameter != null) {
-      connect(parameter).ignore();
-    }
+    _reconnect(
+      keepState: config.stalePolicy == StalePolicy.keepStaleWhileRevalidate,
+    );
+  }
+
+  void _reconnect({required bool keepState}) {
+    final parameter = _connection.parameterInUse;
+    purge(keepState: keepState && parameter != null);
+    if (parameter != null) connect(parameter).ignore();
   }
 
   @internal
   @override
-  void purge() => _forget('Stream purged');
-
-  bool _forget(String reason) {
-    final isNeeded = _connection.forget(reason: reason);
-    super.purge();
-    return isNeeded;
+  void purge({bool keepState = false}) {
+    _connection.forget(reason: 'Stream invalidated', keepState: keepState);
+    super.purge(keepState: keepState);
   }
 
   /// Temporarily disconnects the upstream stream (e.g. app sent to background).
@@ -233,9 +238,7 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// Reconnects the upstream stream if disconnected or in an error state.
   @override
   FutureOr<void> recover() {
-    final parameter = lastParam;
-    if (isDisposed || parameter == null) return null;
-    _connection.recover(parameter);
+    if (!isDisposed) _connection.recover();
   }
 
   /// Purges cache and re-establishes upstream connection with updated dependencies.
@@ -243,7 +246,7 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
     if (config.refreshAfterChangeDependencies) {
-      invalidate();
+      _reconnect(keepState: false);
     } else {
       purge();
     }
@@ -294,8 +297,11 @@ final class _TrooperStreamSource<T, P extends Parameter>
   QueryKey keyOf(P parameter) => _trooper.buildQueryKey(parameter);
 
   @override
-  FutureOr<Stream<T>> open(P parameter, TrooperCancelToken token) =>
-      _trooper.streamFactory(parameter, token);
+  FutureOr<Stream<T>> open(P parameter, TrooperCancelToken token) {
+    // A watch() connects without going through the trooper.
+    _trooper.recordParam(parameter);
+    return _trooper.streamFactory(parameter, token);
+  }
 
   @override
   FutureOr<void> onConnect(P parameter, TrooperCancelToken token) =>

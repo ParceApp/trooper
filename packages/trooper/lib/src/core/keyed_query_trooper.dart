@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
+import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/keyed_trooper.dart';
@@ -192,44 +193,57 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
     return data;
   }
 
-  /// Purges the cached and persisted data of [key].
+  bool get _keepsStaleData =>
+      config.stalePolicy == StalePolicy.keepStaleWhileRevalidate;
+
+  /// Drops the cached and persisted data of [key] and cancels its requests in
+  /// flight.
   ///
-  /// Requests in flight are cancelled. While someone listens to [key], it then
-  /// loads again with its last parameter.
+  /// While someone listens to [key], it loads again with its last parameter.
+  /// The old data stays visible as [DataRefreshing] until then, unless the
+  /// [TrooperConfig.stalePolicy] discards stale data.
   @override
   void invalidateKey(K key) {
     if (isDisposed) return;
     final parameter = lastParamOf(key);
-    _engine.abandon((k) => k.matchesKey(key));
-    super.invalidateKey(key);
-    if (parameter != null && stream.hasKeyListeners(key)) {
-      getKey(key, parameter).ignore();
+    if (parameter == null || !stream.hasKeyListeners(key)) {
+      purgeKey(key);
+      return;
     }
+    purgeKey(key, keepState: _keepsStaleData);
+    refreshKey(key, parameter).ignore();
   }
 
-  /// Purges the cached and persisted data of all keys.
+  /// Drops the cached and persisted data of all keys and cancels requests in
+  /// flight.
   ///
-  /// Requests in flight are cancelled. Keys that someone listens to then load
-  /// again with their last parameter.
+  /// Keys that someone listens to load again, see [invalidateKey].
   @override
   void invalidate() {
     if (isDisposed) return;
-    final parameters = Map<K, P>.of(lastParams);
-    purge();
-    _reloadWatched(parameters);
+    final watched = _watchedParameters();
+    purge(keepStateOf: _keepsStaleData ? watched.keys.toSet() : const {});
+    watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());
   }
 
-  void _reloadWatched(Map<K, P> parameters) {
-    parameters.forEach((key, parameter) {
-      if (stream.hasKeyListeners(key)) getKey(key, parameter).ignore();
-    });
+  /// The last parameters of all keys that someone listens to.
+  Map<K, P> _watchedParameters() => {
+    for (final MapEntry(:key, value: parameter) in lastParams.entries)
+      if (stream.hasKeyListeners(key)) key: parameter,
+  };
+
+  @internal
+  @override
+  void purgeKey(K key, {bool keepState = false}) {
+    _engine.abandon((k) => k.matchesKey(key));
+    super.purgeKey(key, keepState: keepState);
   }
 
   @internal
   @override
-  void purge() {
+  void purge({Set<Object> keepStateOf = const {}}) {
     _engine.abandon();
-    super.purge();
+    super.purge(keepStateOf: keepStateOf);
   }
 
   @override
@@ -268,9 +282,10 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   @override
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
-    final parameters = Map<K, P>.of(lastParams);
+    final watched = _watchedParameters();
     purge();
-    if (config.refreshAfterChangeDependencies) _reloadWatched(parameters);
+    if (!config.refreshAfterChangeDependencies) return null;
+    watched.forEach((key, parameter) => refreshKey(key, parameter).ignore());
   }
 }
 

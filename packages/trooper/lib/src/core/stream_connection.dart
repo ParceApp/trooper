@@ -133,7 +133,9 @@ final class StreamConnection<T, P extends Parameter> {
     _resumes = false;
 
     final key = _source.keyOf(parameter);
-    await _showWhileConnecting(key, parameter, token);
+    // Only waits for storage, so a synchronous source connects right away.
+    final showing = _showWhileConnecting(key, parameter, token);
+    if (showing is Future) await showing;
     if (token.isCancelled) return;
 
     if (_source.telemetry.hasListeners) {
@@ -514,8 +516,9 @@ final class StreamConnection<T, P extends Parameter> {
   }
 
   /// Connects again after an error, or if watchers have no connection.
-  void recover(P parameter) {
-    if (_resumes) return;
+  void recover() {
+    final parameter = _parameter;
+    if (parameter == null || _resumes) return;
     final isError = _source.state.isError;
     if (isConnected && isError) _close(reason: 'Stream reconnected');
     if (isError || (!isConnected && (hasWatchers || _source.keepAlive))) {
@@ -523,18 +526,25 @@ final class StreamConnection<T, P extends Parameter> {
     }
   }
 
-  /// Closes the connection and forgets all data.
+  /// The parameter to connect with again after [forget], or `null` if nobody
+  /// uses the connection.
+  P? get parameterInUse {
+    final isInUse =
+        hasWatchers || (isConnected && !_isOpenedByRead) || _source.keepAlive;
+    return isInUse && !_resumes ? _parameter : null;
+  }
+
+  /// Closes the connection and drops its data.
   ///
-  /// Returns whether it should be opened again for those who still use it.
-  bool forget({required String reason}) {
-    final isNeeded =
-        !_resumes &&
-        (hasWatchers || (isConnected && !_isOpenedByRead) || _source.keepAlive);
+  /// With [keepState] the visible data stays until the next connection
+  /// replaces it.
+  void forget({required String reason, bool keepState = false}) {
     _forgotten++;
-    _lastData = null;
-    _shownParameter = null;
+    if (!keepState) {
+      _lastData = null;
+      _shownParameter = null;
+    }
     _close(reason: reason, endLoading: false);
-    return isNeeded;
   }
 
   /// Closes the connection for good. The visible state stays as it is.

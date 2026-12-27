@@ -138,10 +138,10 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   Map<K, T> get currentDataMap {
     final result = <K, T>{};
     for (final entry in _controllers.entries) {
-      final data = entry.value.currentData;
-      if (data != null) {
-        result[entry.key] = data;
-      }
+      final state = entry.value.currentState;
+      final data = state.dataOrNull;
+      // Loaded data may be null itself.
+      if (state.isLoaded || data != null) result[entry.key] = data as T;
     }
     return Map.unmodifiable(result);
   }
@@ -248,7 +248,13 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Convenience method to emit a [DataInitial] state for [key].
   void emitInitial(K key) => emit(key, DataInitial<T>());
 
+  /// See [StatefulStreamController.notifyInvalidated].
+  @internal
+  void notifyInvalidated(K key) => _controllers[key]?.notifyInvalidated();
+
   /// Removes [key] from tracking, closes its isolated stream, and notifies aggregate listeners.
+  ///
+  /// While someone listens to [key], it stays and returns to [DataInitial].
   Future<void> removeKey(K key) async {
     if (_isClosed) return;
     if (hasKeyListeners(key)) return emitInitial(key);
@@ -260,7 +266,9 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
     }
   }
 
-  /// Clears all tracked keys, resets the collection to empty, and awaits closing of all child streams.
+  /// Removes all keys and closes their streams.
+  ///
+  /// Keys that someone listens to stay and return to [DataInitial].
   Future<void> clearAll() async {
     if (_isClosed) return;
     final unwatched = [

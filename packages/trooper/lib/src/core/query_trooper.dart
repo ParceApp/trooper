@@ -3,6 +3,7 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
+import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/query_engine.dart';
 import 'package:trooper/src/core/trooper.dart';
@@ -106,25 +107,28 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
     return data;
   }
 
-  /// Purges the cached and persisted data of this query.
+  /// Drops the cached and persisted data of this query and cancels requests in
+  /// flight.
   ///
-  /// Requests in flight are cancelled. While someone listens to [stream], the
-  /// query then loads again with [lastParam].
+  /// While someone listens to [stream], the query loads again with [lastParam].
+  /// The old data stays visible as [DataRefreshing] until then, unless the
+  /// [TrooperConfig.stalePolicy] discards stale data.
   @override
   void invalidate() {
     if (isDisposed) return;
     final parameter = lastParam;
-    purge();
-    if (parameter != null && streamController.hasListeners) {
-      get(parameter).ignore();
-    }
+    if (parameter == null || !streamController.hasListeners) return purge();
+    purge(
+      keepState: config.stalePolicy == StalePolicy.keepStaleWhileRevalidate,
+    );
+    refresh(parameter).ignore();
   }
 
   @internal
   @override
-  void purge() {
+  void purge({bool keepState = false}) {
     _engine.abandon();
-    super.purge();
+    super.purge(keepState: keepState);
   }
 
   @override

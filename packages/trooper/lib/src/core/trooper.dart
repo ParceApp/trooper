@@ -191,13 +191,19 @@ abstract base class Trooper<T, P extends Parameter>
   }
 
   /// Drops all cached and persisted data without loading it again.
+  ///
+  /// With [keepState] the visible state stays until a reload replaces it.
   @internal
-  void purge() {
+  void purge({bool keepState = false}) {
     queryQueue.cancelNamespace(namespace);
     cache.removeName(namespace);
     purgeStorage();
-    _lastParam = null;
-    streamController.emitInitial();
+    if (keepState) {
+      streamController.notifyInvalidated();
+    } else {
+      _lastParam = null;
+      streamController.emitInitial();
+    }
     if (telemetry.hasListeners) {
       telemetry.emit(CacheInvalidatedEvent(QueryKey(namespace, const ())));
     }
