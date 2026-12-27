@@ -14,4 +14,5 @@ for pkg in trooper trooper_bloc; do
   # The extractor records the path of a temporary copy; make it reproducible.
   sed -i.bak -E "s#\"packagePath\": \"[^\"]*\"#\"packagePath\": \"packages/$pkg\"#" "$out"
   rm "$out.bak"
+  dart run tool/api/sort.dart "$out"
 done
