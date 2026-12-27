@@ -65,7 +65,7 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   KeyedStreamTrooper({
     required super.namespace,
     required this.streamFactory,
-    this.persist = Persistence.none,
+    Persistence<T> this.persist = Persistence.none,
     this.onConnect,
     this.onRefresh,
     this.onDisconnect,
@@ -114,9 +114,9 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   /// Factory creating the upstream [Stream] for a given key.
   final KeyedStreamFactory<K, T, P> streamFactory;
 
-  /// Where and how the data is persisted, by default [Persistence.none].
+  @internal
   @override
-  final Persistence<T> persist;
+  final PersistenceOf<Function> persist;
 
   /// The codec of [persist], or `null` if the data is not persisted.
   @internal

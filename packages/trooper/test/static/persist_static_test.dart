@@ -28,6 +28,14 @@ class Plain {
   Map<String, dynamic> toJson() => {};
 }
 
+/// Does not name itself.
+class Raw implements Persistable {
+  Raw();
+  factory Raw.fromJson(Map<String, dynamic> json) => Raw();
+  @override
+  Map<String, dynamic> toJson() => {};
+}
+
 class NoFromJson implements Persistable<NoFromJson> {
   @override
   Map<String, dynamic> toJson() => {};
@@ -67,6 +75,11 @@ class App extends TrooperController {
   late final j = local<Map<String, List<User>>, ()>(namespace: 'j', initialValue: {}, persist: .to(storage, .map(keyCodec: .string, valueCodec: .list(.model(User.fromJson)))));
   late final k = local<int, ()>(namespace: 'k', initialValue: 0, persist: .none);
   late final l = local<int, ()>(namespace: 'l', initialValue: 0);
+  late final m = local<List<int?>, ()>(namespace: 'm', initialValue: [], persist: .to(storage, .list(.integer)));
+  late final n = local<int, ()>(namespace: 'n', initialValue: 0, persist: 1 > 2 ? .none : storage.integer);
+  Persistence<User> get users => storage.json(User.fromJson);
+  late final o = local<User, ()>(namespace: 'o', initialValue: User(1), persist: users);
+  late final p = local(namespace: 'p', initialValue: User(1), persist: users);
 }
 void main() {}
 '''),
@@ -80,6 +93,7 @@ class NoToJson implements Persistable<NoToJson> {} // error: Missing concrete im
 final a = state<Plain>(Plain(), persist: storage.json(Plain.fromJson)); // error: 'Persistable<Plain> Function(
 final b = state(NoFromJson(), persist: storage.json(NoFromJson.fromJson)); // error: 'fromJson' isn't defined for the type 'NoFromJson'
 final c = state<Auth>(LoggedOut(), persist: storage.json(LoggedIn.fromJson)); // error: 'Persistable<Auth> Function(
+final d = state<Raw>(Raw(), persist: storage.json(Raw.fromJson)); // error: 'Persistable<Raw> Function(
 void main() {}
 '''),
   );
@@ -90,7 +104,7 @@ void main() {}
 $_prelude
 final a = state(User(1), persist: storage.json()); // error: 1 positional argument expected
 final b = state(User(1), persist: storage); // error: can't be assigned to the parameter type 'Persistence<User>'
-final c = state<User>(User(1), persist: storage.string); // error: 'Persistence<String>' can't be assigned
+final c = state<User>(User(1), persist: storage.string); // error: 'StoredAs<String>' can't be assigned to the parameter type 'Persistence<User>'
 final d = state<List<User>>([], persist: storage.json(User.fromJson)); // error: 'Persistable<List<User>> Function(
 final e = state(User(1), persist: storage.jsonWith(fromJson: User.fromJson)); // error: 'toJson' is required
 void main() {}
@@ -102,7 +116,7 @@ void main() {}
     () => expectStaticErrors('''
 $_prelude
 final a = state(User(1), persist: noStorage.json(User.fromJson)); // error: can be 'null'
-final b = state(User(1), persist: noStorage?.json(User.fromJson)); // error: 'Persistence<User>?' can't be assigned
+final b = state(User(1), persist: noStorage?.json(User.fromJson)); // error: 'StoredAs<User>?' can't be assigned
 final c = state(User(1), persist: .to(.model(User.fromJson))); // error: 2 positional arguments expected
 void main() {}
 '''),

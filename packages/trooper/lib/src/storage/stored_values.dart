@@ -111,7 +111,7 @@ final class StoredValues<T> {
       );
       _owner.writeStored(storage, key, envelope.encode(), stopwatch: stopwatch);
     } catch (error, stackTrace) {
-      _owner.reportPersistenceError(
+      _owner.reportMistake(
         key,
         error,
         stackTrace,

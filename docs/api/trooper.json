@@ -5304,7 +5304,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             },
                             {
@@ -5738,7 +5738,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/keyed_local_trooper.dart"
                             },
                             {
@@ -6598,7 +6598,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<Object?>",
+                        "typeName": "PersistenceOf<Function>",
                         "name": "persist",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -6729,7 +6729,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/keyed_query_trooper.dart"
                             },
                             {
@@ -7168,7 +7168,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/keyed_query_trooper.dart"
                             },
                             {
@@ -7755,7 +7755,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<Object?>",
+                        "typeName": "PersistenceOf<Function>",
                         "name": "persist",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -8096,7 +8096,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/keyed_stream_trooper.dart"
                             },
                             {
@@ -8452,7 +8452,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/keyed_stream_trooper.dart"
                             },
                             {
@@ -9108,7 +9108,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<Object?>",
+                        "typeName": "PersistenceOf<Function>",
                         "name": "persist",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -9845,7 +9845,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<Object?>",
+                        "typeName": "PersistenceOf<Function>",
                         "name": "persist",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -10921,7 +10921,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/local_trooper.dart"
                             },
                             {
@@ -11324,7 +11324,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<Object?>",
+                        "typeName": "PersistenceOf<Function>",
                         "name": "persist",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11406,7 +11406,7 @@
                         "relativePath": "lib/src/storage/persistence.dart"
                     },
                     {
-                        "returnTypeName": "Persistence<T>",
+                        "returnTypeName": "PersistenceOf<T Function(T?)>",
                         "name": "enumeration",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11430,7 +11430,7 @@
                         "relativePath": "lib/src/storage/persistence.dart"
                     },
                     {
-                        "returnTypeName": "Persistence<T>",
+                        "returnTypeName": "PersistenceOf<T Function(T?)>",
                         "name": "json",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11454,7 +11454,7 @@
                         "relativePath": "lib/src/storage/persistence.dart"
                     },
                     {
-                        "returnTypeName": "Persistence<List<T>>",
+                        "returnTypeName": "PersistenceOf<List<T> Function(List<T>?)>",
                         "name": "jsonList",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11478,7 +11478,7 @@
                         "relativePath": "lib/src/storage/persistence.dart"
                     },
                     {
-                        "returnTypeName": "Persistence<Map<String, T>>",
+                        "returnTypeName": "PersistenceOf<Map<String, T> Function(Map<String, T>?)>",
                         "name": "jsonMap",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11502,7 +11502,7 @@
                         "relativePath": "lib/src/storage/persistence.dart"
                     },
                     {
-                        "returnTypeName": "Persistence<T>",
+                        "returnTypeName": "PersistenceOf<T Function(T?)>",
                         "name": "jsonWith",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11537,7 +11537,7 @@
                 ],
                 "fieldDeclarations": [
                     {
-                        "typeName": "Persistence<bool>",
+                        "typeName": "PersistenceOf<bool Function(bool?)>",
                         "name": "boolean",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11548,7 +11548,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<DateTime>",
+                        "typeName": "PersistenceOf<DateTime Function(DateTime?)>",
                         "name": "dateTime",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11559,7 +11559,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<double>",
+                        "typeName": "PersistenceOf<double Function(double?)>",
                         "name": "doublePrecision",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11570,7 +11570,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<int>",
+                        "typeName": "PersistenceOf<int Function(int?)>",
                         "name": "integer",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11581,7 +11581,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<String>",
+                        "typeName": "PersistenceOf<String Function(String?)>",
                         "name": "string",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -11640,91 +11640,6 @@
                     "trooper.dart"
                 ],
                 "relativePath": "lib/src/storage/persistable.dart"
-            },
-            {
-                "name": "Persistence",
-                "isDeprecated": false,
-                "isExperimental": false,
-                "isSealed": false,
-                "isRequired": false,
-                "typeParameterNames": [
-                    "T"
-                ],
-                "superTypeNames": [
-                    "Object"
-                ],
-                "executableDeclarations": [
-                    {
-                        "returnTypeName": "Persistence<T>",
-                        "name": "to",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "storage",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "StorageBackend",
-                                "relativePath": "lib/src/storage/persistence.dart"
-                            },
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "codec",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "TrooperCodec<T>",
-                                "relativePath": "lib/src/storage/persistence.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "constructor",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/storage/persistence.dart"
-                    }
-                ],
-                "fieldDeclarations": [
-                    {
-                        "typeName": "TrooperCodec<T>?",
-                        "name": "codec",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/storage/persistence.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "Persistence<Never>",
-                        "name": "none",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": true,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/storage/persistence.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "StorageBackend?",
-                        "name": "storage",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/storage/persistence.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    }
-                ],
-                "entryPoints": [
-                    "trooper.dart"
-                ],
-                "relativePath": "lib/src/storage/persistence.dart"
             },
             {
                 "name": "PersistenceErrorEvent",
@@ -11860,6 +11775,71 @@
                 "relativePath": "lib/src/telemetry/trooper_event.dart"
             },
             {
+                "name": "PersistenceOf",
+                "isDeprecated": false,
+                "isExperimental": false,
+                "isSealed": false,
+                "isRequired": false,
+                "typeParameterNames": [
+                    "F"
+                ],
+                "superTypeNames": [
+                    "Object"
+                ],
+                "executableDeclarations": [
+                    {
+                        "returnTypeName": "PersistenceOf<T Function(T?)>",
+                        "name": "to",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "storage",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StorageBackend",
+                                "relativePath": "lib/src/storage/persistence.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "codec",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "TrooperCodec<T>",
+                                "relativePath": "lib/src/storage/persistence.dart"
+                            }
+                        ],
+                        "typeParameterNames": [
+                            "T"
+                        ],
+                        "type": "method",
+                        "isStatic": true,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/persistence.dart"
+                    }
+                ],
+                "fieldDeclarations": [
+                    {
+                        "typeName": "PersistenceOf<Never Function(Object?)>",
+                        "name": "none",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": true,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/persistence.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    }
+                ],
+                "entryPoints": [
+                    "trooper.dart"
+                ],
+                "relativePath": "lib/src/storage/persistence.dart"
+            },
+            {
                 "name": "QueryConflictPolicy",
                 "isDeprecated": false,
                 "isExperimental": false,
@@ -11971,7 +11951,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/query_trooper.dart"
                             },
                             {
@@ -12159,7 +12139,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/query_trooper.dart"
                             },
                             {
@@ -12445,7 +12425,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<Object?>",
+                        "typeName": "PersistenceOf<Function>",
                         "name": "persist",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -14573,7 +14553,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/stream_trooper.dart"
                             },
                             {
@@ -14769,7 +14749,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/core/stream_trooper.dart"
                             },
                             {
@@ -15164,7 +15144,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<Object?>",
+                        "typeName": "PersistenceOf<Function>",
                         "name": "persist",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -15779,7 +15759,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Persistence<Object?>",
+                        "typeName": "PersistenceOf<Function>",
                         "name": "persist",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -16888,7 +16868,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17056,7 +17036,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17216,7 +17196,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17305,7 +17285,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17394,7 +17374,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17519,7 +17499,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -17670,7 +17650,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -18016,7 +17996,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -18155,7 +18135,7 @@
                                 "name": "persist",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Persistence<T>",
+                                "typeName": "PersistenceOf<T? Function(T)>",
                                 "relativePath": "lib/src/controller/trooper_controller.dart"
                             },
                             {
@@ -19957,6 +19937,26 @@
                     "trooper.dart"
                 ],
                 "relativePath": "lib/src/storage/persistable.dart"
+            },
+            {
+                "name": "Persistence",
+                "aliasedTypeName": "PersistenceOf<T? Function(T)>",
+                "isDeprecated": false,
+                "isExperimental": false,
+                "entryPoints": [
+                    "trooper.dart"
+                ],
+                "relativePath": "lib/src/storage/persistence.dart"
+            },
+            {
+                "name": "StoredAs",
+                "aliasedTypeName": "PersistenceOf<T Function(T?)>",
+                "isDeprecated": false,
+                "isExperimental": false,
+                "entryPoints": [
+                    "trooper.dart"
+                ],
+                "relativePath": "lib/src/storage/persistence.dart"
             },
             {
                 "name": "StreamFactory",

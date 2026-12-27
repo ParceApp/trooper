@@ -91,14 +91,21 @@ abstract final class TrooperCodec<T> extends Codec<T, String> {
   static const TrooperCodec<bool> boolean = _BoolCodec();
 
   /// Codec serializing [DateTime] values to and from ISO-8601 strings.
+  ///
+  /// Keeps the moment if the time zone of the device changes, and whether the
+  /// value is in UTC.
   static const TrooperCodec<DateTime> dateTime = _DateTimeCodec();
 
   /// Codec for a model that implements [Persistable], as JSON.
+  ///
+  /// Debug builds restore every value once while encoding it. A model that loses
+  /// data then fails when it is stored, and not after a restart.
   static TrooperCodec<T> model<T extends Object>(
     Persistable<T> Function(Map<String, dynamic> json) fromJson,
   ) => _JsonCodec<T>(
     fromJson: (json) => fromJson(json) as T,
     toJson: (value) => (value as Persistable<T>).toJson(),
+    isLossless: true,
   );
 
   /// Codec for any other type with a JSON representation.
@@ -123,18 +130,30 @@ abstract final class TrooperCodec<T> extends Codec<T, String> {
 
   /// Codec for a [List] whose elements are encoded with [itemCodec].
   static TrooperCodec<List<T>> list<T>(TrooperCodec<T> itemCodec) =>
-      _ListCodec<T>(itemCodec);
+      _ListCodec<T>(itemCodec.orNull<T>());
 
   /// Codec for a [Map] whose keys and values are encoded with [keyCodec] and
   /// [valueCodec].
   static TrooperCodec<Map<K, V>> map<K, V>({
     required TrooperCodec<K> keyCodec,
     required TrooperCodec<V> valueCodec,
-  }) => _MapCodec<K, V>(keyCodec: keyCodec, valueCodec: valueCodec);
+  }) => _MapCodec<K, V>(
+    keyCodec: keyCodec.orNull<K>(),
+    valueCodec: valueCodec.orNull<V>(),
+  );
 
-  /// This codec for the nullable type [S], which also encodes `null`.
+  /// This codec for type [S]. If [S] is nullable, it also encodes `null`.
   @internal
-  TrooperCodec<S> orNull<S>() => _NullableCodec<S>(this as TrooperCodec<S>);
+  TrooperCodec<S> orNull<S>() {
+    final codec = this as TrooperCodec<S>;
+    return null is S ? _NullableCodec<S>(codec) : codec;
+  }
+
+  /// What a [list] or [map] stores for an item: its encoded string, or JSON if
+  /// the item has it.
+  Object? _toItem(T value) => encode(value);
+
+  T _fromItem(Object? item) => decode(item as String);
 }
 
 final class _FunctionalConverter<S, T> extends Converter<S, T> {
@@ -210,7 +229,7 @@ final class _BoolCodec extends TrooperCodec<bool> {
       const _FunctionalConverter(_stringToBool);
 
   static String _boolToString(bool b) => b ? 'true' : 'false';
-  static bool _stringToBool(String s) => s == 'true';
+  static bool _stringToBool(String s) => bool.parse(s);
 }
 
 final class _DateTimeCodec extends TrooperCodec<DateTime> {
@@ -222,24 +241,79 @@ final class _DateTimeCodec extends TrooperCodec<DateTime> {
 
   @override
   Converter<String, DateTime> get decoder =>
-      const _FunctionalConverter(DateTime.parse);
+      const _FunctionalConverter(_stringToDt);
 
-  static String _dtToString(DateTime dt) => dt.toIso8601String();
+  // 'Z' marks a value in UTC, '+00:00' a local one.
+  static String _dtToString(DateTime dt) {
+    final utc = dt.toUtc().toIso8601String();
+    return dt.isUtc ? utc : utc.replaceFirst('Z', '+00:00');
+  }
+
+  static DateTime _stringToDt(String text) {
+    final parsed = DateTime.parse(text);
+    return text.endsWith('Z') ? parsed : parsed.toLocal();
+  }
 }
 
 final class _JsonCodec<T> extends TrooperCodec<T> {
-  const _JsonCodec({required this.fromJson, required this.toJson}) : super._();
+  const _JsonCodec({
+    required this.fromJson,
+    required this.toJson,
+    this.isLossless = false,
+  }) : super._();
   final T Function(Map<String, dynamic> json) fromJson;
   final Map<String, dynamic> Function(T value) toJson;
 
-  @override
-  Converter<T, String> get encoder =>
-      _FunctionalConverter((v) => jsonEncode(toJson(v)));
+  /// Whether a restored value must have the same JSON as the stored one.
+  final bool isLossless;
 
   @override
-  Converter<String, T> get decoder => _FunctionalConverter(
-    (s) => fromJson(jsonDecode(s) as Map<String, dynamic>),
-  );
+  Converter<T, String> get encoder =>
+      _FunctionalConverter((value) => jsonEncode(_toItem(value)));
+
+  @override
+  Converter<String, T> get decoder =>
+      _FunctionalConverter((text) => _fromItem(jsonDecode(text)));
+
+  @override
+  Map<String, dynamic> _toItem(T value) {
+    final json = toJson(value);
+    assert(_canRestore(json));
+    return json;
+  }
+
+  @override
+  T _fromItem(Object? item) =>
+      item is String ? decode(item) : fromJson(item! as Map<String, dynamic>);
+
+  bool _canRestore(Map<String, dynamic> json) {
+    final stored = jsonDecode(jsonEncode(json)) as Map<String, dynamic>;
+    final Map<String, dynamic> restored;
+    try {
+      restored = toJson(fromJson({...stored}));
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        TrooperCodecException(
+          '$T.fromJson() cannot read what $T.toJson() returns: $error',
+          error: error,
+          stackTrace: stackTrace,
+        ),
+        stackTrace,
+      );
+    }
+    if (!isLossless) return true;
+
+    final lost = [
+      for (final field in {...stored.keys, ...restored.keys})
+        if (jsonEncode(stored[field]) != jsonEncode(restored[field])) field,
+    ];
+    if (lost.isEmpty) return true;
+    throw TrooperCodecException(
+      '$T changes when it is stored and restored. Check $lost in fromJson() and '
+      'toJson(). If $T is a sealed class, pass its own fromJson and not that of '
+      'one case.',
+    );
+  }
 }
 
 final class _ListCodec<T> extends TrooperCodec<List<T>> {
@@ -247,16 +321,22 @@ final class _ListCodec<T> extends TrooperCodec<List<T>> {
   final TrooperCodec<T> itemCodec;
 
   @override
-  Converter<List<T>, String> get encoder => _FunctionalConverter(
-    (list) => jsonEncode(list.map(itemCodec.encode).toList()),
-  );
+  Converter<List<T>, String> get encoder =>
+      _FunctionalConverter((list) => jsonEncode(_toItem(list)));
 
   @override
-  Converter<String, List<T>> get decoder => _FunctionalConverter(
-    (str) => (jsonDecode(str) as List<dynamic>)
-        .map((e) => itemCodec.decode(e as String))
-        .toList(),
-  );
+  Converter<String, List<T>> get decoder =>
+      _FunctionalConverter((text) => _fromItem(jsonDecode(text)));
+
+  @override
+  List<Object?> _toItem(List<T> value) => [
+    for (final item in value) itemCodec._toItem(item),
+  ];
+
+  @override
+  List<T> _fromItem(Object? item) => item is String
+      ? decode(item)
+      : [for (final e in item! as List) itemCodec._fromItem(e)];
 }
 
 final class _MapCodec<K, V> extends TrooperCodec<Map<K, V>> {
@@ -266,25 +346,27 @@ final class _MapCodec<K, V> extends TrooperCodec<Map<K, V>> {
   final TrooperCodec<V> valueCodec;
 
   @override
-  Converter<Map<K, V>, String> get encoder => _FunctionalConverter((map) {
-    final encoded = <String, String>{};
-    for (final entry in map.entries) {
-      encoded[keyCodec.encode(entry.key)] = valueCodec.encode(entry.value);
-    }
-    return jsonEncode(encoded);
-  });
+  Converter<Map<K, V>, String> get encoder =>
+      _FunctionalConverter((map) => jsonEncode(_toItem(map)));
 
   @override
-  Converter<String, Map<K, V>> get decoder => _FunctionalConverter((str) {
-    final decoded = jsonDecode(str) as Map<String, dynamic>;
-    final result = <K, V>{};
-    for (final entry in decoded.entries) {
-      result[keyCodec.decode(entry.key)] = valueCodec.decode(
-        entry.value as String,
-      );
-    }
-    return result;
-  });
+  Converter<String, Map<K, V>> get decoder =>
+      _FunctionalConverter((text) => _fromItem(jsonDecode(text)));
+
+  @override
+  Map<String, Object?> _toItem(Map<K, V> value) => {
+    for (final MapEntry(:key, :value) in value.entries)
+      keyCodec.encode(key): valueCodec._toItem(value),
+  };
+
+  @override
+  Map<K, V> _fromItem(Object? item) => item is String
+      ? decode(item)
+      : {
+          for (final MapEntry(:key, :value)
+              in (item! as Map<String, dynamic>).entries)
+            keyCodec.decode(key): valueCodec._fromItem(value),
+        };
 }
 
 /// Adds `null` to the values of [inner].
@@ -311,4 +393,10 @@ final class _NullableCodec<T> extends TrooperCodec<T> {
       encoded.startsWith(_marker) ? encoded.substring(1) : encoded,
     );
   });
+
+  @override
+  Object? _toItem(T value) => value == null ? null : inner._toItem(value);
+
+  @override
+  T _fromItem(Object? item) => item == null ? null as T : inner._fromItem(item);
 }

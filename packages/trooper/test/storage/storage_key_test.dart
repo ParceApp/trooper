@@ -1,6 +1,8 @@
 import 'package:test/test.dart';
 import 'package:trooper/trooper.dart';
 
+import '../stress/stress_support.dart';
+
 class _Opaque {
   const _Opaque(this.id);
   final String id;
@@ -12,6 +14,15 @@ class _Named {
   @override
   String toString() => 'Named($id)';
 }
+
+/// Like a class of package:equatable in a release build.
+class _OnlyType {
+  const _OnlyType();
+  @override
+  String toString() => '$runtimeType';
+}
+
+enum _Mode { dark }
 
 void main() {
   group('QueryKey.storageKey', () {
@@ -78,6 +89,40 @@ void main() {
         isFalse,
       );
     });
+
+    test('flags a toString that shows only the class name', () {
+      bool isStable(Record parameter) =>
+          QueryKey('n', parameter).hasStableStorageKey;
+
+      expect(isStable((const _OnlyType(),)), isFalse);
+      expect(isStable((filter: const _OnlyType())), isFalse);
+      expect(isStable((page: 1, filter: const _OnlyType())), isFalse);
+      expect(isStable((filters: const [_OnlyType()])), isFalse);
+      expect(isStable((1, 2, 3, const _OnlyType())), isFalse);
+
+      expect(isStable((filter: const _Named('A'))), isTrue);
+      expect(isStable((sort: 'name', name: 'sort')), isTrue);
+      expect(isStable((type: 'String', id: 'int')), isTrue);
+      expect(isStable((mode: _Mode.dark, at: DateTime(2026))), isTrue);
+      expect(isStable(("Instance of 'x'",)), isTrue);
+      expect(isStable((ids: const [1, 2], tag: null)), isTrue);
+    });
+
+    test('tells null fields from the text "null"', () {
+      String keyOf(Record parameter) => QueryKey('n', parameter).storageKey;
+
+      expect(keyOf((a: null, b: 'null')), isNot(keyOf((a: 'null', b: null))));
+      expect(keyOf((a: 'x', b: 'y')), 'trooper:1:n:(a%3A%20x%2C%20b%3A%20y)');
+    });
+
+    test('flags a text that looks like another named field', () {
+      bool isStable(Record parameter) =>
+          QueryKey('n', parameter).hasStableStorageKey;
+
+      expect(isStable((a: '1, b: 2', b: '3')), isFalse);
+      expect(isStable((a: '1, c: 2', b: '3')), isTrue);
+      expect(isStable((a: (b: 1, c: 2), c: 3)), isTrue);
+    });
   });
 
   group('L2 persistence by parameter', () {
@@ -134,12 +179,14 @@ void main() {
         persist: storage.string,
         telemetry: hub,
       );
-      await q.get((f: const _Opaque('A')));
-      await q.get((f: const _Opaque('B')));
-      await pumpEventQueue();
+      final uncaught = await uncaughtErrorsOf(() async {
+        await q.get((f: const _Opaque('A')));
+        await q.get((f: const _Opaque('B')));
+      });
       expect(storage.count, 0);
       expect(events, hasLength(1));
       expect(events.single.error, isA<TrooperStorageException>());
+      expect(uncaught, [events.single.error], reason: 'seen in debug builds');
       await q.dispose();
     });
   });

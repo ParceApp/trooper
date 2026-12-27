@@ -78,7 +78,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     super.config,
     super.cache,
     super.sideEffects,
-    this.persist = Persistence.none,
+    Persistence<T> this.persist = Persistence.none,
     super.queryQueue,
     super.telemetry,
   }) {
@@ -88,9 +88,9 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// Function generating baseline initial value for any given key.
   final T Function(K key) initialValueFactory;
 
-  /// Where and how the data is persisted, by default [Persistence.none].
+  @internal
   @override
-  final Persistence<T> persist;
+  final PersistenceOf<Function> persist;
 
   /// The codec of [persist], or `null` if the data is not persisted.
   @internal
@@ -102,16 +102,15 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     keepUnreadable: true,
   );
 
-  final Set<K> _hydratedKeys = {};
+  /// The value of every key and parameter that was set or read from storage.
+  /// Invalidating a key drops its map, so that a read still running notices it.
+  final Map<K, Map<P, T>> _values = {};
 
-  /// One token per key whose reads have not been invalidated. Invalidating drops
-  /// the token, so a read that remembers it can tell it is out of date, even if
-  /// the key was set first and [_hydratedKeys] no longer shows that.
-  final Map<K, Object> _hydrationTokens = {};
-
-  /// Whether hydration of [key] from L2 storage is over, because a read finished
-  /// or because [setKey] replaced its state first.
-  bool isHydratedKey(K key) => _hydratedKeys.contains(key);
+  /// Whether hydration of [key] from L2 storage is over for its last used
+  /// parameter, because a read finished or because [setKey] replaced its state
+  /// first.
+  bool isHydratedKey(K key) =>
+      _values[key]?.containsKey(lastParamOf(key)) ?? false;
 
   /// Returns the baseline initial value for [key].
   T initialValueOf(K key) => initialValueFactory(key);
@@ -144,9 +143,11 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
 
   /// Sets [value] for [key] in memory and awaits asynchronous persistence to [StorageBackend],
   /// throwing a [TrooperStorageException] if writing to persistent storage fails
-  /// or a [TrooperCodecException] if the codec cannot encode [value].
+  /// or is not possible for [key] (see [QueryKey.hasStableStorageKey]), or a
+  /// [TrooperCodecException] if the codec cannot encode [value].
   Future<T> setKeyAsync(K key, T value, P parameter) async {
     final qKey = _apply(key, value, parameter);
+    ensureStorable(qKey);
     final entry = encodeLocalState(qKey, codec, value);
     if (entry != null) await writeStoredAsync(storageFor(qKey)!, qKey, entry);
     return value;
@@ -156,7 +157,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   /// under.
   QueryKey _apply(K key, T value, P parameter) {
     ensureNotDisposed('setKey');
-    _hydratedKeys.add(key);
+    (_values[key] ??= {})[parameter] = value;
     recordParam(key, parameter);
     final qKey = buildQueryKey(key, parameter);
 
@@ -178,21 +179,21 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     return qKey;
   }
 
-  /// The current value of [key], or its initial value if there is none. Unlike
-  /// [currentKeyData], this tells a `null` value from a missing one.
-  T _valueOf(K key) => switch (stream.stateOf(key)) {
-    DataLoaded(:final data) => data,
+  /// The value of [key] and [parameter], or the initial value of [key] if it has
+  /// none yet.
+  T _valueOf(K key, P parameter) => switch (_values[key]) {
+    final values? when values.containsKey(parameter) => values[parameter] as T,
     _ => initialValueFactory(key),
   };
 
   /// Updates the state for [key] by applying [transform] to its current value
-  /// and returns the updated value.
+  /// for [parameter] and returns the updated value.
   ///
   /// Before hydration the current value is not yet the persisted one, and the
   /// result replaces it as described on [setKey]. Await [getKey] first to
   /// transform persisted state.
   T updateKey(K key, T Function(T current) transform, P parameter) =>
-      setKey(key, transform(_valueOf(key)), parameter);
+      setKey(key, transform(_valueOf(key, parameter)), parameter);
 
   /// Resets the state for [key] back to its initial value, deletes persistent storage,
   /// and returns the initial value.
@@ -290,15 +291,18 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
 
   /// Reads the value for [key], returning cached data if fresh, hydrating from L2
   /// storage if configured, or falling back to [initialValueFactory].
+  ///
+  /// Every parameter has its own value. The stream of [key] shows that of the
+  /// last used one.
   Future<T> getKey(K key, P parameter, {bool forceRefresh = false}) async {
     ensureNotDisposed('getKey');
+    final isOtherParameter = isParamChanged(key, parameter);
     recordParam(key, parameter);
     final qKey = buildQueryKey(key, parameter);
 
     // Until the key is hydrated, L1 can hold the initial value [watchKey]
     // showed, which must not hide the persisted one.
-    final awaitsHydration =
-        !_hydratedKeys.contains(key) && _stored.isEnabledFor(qKey);
+    final awaitsHydration = !isHydratedKey(key) && _stored.isEnabledFor(qKey);
 
     // 1. Check L1 Memory Cache (local state is always kept in memory)
     if (!forceRefresh && !awaitsHydration) {
@@ -314,23 +318,33 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
       }
     }
 
+    if (isOtherParameter) {
+      stream.emitData(
+        key,
+        _valueOf(key, parameter),
+        metadata: DataMetadata.now(source: DataSource.local),
+      );
+    }
+
     // 2. Hydrate from L2 Storage if configured and not yet hydrated
     if (awaitsHydration) {
-      final token = _hydrationTokens.putIfAbsent(key, Object.new);
-      // Whatever this read would apply or delete is out of date once the key
+      final values = _values[key] ??= {};
+      // Whatever this read would apply or delete is out of date once the value
       // has moved on while it ran.
       bool isCurrent() =>
-          !_hydratedKeys.contains(key) &&
-          !isDisposed &&
-          identical(_hydrationTokens[key], token);
+          identical(values, _values[key]) &&
+          !values.containsKey(parameter) &&
+          !isDisposed;
 
       final stored = await _stored.restore(
         qKey,
         isCurrent: isCurrent,
         allowExpired: true,
       );
-      if (!isCurrent()) return _valueOf(key);
-      _hydratedKeys.add(key);
+      if (!isCurrent()) return _valueOf(key, parameter);
+      values[parameter] = stored == null
+          ? initialValueFactory(key)
+          : stored.data;
       if (stored != null) {
         cache.putEntry(qKey, stored);
         if (telemetry.hasListeners) {
@@ -338,7 +352,9 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
             CacheHitEvent(qKey, isFresh: true, metadata: stored.metadata),
           );
         }
-        stream.emitData(key, stored.data, metadata: stored.metadata);
+        if (parameter == lastParamOf(key)) {
+          stream.emitData(key, stored.data, metadata: stored.metadata);
+        }
         runSideEffect(
           () => sideEffects?.onData?.call(key, stored.data, parameter),
         );
@@ -360,7 +376,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
       return initial;
     }
 
-    return _valueOf(key);
+    return _valueOf(key, parameter);
   }
 
   /// Refreshes the value for [key] by re-reading from storage.
@@ -400,8 +416,8 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
 
     if (eager &&
         initialParameter != null &&
-        !_hydratedKeys.contains(key) &&
-        codec != null) {
+        (isParamChanged(key, initialParameter) ||
+            codec != null && !isHydratedKey(key))) {
       getKey(key, initialParameter).ignore();
     }
 
@@ -415,8 +431,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
     if (isDisposed) return;
     final all = keys.toSet();
     super.invalidateKeys(all);
-    _hydratedKeys.removeAll(all);
-    all.forEach(_hydrationTokens.remove);
+    all.forEach(_values.remove);
     _forgetUnwatched(all);
   }
 
@@ -425,8 +440,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   void invalidate() {
     if (isDisposed) return;
     super.invalidate();
-    _hydratedKeys.clear();
-    _hydrationTokens.clear();
+    _values.clear();
     _forgetUnwatched(activeKeys);
   }
 
@@ -441,16 +455,14 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
   Future<void> removeKeys(Iterable<K> keys) async {
     if (isDisposed) return;
     final all = keys.toSet();
-    _hydratedKeys.removeAll(all);
-    all.forEach(_hydrationTokens.remove);
+    all.forEach(_values.remove);
     await super.removeKeys(all);
   }
 
   @override
   Future<void> clearAll() async {
     if (isDisposed) return;
-    _hydratedKeys.clear();
-    _hydrationTokens.clear();
+    _values.clear();
     await super.clearAll();
   }
 
@@ -461,7 +473,7 @@ final class KeyedLocalTrooper<K extends Object, T, P extends Parameter>
 
   @override
   Future<void> dispose() async {
-    _hydratedKeys.clear();
+    _values.clear();
     await super.dispose();
   }
 }

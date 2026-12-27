@@ -4,10 +4,10 @@ import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/storage/persistable.dart';
 import 'package:trooper/src/storage/storage_backend.dart';
 
-/// Where ([storage]) and how ([codec]) a trooper persists its data.
+/// Where and how a trooper of type [T] persists its data.
 ///
 /// Neither exists without the other, so persistence cannot be set up halfway.
-/// Usually created from the storage (see [PersistIn]):
+/// Created from the storage (see [PersistIn]):
 ///
 /// ```dart
 /// persist: storage.json(User.fromJson)       // User implements Persistable
@@ -21,46 +21,66 @@ import 'package:trooper/src/storage/storage_backend.dart';
 /// ```dart
 /// persist: .to(storage, .list(.integer))
 /// ```
-final class Persistence<T> {
-  /// Persists in [storage], converting the data with [codec].
-  const Persistence.to(StorageBackend this.storage, TrooperCodec<T> this.codec);
+///
+/// It accepts [StoredAs] for exactly [T], also if [T] is nullable. Anything else
+/// is an error in the editor and at compile time.
+typedef Persistence<T> = PersistenceOf<T? Function(T)>;
 
-  const Persistence._none() : storage = null, codec = null;
+/// A [Persistence] that stores values of type [T].
+typedef StoredAs<T> = PersistenceOf<T Function(T?)>;
+
+/// The class behind [Persistence] and [StoredAs]. Use those instead.
+///
+/// [F] is a function type, so that the types must match exactly. Otherwise
+/// `storage.string` would persist a trooper of `Object`, and storing an `int`
+/// would fail at runtime.
+final class PersistenceOf<F extends Function> {
+  const PersistenceOf._(this.storage, this.codec);
 
   /// Keeps the data in memory only. The default of every trooper.
   ///
   /// Use it to decide at runtime: `persist: isWeb ? .none : storage.string`.
-  static const Persistence<Never> none = Persistence._none();
+  static const PersistenceOf<Never Function(Object?)> none = PersistenceOf._(
+    null,
+    null,
+  );
+
+  /// Persists in [storage], converting the data with [codec].
+  static StoredAs<T> to<T>(StorageBackend storage, TrooperCodec<T> codec) =>
+      PersistenceOf._(storage, codec);
 
   /// The backend that holds the entries, or `null` for [none].
+  @internal
   final StorageBackend? storage;
 
   /// Converts the data to and from a string, or `null` for [none].
-  final TrooperCodec<T>? codec;
+  @internal
+  final TrooperCodec<Object?>? codec;
 
   /// The codec for a trooper of type [S], which also stores `null` if [S] is
   /// nullable.
   @internal
-  TrooperCodec<S>? codecFor<S>() => switch (codec) {
-    final TrooperCodec<S> codec => null is S ? codec.orNull<S>() : codec,
-    _ => null,
-  };
+  TrooperCodec<S>? codecFor<S>() => (codec as TrooperCodec<S>?)?.orNull<S>();
 }
 
 /// Creates the `persist:` argument of a trooper from any [StorageBackend].
 extension PersistIn on StorageBackend {
   /// Persists a model that implements [Persistable].
-  Persistence<T> json<T extends Object>(
+  ///
+  /// If the editor reports that `User Function(...)` can't be assigned to
+  /// `Persistable<User> Function(...)`, the class lacks
+  /// `implements Persistable<User>`.
+  StoredAs<T> json<T extends Object>(
     Persistable<T> Function(Map<String, dynamic> json) fromJson,
   ) => .to(this, .model(fromJson));
 
   /// Persists a list of models that implement [Persistable].
-  Persistence<List<T>> jsonList<T extends Object>(
+  StoredAs<List<T>> jsonList<T extends Object>(
     Persistable<T> Function(Map<String, dynamic> json) fromJson,
   ) => .to(this, .list(.model(fromJson)));
 
   /// Persists models that implement [Persistable], by a string key.
-  Persistence<Map<String, T>> jsonMap<T extends Object>(
+  StoredAs<Map<String, T>> jsonMap<T extends Object>(
     Persistable<T> Function(Map<String, dynamic> json) fromJson,
   ) => .to(this, .map(keyCodec: .string, valueCodec: .model(fromJson)));
 
@@ -73,7 +93,7 @@ extension PersistIn on StorageBackend {
   ///   toJson: (page) => page.toJson(),
   /// )
   /// ```
-  Persistence<T> jsonWith<T extends Object>({
+  StoredAs<T> jsonWith<T extends Object>({
     required T Function(Map<String, dynamic> json) fromJson,
     required Map<String, dynamic> Function(T value) toJson,
   }) => .to(this, .json(fromJson: fromJson, toJson: toJson));
@@ -83,23 +103,23 @@ extension PersistIn on StorageBackend {
   /// ```dart
   /// persist: storage.enumeration(ThemeMode.values)
   /// ```
-  Persistence<T> enumeration<T extends Enum>(List<T> values) =>
+  StoredAs<T> enumeration<T extends Enum>(List<T> values) =>
       .to(this, .enumeration(values));
 
   /// Persists a [String].
-  Persistence<String> get string => .to(this, .string);
+  StoredAs<String> get string => .to(this, .string);
 
   /// Persists an [int].
-  Persistence<int> get integer => .to(this, .integer);
+  StoredAs<int> get integer => .to(this, .integer);
 
   /// Persists a [double].
-  Persistence<double> get doublePrecision => .to(this, .doublePrecision);
+  StoredAs<double> get doublePrecision => .to(this, .doublePrecision);
 
   /// Persists a [bool].
-  Persistence<bool> get boolean => .to(this, .boolean);
+  StoredAs<bool> get boolean => .to(this, .boolean);
 
   /// Persists a [DateTime].
-  Persistence<DateTime> get dateTime => .to(this, .dateTime);
+  StoredAs<DateTime> get dateTime => .to(this, .dateTime);
 
   /// Deletes everything that Trooper persisted in this storage, for example on
   /// logout. Other data in the storage stays.

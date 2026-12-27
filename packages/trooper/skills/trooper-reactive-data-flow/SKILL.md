@@ -264,7 +264,11 @@ class SettingsController extends TrooperController {
 ```
 
 - Lists: `storage.jsonList(User.fromJson)`; maps by string key: `storage.jsonMap(User.fromJson)`; primitives: `storage.string`, `.integer`, `.doublePrecision`, `.boolean`, `.dateTime`; generic or foreign types: `storage.jsonWith(fromJson: ..., toJson: ...)`; anything else: `.to(storage, codec)` with a `TrooperCodec`.
-- A sealed class implements `Persistable` on its base type, not on its cases.
+- A sealed class implements `Persistable` on its base type, not on its cases. Pass the `fromJson` of the base type.
+- The type must match exactly. `'User Function(...)' can't be assigned to 'Persistable<User> Function(...)'` means that the class lacks `implements Persistable<User>` (with the type argument).
+- `fromJson` must restore everything `toJson` writes. Debug builds throw a `TrooperCodecException` otherwise.
+- Parameters and entity keys of persisted troopers: simple values or records of them. A class needs a `toString()` with all fields (`stringify => true` with Equatable).
+- Change the `namespace` when the data type of a persisted trooper changes.
 - Leave `persist:` out unless the data must survive an app restart. There is no controller-wide or global storage.
 - Persisted local state never expires. Fetched data follows `timeToLive`. With `TrooperConfig.noCache()`, queries and streams store nothing.
 

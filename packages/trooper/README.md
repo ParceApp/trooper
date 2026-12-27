@@ -496,9 +496,17 @@ class SettingsController extends TrooperController {
 }
 ```
 
-Nothing is left to find out at runtime. A missing `toJson` is an error on the class. A missing
-`fromJson`, `implements Persistable<User>` or storage is an error where the trooper is
-declared, in the editor and when compiling.
+If something is missing, the editor and the compiler report it. These messages are common:
+
+| Message | What to do |
+| :--- | :--- |
+| `Missing concrete implementation of 'PersistableModel.toJson'` | Add `toJson()` to the class. |
+| `'User Function(…)' can't be assigned to the parameter type 'Persistable<User> Function(…)'` | Write `implements Persistable<User>` on the class. `<User>` must be there. |
+| `'User Function(…)' can't be assigned to the parameter type 'Persistable<List<User>> Function(…)'` | The trooper holds a list. Use `jsonList` instead of `json`. |
+| `'StoredAs<String>' can't be assigned to the parameter type 'Persistence<User>'` | This stores a `String`, but the trooper holds a `User`. Pick the matching line of the next table. |
+
+The compiler cannot see whether `fromJson` reads everything that `toJson` writes. Debug builds
+try it with every value they store, and throw a `TrooperCodecException` that names the field.
 
 | Data | `persist:` |
 | :--- | :--- |
@@ -523,6 +531,14 @@ What happens after a restart:
   restore with `get` or `watch(eager: true)`.
 - An entry that cannot be read, for example after a change of the model, is reported as a
   `PersistenceErrorEvent`. Queries load it again. Local state starts with its initial value.
+- If a trooper gets another data type, also change its `namespace`. An `int` stored as `5` would
+  otherwise come back as the `String` `'5'`.
+
+Parameters and entity keys are part of the storage key. Use simple values or records of them,
+such as `(category: 'shoes', page: 1)`. A class needs a `toString()` that contains all its
+fields. With `package:equatable`, override `stringify` to return `true`, because release builds
+otherwise print only the class name. Trooper does not store data for a parameter it cannot tell
+apart, and debug builds report that.
 
 ### Choosing a storage
 
@@ -659,7 +675,7 @@ value, or `null`) and `getAllKeys`.
   miss.
 - Calls can overlap, but each trooper runs its writes and deletes of one key one after the
   other, so the last one wins. `invalidate()` and `clearAll()` wait for running writes, and
-  later calls start once the purge's deletes are done.
+  later writes wait for them. A call that hangs holds up the others for 5 seconds at most.
 - The backend may be shared with app data. Trooper only touches keys with its
   `trooper:1:<namespace>:` prefix and never clears the backend as a whole.
 

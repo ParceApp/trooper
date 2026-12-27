@@ -83,19 +83,21 @@ least one minor release before they are removed in the next major release
 * **`persist:`** on every trooper stores its data across restarts:
   `persist: storage.json(User.fromJson)`. It bundles storage and conversion, so neither can be
   forgotten. The model implements **`Persistable<User>`**; a missing `toJson`, `fromJson` or
-  storage is an error in the editor and at compile time. Also `jsonList`, `jsonMap`,
+  storage and a wrong type are errors in the editor and at compile time. Debug builds also check
+  that `fromJson` restores what `toJson` stores. Also `jsonList`, `jsonMap`,
   `jsonWith`, `enumeration`, `string`, `integer`, `doublePrecision`, `boolean` and `dateTime`.
 * **`TrooperCodec`**: for any other format, with `Persistence.to(storage, codec)`. Built-in
   codecs (`string`, `integer`, `doublePrecision`, `boolean`, `dateTime`, `model`, `json`,
   `enumeration`, `list`, `map`) and `custom`.
 * **Persisted local state** never expires, stores `null`, is restored by `initialize()` and
-  survives failed or unreadable reads.
+  survives failed or unreadable reads. Every parameter has its own value.
 * **`storage.clearPersisted()`** deletes everything Trooper persisted, for example on logout,
   also for troopers that were not used since the start.
 * **Stable storage format**: entries are stored in `StorageEnvelope` v1 under versioned keys
   (`trooper:1:<namespace>:<parameter>[:<key>]`). Entries in an unknown format are discarded
   and fetched again; parameters without a stable `toString()` are not persisted
-  (`QueryKey.hasStableStorageKey`).
+  (`QueryKey.hasStableStorageKey`). Timestamps are in UTC, so entries survive a change of the
+  time zone.
 * **Invalidation**: `invalidate()`, `invalidateKey()`, `removeKey()` and `clearAll()` remove
   cached and persisted entries, including entries written in earlier sessions. Watched queries
   and streams load again after `invalidate()` and keep the old data visible until then.

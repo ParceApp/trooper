@@ -1,6 +1,8 @@
 import 'package:test/test.dart';
 import 'package:trooper/trooper.dart';
 
+import '../stress/stress_support.dart';
+
 class _User implements Persistable<_User> {
   const _User(this.id, {this.friend});
 
@@ -55,6 +57,16 @@ final class _LoggedIn extends _Auth {
 }
 
 enum _Mode { light, dark }
+
+class _Forgetful implements Persistable<_Forgetful> {
+  const _Forgetful(this.name, this.note);
+  factory _Forgetful.fromJson(Map<String, dynamic> json) =>
+      _Forgetful(json['name'] as String, '');
+  final String name;
+  final String note;
+  @override
+  Map<String, dynamic> toJson() => {'name': name, 'note': note};
+}
 
 void main() {
   late InMemoryStorageBackend storage;
@@ -206,6 +218,67 @@ void main() {
         ),
         isNull,
       );
+    });
+  });
+
+  group('debug builds check that a model can be restored', () {
+    Matcher throwsCodecException(String text) => throwsA(
+      isA<TrooperCodecException>().having(
+        (e) => '$e',
+        'message',
+        contains(text),
+      ),
+    );
+
+    test('a field that fromJson ignores', () {
+      final trooper = LocalTrooper<_Forgetful, ()>(
+        namespace: 'state',
+        initialValue: const _Forgetful('', ''),
+        persist: storage.json(_Forgetful.fromJson),
+      );
+      addTearDown(trooper.dispose);
+
+      expect(
+        () => trooper.set(const _Forgetful('Ada', 'secret'), ()),
+        throwsCodecException('Check [note]'),
+      );
+    });
+
+    test('a fromJson that cannot read its own JSON', () {
+      final codec = TrooperCodec.json<DateTime>(
+        fromJson: (json) => json['at'] as DateTime,
+        toJson: (value) => {'at': value.toIso8601String()},
+      );
+      expect(
+        () => codec.encode(DateTime(2026)),
+        throwsCodecException('DateTime.fromJson() cannot read'),
+      );
+    });
+
+    test('jsonWith may leave out fields on purpose', () async {
+      final restored = await afterRestart(
+        const _Forgetful('Ada', 'secret'),
+        initialValue: const _Forgetful('', ''),
+        persist: storage.jsonWith(
+          fromJson: _Forgetful.fromJson,
+          toJson: (value) => value.toJson(),
+        ),
+      );
+      expect((restored.name, restored.note), ('Ada', ''));
+    });
+
+    test('a query keeps its data and reports the mistake', () async {
+      final trooper = QueryTrooper<_Forgetful, ()>(
+        namespace: 'state',
+        fetch: (_) async => const _Forgetful('Ada', 'secret'),
+        persist: storage.json(_Forgetful.fromJson),
+      );
+      addTearDown(trooper.dispose);
+
+      final uncaught = await uncaughtErrorsOf(() => trooper.get(()));
+      expect(uncaught.single, isA<TrooperCodecException>());
+      expect(trooper.currentData()?.note, 'secret');
+      expect(storage.count, 0);
     });
   });
 

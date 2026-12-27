@@ -73,7 +73,7 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   KeyedQueryTrooper.cancellable({
     required super.namespace,
     required this.fetch,
-    this.persist = Persistence.none,
+    Persistence<T> this.persist = Persistence.none,
     super.config,
     super.sideEffects,
     super.cache,
@@ -85,9 +85,9 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
   /// The underlying fetch function executed to retrieve data for a key.
   final Future<T> Function(K key, P param, TrooperCancelToken token) fetch;
 
-  /// Where and how the data is persisted, by default [Persistence.none].
+  @internal
   @override
-  final Persistence<T> persist;
+  final PersistenceOf<Function> persist;
 
   /// The codec of [persist], or `null` if the data is not persisted.
   @internal

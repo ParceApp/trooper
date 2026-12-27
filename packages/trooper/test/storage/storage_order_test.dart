@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:test/test.dart';
 import 'package:trooper/trooper.dart';
 
@@ -97,6 +98,31 @@ void main() {
     await cleared;
 
     expect(await storage.inner.getAllKeys(), isEmpty);
+  });
+
+  test('get() does not wait for a purge that waits for a write', () async {
+    final storage = _GatedWrites();
+    final trooper = _theme(storage)
+      ..set('dark', ())
+      ..invalidate();
+
+    expect(await trooper.get(()), 'system');
+    expect(storage.gates.single.isCompleted, isFalse);
+  });
+
+  test('a write that never ends does not block the purge for good', () {
+    fakeAsync((async) {
+      final storage = _GatedWrites();
+      storage.inner.write(const QueryKey('theme', (1,)).storageKey, 'old');
+      final trooper = _theme(storage)..set('dark', ());
+      async.flushMicrotasks();
+
+      trooper.invalidate();
+      async.elapse(const Duration(seconds: 4));
+      expect(storage.inner.count, 1);
+      async.elapse(const Duration(seconds: 1));
+      expect(storage.inner.count, 0);
+    });
   });
 
   test('a failed write does not block the next one', () async {

@@ -67,7 +67,7 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   QueryTrooper.cancellable({
     required super.namespace,
     required this.fetch,
-    this.persist = Persistence.none,
+    Persistence<T> this.persist = Persistence.none,
     super.config,
     super.sideEffects,
     super.cache,
@@ -78,9 +78,9 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// The underlying fetch function executed to retrieve data.
   final Future<T> Function(P param, TrooperCancelToken token) fetch;
 
-  /// Where and how the data is persisted, by default [Persistence.none].
+  @internal
   @override
-  final Persistence<T> persist;
+  final PersistenceOf<Function> persist;
 
   /// The codec of [persist], or `null` if the data is not persisted.
   @internal

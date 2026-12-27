@@ -57,7 +57,7 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   StreamTrooper({
     required super.namespace,
     required this.streamFactory,
-    this.persist = Persistence.none,
+    Persistence<T> this.persist = Persistence.none,
     this.onConnect,
     this.onRefresh,
     this.onDisconnect,
@@ -112,9 +112,9 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// Factory creating the upstream [Stream].
   final StreamFactory<T, P> streamFactory;
 
-  /// Where and how the data is persisted, by default [Persistence.none].
+  @internal
   @override
-  final Persistence<T> persist;
+  final PersistenceOf<Function> persist;
 
   /// The codec of [persist], or `null` if the data is not persisted.
   @internal

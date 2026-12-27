@@ -25,21 +25,34 @@ Details per package:
 
   with `persist: storage.json(User.fromJson)`, or `codec: TrooperCodec.string` with
   `persist: storage.string`. Stored entries stay readable, except for those of parameters that
-  are positional records: they get a new key and are loaded again.
+  are positional records or have a named field that is `null`: they get a new key and are loaded
+  again.
 - **`trooper`**: `invalidate()` on a local trooper shows its initial value instead of
   `DataInitial`.
+- **`trooper`**: `TrooperCodec.boolean` rejects any text other than `true` and `false` instead of
+  reading it as `false`. The `list` and `map` codecs store models as JSON instead of JSON inside
+  strings; entries in the old form stay readable.
 
 ### Added
 
 - **`trooper`**: `storage.clearPersisted()` deletes everything Trooper persisted, for example on
   logout, also for troopers that were not used since the app started.
+- **`trooper`**: debug builds check that `fromJson` restores what `toJson` stores, and report data
+  that cannot be stored as an uncaught error.
 
 ### Fixed
 
 - **`trooper`**: persisted local state no longer expires with `timeToLive`, is restored by
   `initialize()`, can be `null` and survives failed or unreadable reads.
 - **`trooper`**: writes and deletes of one key reach the storage in order, and `invalidate()`
-  waits for running writes. Two parameters no longer share a storage key.
+  waits for running writes. Two parameters no longer share a storage key. A storage call that
+  hangs no longer blocks `get()` and later writes.
+- **`trooper`**: a local trooper with a parameter keeps one value per parameter. It returned the
+  value of the first one for all of them.
+- **`trooper`**: a stored `DateTime` and the expiry of an entry keep their moment when the time
+  zone of the device changes.
+- **`trooper`**: `setAsync` and `setKeyAsync` throw if the value cannot be stored for this
+  parameter or key, instead of reporting success.
 - **`trooper`**: `LocalTrooper.set` and `KeyedLocalTrooper.setKey` now end hydration. A storage
   read that is running, or would start later, can no longer overwrite the value or delete it
   from storage. Invalidating discards a running read too: `LocalTrooper.invalidate` and
