@@ -4,10 +4,13 @@ import 'package:trooper_bloc/src/sources/watched.dart';
 import 'package:trooper_bloc/testing.dart';
 
 void main() {
+  final owner = Object();
+
   group('WatchedHandle', () {
     test('initializes state synchronously from accessor.current()', () {
       final fake = FakeAccessor<String, ()>(initialData: 'hello');
       final handle = WatchedHandle<String>(
+        owner: owner,
         accessor: fake,
         open: fake.watch,
         onUpdate: (_) {},
@@ -26,6 +29,7 @@ void main() {
         final fake = FakeAccessor<String, ()>(initialData: 'v1');
         var updateCalls = 0;
         final handle = WatchedHandle<String>(
+          owner: owner,
           accessor: fake,
           open: fake.watch,
           onUpdate: (_) => updateCalls++,
@@ -45,11 +49,16 @@ void main() {
     test('a snapshot freezes state while liveState keeps updating', () async {
       final fake = FakeAccessor<String, ()>(initialData: 'initial');
       final handle = WatchedHandle<String>(
+        owner: owner,
         accessor: fake,
         open: fake.watch,
         onUpdate: (_) {},
       )..attach();
-      final snapshot = SourceSnapshot([handle], isCurrent: () => true);
+      final snapshot = SourceSnapshot(
+        [handle],
+        owner: owner,
+        isCurrent: () => true,
+      );
 
       await snapshot.run(() async {
         fake.emitData('update');
@@ -68,6 +77,7 @@ void main() {
         final fake = FakeAccessor<String, ({String language})>();
         var updateCalls = 0;
         final handle = WatchedHandle<String>(
+          owner: owner,
           accessor: fake,
           open: fake.watch,
           onUpdate: (_) => updateCalls++,
@@ -87,6 +97,7 @@ void main() {
       final fake = FakeAccessor<int, ()>(initialData: 10);
       var updateCalls = 0;
       final handle = WatchedHandle<int>(
+        owner: owner,
         accessor: fake,
         open: fake.watch,
         onUpdate: (_) => updateCalls++,
@@ -109,6 +120,7 @@ void main() {
       final fake = FakeAccessor<String, ()>(initialData: 'init');
       var updateCalls = 0;
       final handle = WatchedHandle<String>(
+        owner: owner,
         accessor: fake,
         open: fake.watch,
         onUpdate: (_) => updateCalls++,
@@ -126,6 +138,7 @@ void main() {
       final fake = FakeAccessor<String, ()>(initialData: 'initial');
       var updateCalls = 0;
       final handle = WatchedHandle<String>(
+        owner: owner,
         accessor: fake,
         open: fake.watch,
         onUpdate: (_) => updateCalls++,

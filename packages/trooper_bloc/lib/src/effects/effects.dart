@@ -44,7 +44,7 @@ mixin Effects<F> on Closable {
   /// that newer data has already replaced.
   @protected
   void emitEffect(F effect) {
-    if (isClosed || SourceSnapshot.current?.isCurrent() == false) return;
+    if (isClosed || SourceSnapshot.of(this)?.isCurrent() == false) return;
     _effectsController.add(effect);
   }
 

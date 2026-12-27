@@ -51,21 +51,31 @@ abstract interface class Watched<T> {
 /// found through the [Zone] its code runs in. Code outside of [run], such as
 /// event handlers, reads the live state.
 final class SourceSnapshot {
-  /// Freezes the current state of all [handles].
+  /// Freezes the current state of all [handles] for a run of [owner].
   ///
   /// [isCurrent] tells whether the run has not been replaced by a newer one.
   SourceSnapshot(
     Iterable<WatchedHandle<dynamic>> handles, {
+    required this.owner,
     required this.isCurrent,
   }) : _states = {for (final handle in handles) handle: handle._freeze()};
 
   static final Object _zoneKey = Object();
 
-  /// The snapshot of the surrounding `matchSources` run, if there is one.
-  static SourceSnapshot? get current {
+  /// The snapshot of the surrounding `matchSources` run, if [owner] runs it.
+  ///
+  /// Such a run can also call other blocs. Its snapshot must not affect them.
+  static SourceSnapshot? of(Object owner) {
     final snapshot = Zone.current[_zoneKey] as SourceSnapshot?;
-    return snapshot == null || snapshot._isReleased ? null : snapshot;
+    return snapshot != null &&
+            !snapshot._isReleased &&
+            identical(snapshot.owner, owner)
+        ? snapshot
+        : null;
   }
+
+  /// The bloc or cubit whose `matchSources` runs.
+  final Object owner;
 
   /// Whether the run has not been replaced by a newer one.
   final bool Function() isCurrent;
@@ -98,10 +108,14 @@ final class SourceSnapshot {
 final class WatchedHandle<T> implements Watched<T> {
   /// Creates a [WatchedHandle] over [accessor], subscribed with [open].
   WatchedHandle({
+    required this.owner,
     required this.accessor,
     required this._open,
     required this._onUpdate,
   });
+
+  /// The bloc or cubit that watches [accessor].
+  final Object owner;
 
   /// The underlying [Accessor] being watched.
   final Accessor<T, Parameter> accessor;
@@ -117,9 +131,10 @@ final class WatchedHandle<T> implements Watched<T> {
   /// The state shown during a pause.
   StatefulData<T>? _pausedState;
 
-  /// An error of the stream itself, which the accessor does not know about.
-  /// Applies until the next event.
-  DataError<T>? _streamError;
+  /// An error of the stream itself, which the accessor does not know about,
+  /// and the state of the accessor at that time. Applies until that changes or
+  /// the next event arrives.
+  ({DataError<T> error, StatefulData<T> during})? _streamError;
 
   bool _isDisposed = false;
 
@@ -129,12 +144,18 @@ final class WatchedHandle<T> implements Watched<T> {
   /// Read from the accessor instead of remembered from the stream, whose
   /// events arrive later: code that just changed the data sees the change, and
   /// all sources show the same moment.
-  StatefulData<T> get liveState =>
-      _pausedState ?? _streamError ?? accessor.current();
+  StatefulData<T> get liveState {
+    if (_pausedState case final paused?) return paused;
+    final state = accessor.current();
+    return switch (_streamError) {
+      (:final error, :final during) when during == state => error,
+      _ => state,
+    };
+  }
 
   @override
   StatefulData<T> get state {
-    final snapshot = SourceSnapshot.current;
+    final snapshot = SourceSnapshot.of(owner);
     if (snapshot == null) return liveState;
     return snapshot._stateOf(this) as StatefulData<T>;
   }
@@ -162,10 +183,13 @@ final class WatchedHandle<T> implements Watched<T> {
         _onEvent();
       },
       onError: (Object error, StackTrace stackTrace) {
-        _streamError = DataError<T>(
-          error,
-          stackTrace: stackTrace,
-          staleData: accessor.currentData(),
+        _streamError = (
+          error: DataError<T>(
+            error,
+            stackTrace: stackTrace,
+            staleData: accessor.currentData(),
+          ),
+          during: accessor.current(),
         );
         _onEvent();
       },

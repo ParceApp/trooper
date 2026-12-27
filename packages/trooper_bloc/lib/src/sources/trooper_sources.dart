@@ -86,6 +86,7 @@ mixin TrooperSources<S> {
     StatefulStream<T> Function() open,
   ) {
     final handle = WatchedHandle<T>(
+      owner: this,
       accessor: accessor,
       open: open,
       onUpdate: _onSourceUpdate,
@@ -96,7 +97,7 @@ mixin TrooperSources<S> {
     if (_initialized) {
       handle.attach();
       // A source created during a run is part of that run already.
-      if (SourceSnapshot.current == null) _scheduleSourceUpdate();
+      if (SourceSnapshot.of(this) == null) _scheduleSourceUpdate();
     }
     return handle;
   }
@@ -174,7 +175,11 @@ mixin TrooperSources<S> {
       if (isCurrent()) emitTarget(state);
     }
 
-    final snapshot = SourceSnapshot(_managedHandles, isCurrent: isCurrent);
+    final snapshot = SourceSnapshot(
+      _managedHandles,
+      owner: this,
+      isCurrent: isCurrent,
+    );
     await snapshot.run(() async {
       try {
         final outcome = matchSources(guardedEmit);
