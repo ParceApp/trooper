@@ -146,7 +146,7 @@ void main() {
         accessor.invalidate();
 
         final watcher = accessor.watch();
-        expect(watcher.currentData, isNull);
+        expect(watcher.currentData, 5);
 
         trooper.dispose();
       },

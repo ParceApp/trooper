@@ -44,7 +44,8 @@ least one minor release before they are removed in the next major release
   (`refetchOnResume`, `refetchOnReconnect`); `recover()` also retries failed ones.
 * **`clearAll()`** removes all cached and persisted data of the controller's troopers without
   loading it again, for example on logout.
-* **`invalidate()`** skips local troopers, whose value cannot be loaded again.
+* **`invalidate()`** skips local troopers, whose value cannot be loaded again. Clearing or
+  invalidating a local trooper itself returns it to its initial value.
 
 ### State model
 
