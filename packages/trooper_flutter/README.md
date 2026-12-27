@@ -214,8 +214,9 @@ child: TrooperDefaults(
 `onRefreshError` gets the context of the widget that shows the data, so `ScaffoldMessenger`
 and `Navigator` work although `TrooperDefaults` is above `MaterialApp`.
 
-A single place can differ with the `loading` and `error` arguments of `TrooperBuilder`. The
-defaults also work inside a `CustomScrollView`.
+A single place can differ with the `loading` and `error` arguments of `TrooperBuilder`. In a
+`CustomScrollView` the defaults are turned into slivers for you, and your own arguments
+return a sliver like `data` does.
 
 ### The complete state
 
@@ -290,8 +291,18 @@ Widget build(BuildContext context) => TrooperMutationBuilder(
 
 `run` never throws, and a second tap while it runs does nothing. The state belongs to this
 one widget. What loads again after a success is decided once, in the controller, with
-`invalidateOnSuccess`. To reload one key instead of all, pass
-`onSuccess: (_, p) => reviews.invalidateKey(p.bookId)` to the mutation.
+`invalidateOnSuccess`. To reload the reviews of one book instead of all:
+
+<!-- snippet: packages/trooper_flutter/example/lib/readme_snippets.dart#one-key -->
+```dart
+late final addReview = mutation<void, ({int bookId, Review review})>(
+  namespace: 'add-review',
+  action: (p) => _api.addReview(p.bookId, p.review),
+  sideEffects: TrooperMutationSideEffects(
+    onSuccess: (_, p) => reviews.invalidateKey(p.bookId),
+  ),
+);
+```
 
 State that never leaves the device needs no mutation. Change it with `set` or `update`:
 
@@ -303,8 +314,15 @@ late final session = local<String?, ()>(
 );
 
 void login(String name) => session.set(name, ());
-void logout() => session.set(null, ());
+void logout() {
+  // Forgets all data, so the next user never sees it.
+  clearAll();
+  session.set(null, ());
+}
 ```
+
+`clearAll()` empties one controller and those below it, also on disk. Call it on every
+controller that holds data of a user.
 
 ## Things that happen once
 
@@ -357,6 +375,10 @@ Widget build(BuildContext context) => TrooperScope.builder(
 );
 ```
 
+Look controllers up in `build`, not in `initState`. Then you can give each user a new
+controller with `TrooperScope(key: ValueKey(userId), ...)`: pages that a `navigatorKey` or
+`go_router` keeps alive find the new one.
+
 If you already provide objects with `provider`, `get_it` or `flutter_bloc`, keep doing so.
 Every widget here takes a source, wherever its controller comes from.
 
@@ -367,7 +389,8 @@ Every widget here takes a source, wherever its controller comes from.
 | A widget appears | Loads if there is no data, if it is older than `timeToLive`, or if the last attempt failed |
 | It rebuilds, or more widgets show the same source | Nothing |
 | `invalidate()`, for example after a mutation | Loads again what is on the screen, and keeps the old data visible |
-| The app comes back after 10 seconds or more | Loads again what is on the screen and outdated |
+| `clearAll()`, for example on logout | Hides all data at once, and loads again what is still on the screen |
+| The app comes back after 10 seconds or more | Loads again what is on the screen and older than `timeToLive`. Endless lists and queries without a cache stay as they are |
 | The device is online again (`TrooperScope.online`) | Loads again what failed or is outdated |
 | Data gets old while you look at it | Nothing. Call `reload`, or use a stream |
 

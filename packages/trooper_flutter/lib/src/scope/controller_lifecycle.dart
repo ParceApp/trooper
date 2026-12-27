@@ -13,20 +13,31 @@ final class ControllerLifecycle {
   ControllerLifecycle(
     this._controller, {
     required this.pauseAfter,
-    this._online,
     @visibleForTesting this._now = DateTime.now,
   }) {
-    _online?.addListener(_onOnline);
-    _app = AppLifecycleListener(onHide: _onHide, onShow: _onShow);
+    _app = AppLifecycleListener(
+      onHide: _onHide,
+      onShow: _onShow,
+      // An Android activity that is opened again skips `onShow`.
+      onResume: _onShow,
+    );
   }
 
   final TrooperController _controller;
-  final OnlineSignal? _online;
   final DateTime Function() _now;
 
   /// How long the app must be hidden before the controller pauses, or `null`
   /// to never pause it.
   Duration? pauseAfter;
+
+  /// Tells when the device is online again.
+  OnlineSignal? get online => _online;
+  OnlineSignal? _online;
+  set online(OnlineSignal? value) {
+    if (value == _online) return;
+    _online?.removeListener(_onOnline);
+    _online = value?..addListener(_onOnline);
+  }
 
   late final AppLifecycleListener _app;
   Timer? _grace;
@@ -62,7 +73,7 @@ final class ControllerLifecycle {
   }
 
   void _onOnline() {
-    if (!_online!.isOnline) return;
+    if (!_online!.claimRecovery(_controller)) return;
     _wantsRecovery = true;
     unawaited(_run());
   }
@@ -96,11 +107,19 @@ final class ControllerLifecycle {
       guardController(_controller, action, verb);
 
   /// Stops reacting. Does not dispose the controller.
-  void dispose() {
-    _isDisposed = true;
+  ///
+  /// If [resumes] is set, a controller that was paused here is resumed,
+  /// because somebody else goes on using it.
+  void dispose({required bool resumes}) {
     _grace?.cancel();
     _app.dispose();
-    _online?.removeListener(_onOnline);
+    online = null;
+    _wantsRecovery = false;
+    if (resumes) {
+      _setPaused(false);
+    } else {
+      _isDisposed = true;
+    }
   }
 }
 

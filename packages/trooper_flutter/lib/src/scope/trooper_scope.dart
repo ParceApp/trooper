@@ -128,14 +128,24 @@ class _TrooperScopeState<C extends TrooperController>
   late bool _ownsController;
   late ControllerLifecycle _lifecycle;
   OnlineSignal? _ownSignal;
-  OnlineSignal? _online;
+  _ProvidedController? _parent;
+
+  OnlineSignal? get _online => _ownSignal ?? _parent?.online;
 
   @override
   void initState() {
     super.initState();
-    if (widget.online case final online?) _ownSignal = OnlineSignal(online);
-    _online = _ownSignal ?? _ProvidedController.closest(context)?.online;
     _attachController();
+    // Last, so nothing stays behind if `create` throws.
+    if (widget.online case final online?) _ownSignal = OnlineSignal.of(online);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Changes if this scope moves in the tree together with a navigator.
+    _parent = _ProvidedController.closest(context);
+    _lifecycle.online = _online;
   }
 
   @override
@@ -148,6 +158,7 @@ class _TrooperScopeState<C extends TrooperController>
     if (isReplaced) {
       _detachController();
       _attachController();
+      _lifecycle.online = _online;
     } else {
       _lifecycle.pauseAfter = widget.pauseAfter;
     }
@@ -165,12 +176,11 @@ class _TrooperScopeState<C extends TrooperController>
     _lifecycle = ControllerLifecycle(
       _controller,
       pauseAfter: widget.pauseAfter,
-      online: _online,
     );
   }
 
   void _detachController() {
-    _lifecycle.dispose();
+    _lifecycle.dispose(resumes: !_ownsController);
     if (!_ownsController) return;
     unawaited(guardController(_controller, _controller.dispose, 'disposing'));
   }
@@ -178,18 +188,17 @@ class _TrooperScopeState<C extends TrooperController>
   @override
   void dispose() {
     _detachController();
-    _ownSignal?.dispose();
+    _ownSignal?.release();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final parent = _ProvidedController.closest(context);
     final builder = widget._builder;
     return _ProvidedController(
       controller: _controller,
       online: _online,
-      parent: parent,
+      parent: _parent,
       // Widgets below keep the controller they looked up, so a replaced one
       // needs new widgets.
       child: KeyedSubtree(
@@ -211,7 +220,8 @@ class _TrooperScopeState<C extends TrooperController>
 /// Provides several controllers without nesting one [TrooperScope] per
 /// controller.
 ///
-/// A controller can use the ones listed before it:
+/// A controller can use the ones listed before it. An entry may depend on a
+/// condition; if the list changes, everything after the change starts anew:
 ///
 /// ```dart
 /// MultiTrooperScope(
@@ -249,6 +259,9 @@ class MultiTrooperScope extends StatelessWidget {
     var result = child;
     for (var i = create.length - 1; i >= 0; i--) {
       result = TrooperScope<TrooperController>(
+        // The type names the controller, so entries are not mixed up when the
+        // list changes.
+        key: ValueKey(create[i].runtimeType),
         create: create[i],
         pauseAfter: pauseAfter,
         // The other scopes find it in the first one.
@@ -264,9 +277,14 @@ class MultiTrooperScope extends StatelessWidget {
 extension TrooperContext on BuildContext {
   /// The closest [TrooperController] of type [C] above this widget.
   ///
-  /// Works in `build`, `initState` and callbacks alike. It does not rebuild
-  /// the widget: the controller of a scope never changes, only its data does,
-  /// and that is what `TrooperBuilder` watches.
+  /// Works in `build`, `initState` and callbacks alike. It causes no rebuilds:
+  /// the controller of a scope never changes, only its data does, and that is
+  /// what `TrooperBuilder` watches.
+  ///
+  /// Prefer `build`. If you replace a scope above `MaterialApp`, for example
+  /// for a new user, a navigator with a `navigatorKey` (as in go_router) keeps
+  /// its pages. They look up the new controller in `build`, but a field that
+  /// was set in `initState` still holds the old one.
   ///
   /// [C] is inferred where the target type is known, for example for a
   /// constructor argument. A controller also matches its supertypes, so a test
@@ -303,8 +321,23 @@ class _ProvidedController extends InheritedTheme {
   final OnlineSignal? online;
   final _ProvidedController? parent;
 
-  static _ProvidedController? closest(BuildContext context) =>
-      context.getInheritedWidgetOfExactType<_ProvidedController>();
+  /// Finds the closest one, and has the widget rebuild if it moves below
+  /// another scope.
+  ///
+  /// That happens with a `navigatorKey`: when the scope above `MaterialApp` is
+  /// replaced for a new user, the navigator keeps its pages.
+  static _ProvidedController? closest(BuildContext context) {
+    final element = context
+        .getElementForInheritedWidgetOfExactType<_ProvidedController>();
+    if (element == null) return null;
+    try {
+      context.dependOnInheritedElement(element);
+    } on FlutterError {
+      // Debug mode forbids it in `initState`, where a rebuild would not run
+      // the lookup again anyway.
+    }
+    return element.widget as _ProvidedController;
+  }
 
   @override
   bool updateShouldNotify(_ProvidedController oldWidget) => false;

@@ -1,5 +1,6 @@
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:trooper/trooper.dart';
 
 /// Builds what to show while there is no data yet.
 typedef TrooperLoadingBuilder = Widget Function(BuildContext context);
@@ -65,15 +66,19 @@ class TrooperDefaults extends StatefulWidget {
 }
 
 class _TrooperDefaultsState extends State<TrooperDefaults> {
-  final Set<Object> _reported = Set.identity();
+  final Set<DataError<Object?>> _reported = Set.identity();
 
-  void _reportOnce(BuildContext context, Object error, VoidCallback retry) {
-    if (!_reported.add(error)) return;
+  void _reportOnce(
+    BuildContext context,
+    DataError<Object?> failure,
+    VoidCallback retry,
+  ) {
+    if (!_reported.add(failure)) return;
     // All widgets of the source report the same failure before the next frame.
     SchedulerBinding.instance
       ..addPostFrameCallback((_) => _reported.clear())
       ..ensureVisualUpdate();
-    widget.onRefreshError?.call(context, error, retry);
+    widget.onRefreshError?.call(context, failure.error, retry);
   }
 
   @override
@@ -109,7 +114,12 @@ class ResolvedDefaults extends InheritedWidget {
 
   final TrooperLoadingBuilder? loading;
   final TrooperErrorBuilder? error;
-  final TrooperRefreshErrorCallback? onRefreshError;
+  final void Function(
+    BuildContext context,
+    DataError<Object?> failure,
+    VoidCallback retry,
+  )?
+  onRefreshError;
 
   @override
   bool updateShouldNotify(ResolvedDefaults oldWidget) =>

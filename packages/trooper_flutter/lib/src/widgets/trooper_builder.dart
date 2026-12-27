@@ -76,11 +76,14 @@ class TrooperBuilder<T> extends StatefulWidget {
   final Widget Function(BuildContext context, T data)? data;
 
   /// Replaces [TrooperDefaults.loading] here.
+  ///
+  /// Like [data], it returns a sliver if this widget is among slivers.
   final TrooperLoadingBuilder? loading;
 
   /// Replaces [TrooperDefaults.error] here.
   ///
-  /// Only called while there is no data. Call `retry` to load again.
+  /// Only called while there is no data. Call `retry` to load again. Like
+  /// [data], it returns a sliver if this widget is among slivers.
   final TrooperErrorBuilder? error;
 
   final Widget Function(BuildContext context, StatefulData<T> state)? _builder;
@@ -102,7 +105,7 @@ class _TrooperBuilderState<T> extends State<TrooperBuilder<T>>
       if (!mounted) return;
       ResolvedDefaults.read(
         context,
-      )?.onRefreshError?.call(context, failure.error, retry);
+      )?.onRefreshError?.call(context, failure, retry);
     }
   }
 

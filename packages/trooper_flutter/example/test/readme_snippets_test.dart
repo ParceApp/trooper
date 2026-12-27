@@ -56,6 +56,31 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('one key loads again after a mutation', (tester) async {
+    final c = ReviewController(LibraryApi());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Column(
+          children: [
+            for (final id in [1, 2])
+              TrooperBuilder(c.reviews[id], data: (_, r) => Text('$id: $r')),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    c.addReview((bookId: 1, review: (text: 'Good', stars: 4))).ignore();
+    while (c.reviews[1].current().isLoading == false) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(c.reviews[2].current().isLoading, isFalse);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.textContaining('Good'), findsOneWidget);
+    c.dispose().ignore();
+    await close(tester);
+  });
+
   testWidgets('sources, state and builder', (tester) async {
     final api = LibraryApi();
     await tester.pumpWidget(

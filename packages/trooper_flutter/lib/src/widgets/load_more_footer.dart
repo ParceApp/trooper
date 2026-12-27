@@ -26,6 +26,8 @@ import 'package:trooper_flutter/src/widgets/trooper_defaults.dart';
 /// )
 /// ```
 ///
+/// It also works directly in the `slivers` of a `CustomScrollView`.
+///
 /// It shows the loading widget while a page loads and the error widget with a
 /// retry when one failed, both from [TrooperDefaults]. After the last page it
 /// takes no space. If the first pages do not fill the screen, it goes on until
@@ -100,10 +102,13 @@ class _LoadMoreFooterState extends State<LoadMoreFooter> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => FitParent(child: _build(context));
+
+  Widget _build(BuildContext context) {
     final state = widget.feed.current();
     final data = state.dataOrNull;
-    if (data?.nextPageError ?? state.errorOrNull case final error?) {
+    final error = data?.nextPageError ?? state.errorOrNull;
+    if (error != null) {
       return widget.error?.call(context, error, _retry) ??
           DefaultErrorView(error, retry: _retry);
     }
@@ -111,11 +116,15 @@ class _LoadMoreFooterState extends State<LoadMoreFooter> {
     if (!data.hasNextPage) return widget.end ?? const SizedBox.shrink();
     return _WhenVisible(
       onVisible: _loadNextPage,
-      // Outside the visible area nothing loads yet, and an animation there
-      // would keep the app drawing frames.
-      child: TickerMode(
-        enabled: data.isFetchingNextPage,
-        child: widget.loading?.call(context) ?? const DefaultLoadingView(),
+      // Something without a size is never painted, and would load nothing.
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minWidth: 1, minHeight: 1),
+        // Outside the visible area nothing loads yet, and an animation there
+        // would keep the app drawing frames.
+        child: TickerMode(
+          enabled: data.isFetchingNextPage,
+          child: widget.loading?.call(context) ?? const DefaultLoadingView(),
+        ),
       ),
     );
   }

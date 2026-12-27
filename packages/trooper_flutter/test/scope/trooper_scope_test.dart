@@ -318,7 +318,7 @@ void main() {
         pauseAfter: const Duration(seconds: 10),
         now: () => now,
       );
-      addTearDown(lifecycle.dispose);
+      addTearDown(() => lifecycle.dispose(resumes: false));
       _hide(tester);
       // No timer fires while iOS suspends the app.
       now = now.add(const Duration(minutes: 5));

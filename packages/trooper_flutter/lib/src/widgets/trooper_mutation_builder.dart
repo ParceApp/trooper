@@ -19,7 +19,9 @@ import 'package:trooper/trooper.dart';
 /// run is going on, further calls do nothing, so a double tap saves once.
 ///
 /// `state` belongs to this widget alone. Two rows that delete with the same
-/// mutation do not show each other's spinner.
+/// mutation do not show each other's spinner. It starts anew when the widget
+/// gets another mutation; a run that is still going on then reports to the
+/// callbacks it was started with.
 class TrooperMutationBuilder<T, P extends Parameter> extends StatefulWidget {
   /// Runs [mutation] from the widgets that [builder] returns.
   const TrooperMutationBuilder(
@@ -58,27 +60,51 @@ class _TrooperMutationBuilderState<T, P extends Parameter>
     extends State<TrooperMutationBuilder<T, P>> {
   StatefulData<T> _state = DataInitial<T>();
 
-  Future<void> _run(P parameter) async {
+  /// Marks the latest run of the current mutation.
+  Object? _run;
+
+  @override
+  void didUpdateWidget(TrooperMutationBuilder<T, P> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.mutation == oldWidget.mutation) return;
+    // For example a like button that became an unlike button.
+    _run = null;
+    _state = DataInitial<T>();
+  }
+
+  Future<void> _start(P parameter) async {
     if (!mounted || _state.isLoading) return;
+    final started = widget;
+    final run = _run = Object();
     setState(() => _state = DataLoading<T>());
+
+    void finish(
+      StatefulData<T> state, [
+      void Function(TrooperMutationBuilder<T, P> widget)? report,
+    ]) {
+      if (!mounted) return;
+      if (_run == run) setState(() => _state = state);
+      // The callbacks of another mutation must not get this result.
+      report?.call(widget.mutation == started.mutation ? widget : started);
+    }
+
     final T result;
     try {
-      result = await widget.mutation(parameter);
+      result = await started.mutation(parameter);
+    } on TrooperCancelledException {
+      return finish(DataInitial<T>());
     } catch (error, stackTrace) {
-      if (!mounted) return;
-      if (error is TrooperCancelledException) {
-        setState(() => _state = DataInitial<T>());
-        return;
-      }
-      setState(() => _state = DataError<T>(error, stackTrace: stackTrace));
-      widget.onError?.call(context, error);
-      return;
+      return finish(
+        DataError<T>(error, stackTrace: stackTrace),
+        (widget) => widget.onError?.call(context, error),
+      );
     }
-    if (!mounted) return;
-    setState(() => _state = DataLoaded<T>(result));
-    widget.onSuccess?.call(context, result);
+    finish(
+      DataLoaded<T>(result),
+      (widget) => widget.onSuccess?.call(context, result),
+    );
   }
 
   @override
-  Widget build(BuildContext context) => widget.builder(context, _state, _run);
+  Widget build(BuildContext context) => widget.builder(context, _state, _start);
 }

@@ -10,7 +10,7 @@ class DefaultLoadingView extends StatelessWidget {
   const DefaultLoadingView({super.key});
 
   @override
-  Widget build(BuildContext context) => _FitParent(
+  Widget build(BuildContext context) => FitParent(
     child:
         ResolvedDefaults.of(context)?.loading?.call(context) ??
         const Center(child: _Spinner()),
@@ -25,7 +25,7 @@ class DefaultErrorView extends StatelessWidget {
   final VoidCallback retry;
 
   @override
-  Widget build(BuildContext context) => _FitParent(
+  Widget build(BuildContext context) => FitParent(
     child:
         ResolvedDefaults.of(context)?.error?.call(context, error, retry) ??
         Center(child: _RetryButton(error, retry: retry)),
@@ -34,8 +34,8 @@ class DefaultErrorView extends StatelessWidget {
 
 /// Turns the box widget [child] into a sliver where a sliver is needed, so
 /// that the defaults work inside a `CustomScrollView` as well.
-class _FitParent extends StatelessWidget {
-  const _FitParent({required this.child});
+class FitParent extends StatelessWidget {
+  const FitParent({required this.child, super.key});
 
   final Widget child;
 
@@ -86,11 +86,18 @@ class _SpinnerState extends State<_Spinner>
   );
 }
 
-class _RetryButton extends StatelessWidget {
+class _RetryButton extends StatefulWidget {
   const _RetryButton(this.error, {required this.retry});
 
   final Object error;
   final VoidCallback retry;
+
+  @override
+  State<_RetryButton> createState() => _RetryButtonState();
+}
+
+class _RetryButtonState extends State<_RetryButton> {
+  bool _isFocused = false;
 
   @override
   Widget build(BuildContext context) {
@@ -98,27 +105,51 @@ class _RetryButton extends StatelessWidget {
     final button = Semantics(
       button: true,
       label: 'Retry',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: retry,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: CustomPaint(
-            size: const Size.square(_iconSize),
-            painter: _ArcPainter(color: color, hasArrow: true),
+      textDirection: TextDirection.ltr,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) => widget.retry(),
+          ),
+        },
+        onShowFocusHighlight: (isFocused) =>
+            setState(() => _isFocused = isFocused),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.retry,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: _isFocused ? Border.all(color: color, width: 2) : null,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: CustomPaint(
+                size: const Size.square(_iconSize),
+                painter: _ArcPainter(color: color, hasArrow: true),
+              ),
+            ),
           ),
         ),
       ),
     );
-    if (!kDebugMode) return button;
-    // Only for developers: errors are rarely written for users.
-    return Column(
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: !kDebugMode ? button : _withDetails(button, color),
+    );
+  }
+
+  /// Only for developers: errors are rarely written for users.
+  Widget _withDetails(Widget button, Color color) => ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 280),
+    child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         button,
         Text(
-          '$error\n(Shown in debug mode only. Set your own error view with '
-          'TrooperDefaults.)',
+          '${widget.error}\n(Shown in debug mode only. Set your own error view '
+          'with TrooperDefaults.)',
           maxLines: 6,
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
@@ -131,8 +162,8 @@ class _RetryButton extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
+    ),
+  );
 }
 
 Color _colorOf(BuildContext context) =>

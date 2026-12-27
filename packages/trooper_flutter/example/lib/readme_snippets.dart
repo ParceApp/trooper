@@ -81,7 +81,32 @@ class SessionController extends TrooperController {
   );
 
   void login(String name) => session.set(name, ());
-  void logout() => session.set(null, ());
+  void logout() {
+    // Forgets all data, so the next user never sees it.
+    clearAll();
+    session.set(null, ());
+  }
+  // #endregion
+}
+
+class ReviewController extends TrooperController {
+  ReviewController(this._api);
+
+  final LibraryApi _api;
+
+  late final reviews = keyedQuery<int, List<Review>, ()>(
+    namespace: 'reviews',
+    fetch: (bookId, _) => _api.reviews(bookId),
+  );
+
+  // #region one-key
+  late final addReview = mutation<void, ({int bookId, Review review})>(
+    namespace: 'add-review',
+    action: (p) => _api.addReview(p.bookId, p.review),
+    sideEffects: TrooperMutationSideEffects(
+      onSuccess: (_, p) => reviews.invalidateKey(p.bookId),
+    ),
+  );
   // #endregion
 }
 
