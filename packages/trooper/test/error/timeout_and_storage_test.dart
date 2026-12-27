@@ -103,7 +103,7 @@ void main() {
     test(
       'set throws TrooperCodecException when codec fails to encode value',
       () {
-        final trooper = LocalTrooper<String, ()>(
+        final trooper = LocalTrooper<String>(
           namespace: 'failing_codec_local',
           initialValue: 'init',
           codec: failingCodec,
@@ -111,7 +111,7 @@ void main() {
         );
 
         expect(
-          () => trooper.set('THROW', const ()),
+          () => trooper.set('THROW'),
           throwsA(
             isA<TrooperCodecException>().having(
               (e) => e.message,
@@ -129,7 +129,7 @@ void main() {
       'setAsync awaits storage and throws TrooperStorageException on write failure',
       () async {
         final storage = ThrowingStorageBackend(failWrite: true);
-        final trooper = LocalTrooper<String, ()>(
+        final trooper = LocalTrooper<String>(
           namespace: 'async_write_local',
           initialValue: 'init',
           codec: TrooperCodec.string,
@@ -137,7 +137,7 @@ void main() {
         );
 
         await expectLater(
-          trooper.setAsync('new_val', const ()),
+          trooper.setAsync('new_val'),
           throwsA(
             isA<TrooperStorageException>().having(
               (e) => e.message,
@@ -149,7 +149,7 @@ void main() {
 
         // With an explicit () parameter
         await expectLater(
-          trooper.setAsync('new_val_paramless', ()),
+          trooper.setAsync('new_val_paramless'),
           throwsA(isA<TrooperStorageException>()),
         );
 
@@ -161,7 +161,7 @@ void main() {
       'resetAsync awaits storage and throws TrooperStorageException on delete failure',
       () async {
         final storage = ThrowingStorageBackend(failDelete: true);
-        final trooper = LocalTrooper<String, ()>(
+        final trooper = LocalTrooper<String>(
           namespace: 'async_delete_local',
           initialValue: 'init',
           codec: TrooperCodec.string,
@@ -169,7 +169,7 @@ void main() {
         );
 
         await expectLater(
-          trooper.resetAsync(const ()),
+          trooper.resetAsync(),
           throwsA(
             isA<TrooperStorageException>().having(
               (e) => e.message,
@@ -181,7 +181,7 @@ void main() {
 
         // With an explicit () parameter
         await expectLater(
-          trooper.resetAsync(()),
+          trooper.resetAsync(),
           throwsA(isA<TrooperStorageException>()),
         );
 
@@ -194,7 +194,7 @@ void main() {
     test(
       'setKey throws TrooperCodecException when codec fails to encode value',
       () {
-        final trooper = KeyedLocalTrooper<String, String, ()>(
+        final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'failing_codec_keyed',
           initialValue: 'init',
           codec: failingCodec,
@@ -202,7 +202,7 @@ void main() {
         );
 
         expect(
-          () => trooper.setKey('k1', 'THROW', const ()),
+          () => trooper.setKey('k1', 'THROW'),
           throwsA(
             isA<TrooperCodecException>().having(
               (e) => e.message,
@@ -220,7 +220,7 @@ void main() {
       'setKeyAsync awaits storage and throws TrooperStorageException on write failure',
       () async {
         final storage = ThrowingStorageBackend(failWrite: true);
-        final trooper = KeyedLocalTrooper<String, String, ()>(
+        final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'async_write_keyed',
           initialValue: 'init',
           codec: TrooperCodec.string,
@@ -228,7 +228,7 @@ void main() {
         );
 
         await expectLater(
-          trooper.setKeyAsync('k1', 'new_val', const ()),
+          trooper.setKeyAsync('k1', 'new_val'),
           throwsA(
             isA<TrooperStorageException>().having(
               (e) => e.message,
@@ -240,7 +240,7 @@ void main() {
 
         // With an explicit () parameter
         await expectLater(
-          trooper.setKeyAsync('k1', 'new_val_paramless', ()),
+          trooper.setKeyAsync('k1', 'new_val_paramless'),
           throwsA(isA<TrooperStorageException>()),
         );
 
@@ -252,7 +252,7 @@ void main() {
       'resetKeyAsync awaits storage and throws TrooperStorageException on delete failure',
       () async {
         final storage = ThrowingStorageBackend(failDelete: true);
-        final trooper = KeyedLocalTrooper<String, String, ()>(
+        final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'async_delete_keyed',
           initialValue: 'init',
           codec: TrooperCodec.string,
@@ -260,7 +260,7 @@ void main() {
         );
 
         await expectLater(
-          trooper.resetKeyAsync('k1', const ()),
+          trooper.resetKeyAsync('k1'),
           throwsA(
             isA<TrooperStorageException>().having(
               (e) => e.message,
@@ -272,7 +272,7 @@ void main() {
 
         // With an explicit () parameter
         await expectLater(
-          trooper.resetKeyAsync('k1', ()),
+          trooper.resetKeyAsync('k1'),
           throwsA(isA<TrooperStorageException>()),
         );
 

@@ -7,13 +7,13 @@ void main() {
     test(
       'setAll, updateAll, resetKeys, and getAll mutate and read multiple keys',
       () async {
-        final trooper = KeyedLocalTrooper<String, int, ()>(
+        final trooper = KeyedLocalTrooper<String, int>(
           namespace: 'batch_local',
           initialValue: 0,
         );
 
         // setAll
-        final setRes = trooper.setAll({'a': 10, 'b': 20, 'c': 30}, const ());
+        final setRes = trooper.setAll({'a': 10, 'b': 20, 'c': 30});
         expect(setRes, {'a': 10, 'b': 20, 'c': 30});
         expect(trooper.currentDataMap, {'a': 10, 'b': 20, 'c': 30});
 
@@ -21,7 +21,7 @@ void main() {
         final updateRes = trooper.updateAll({
           'a': (prev) => prev + 5,
           'b': (prev) => prev * 2,
-        }, const ());
+        });
         expect(updateRes, {'a': 15, 'b': 40});
         expect(trooper.currentKeyData('a'), 15);
         expect(trooper.currentKeyData('b'), 40);
@@ -31,7 +31,7 @@ void main() {
         expect(allRes, {'a': 15, 'c': 30});
 
         // resetKeys
-        final resetRes = trooper.resetKeys(['a', 'b'], const ());
+        final resetRes = trooper.resetKeys(['a', 'b']);
         expect(resetRes, {'a': 0, 'b': 0});
         expect(trooper.currentKeyData('a'), 0);
         expect(trooper.currentKeyData('b'), 0);
@@ -45,7 +45,7 @@ void main() {
       'setAllAsync and resetKeysAsync await persistence across multiple keys',
       () async {
         final storage = InMemoryStorageBackend();
-        final trooper = KeyedLocalTrooper<String, String, ()>(
+        final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'async_batch_local',
           initialValue: 'init',
           codec: TrooperCodec.string,
@@ -53,7 +53,7 @@ void main() {
         );
 
         final entries = {'user1': 'Alice', 'user2': 'Bob'};
-        await trooper.setAllAsync(entries, const ());
+        await trooper.setAllAsync(entries);
 
         expect(trooper.currentKeyData('user1'), 'Alice');
         expect(trooper.currentKeyData('user2'), 'Bob');
@@ -73,7 +73,7 @@ void main() {
         expect(await storage.read(k2.storageKey), isNotNull);
 
         // resetKeysAsync
-        await trooper.resetKeysAsync(['user1', 'user2'], const ());
+        await trooper.resetKeysAsync(['user1', 'user2']);
         expect(trooper.currentKeyData('user1'), 'init');
         expect(trooper.currentKeyData('user2'), 'init');
         expect(await storage.read(k1.storageKey), isNull);
@@ -84,25 +84,25 @@ void main() {
     );
 
     test('KeyedLocalTrooper batch methods with () parameters', () async {
-      final trooper = KeyedLocalTrooper<String, int, ()>(
+      final trooper = KeyedLocalTrooper<String, int>(
         namespace: 'paramless_batch_local',
         initialValue: -1,
       );
 
-      trooper.setAll({'x': 100, 'y': 200}, ());
+      trooper.setAll({'x': 100, 'y': 200});
       expect(await trooper.getAll(['x', 'y'], ()), {'x': 100, 'y': 200});
 
-      trooper.updateAll({'x': (v) => v + 1, 'y': (v) => v + 2}, ());
+      trooper.updateAll({'x': (v) => v + 1, 'y': (v) => v + 2});
       expect(await trooper.getAll(['x', 'y'], ()), {'x': 101, 'y': 202});
 
-      trooper.resetKeys(['x'], ());
+      trooper.resetKeys(['x']);
       expect(trooper.currentKeyData('x'), -1);
       expect(trooper.currentKeyData('y'), 202);
 
-      await trooper.setAllAsync({'x': 500}, ());
+      await trooper.setAllAsync({'x': 500});
       expect(trooper.currentKeyData('x'), 500);
 
-      await trooper.resetKeysAsync(['x', 'y'], ());
+      await trooper.resetKeysAsync(['x', 'y']);
       expect(trooper.currentKeyData('x'), -1);
       expect(trooper.currentKeyData('y'), -1);
 

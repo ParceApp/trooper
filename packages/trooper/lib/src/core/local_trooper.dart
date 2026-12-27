@@ -6,13 +6,13 @@ import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
+import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/storage_envelope.dart';
 import 'package:trooper/src/telemetry/trooper_event.dart';
-import 'package:trooper/types/parameter.dart';
 
 /// A [Trooper] managing in-memory mutable local application or UI state.
 ///
@@ -25,25 +25,25 @@ import 'package:trooper/types/parameter.dart';
 ///
 /// ### Example:
 /// ```dart
-/// final themeTrooper = LocalTrooper<String, ()>(
+/// final themeTrooper = LocalTrooper<String>(
 ///   namespace: 'app_theme',
 ///   initialValue: 'system',
 ///   codec: TrooperCodec.string,
 /// );
 ///
 /// // Read or watch:
-/// print(themeTrooper.currentData(())); // 'system'
+/// print(themeTrooper.currentData()); // 'system'
 ///
 /// // Update:
-/// themeTrooper.set('dark', ());
+/// themeTrooper.set('dark');
 ///
 /// // Functional update:
-/// themeTrooper.update((theme) => theme == 'dark' ? 'light' : 'dark', ());
+/// themeTrooper.update((theme) => theme == 'dark' ? 'light' : 'dark');
 ///
 /// // Reset back to initial value:
-/// themeTrooper.reset(());
+/// themeTrooper.reset();
 /// ```
-final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
+final class LocalTrooper<T> extends Trooper<T, ()> {
   /// Creates a [LocalTrooper] with the specified [initialValue].
   LocalTrooper({
     required super.namespace,
@@ -55,16 +55,17 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     super.queryQueue,
     super.telemetry,
   }) : super(initialState: _initialState(initialValue)) {
-    if (const () is P) {
-      final key = buildQueryKey(const () as P);
-      cache.put(
-        key,
-        initialValue,
-        timeToLive: config.timeToLive,
-        source: DataSource.local,
-      );
-    }
+    cache.put(
+      _key,
+      initialValue,
+      timeToLive: config.timeToLive,
+      source: DataSource.local,
+    );
   }
+
+  // Local state is loaded from nowhere, so it has no parameter.
+  static const _none = ();
+  late final QueryKey _key = buildQueryKey(_none);
 
   static StatefulData<T> _initialState<T>(T value) =>
       DataLoaded(value, metadata: DataMetadata.now(source: DataSource.local));
@@ -74,9 +75,6 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
 
   /// Optional codec used for persistent L2 storage synchronization.
   final TrooperCodec<T>? codec;
-
-  /// The parameter of a parameterless trooper, known without any call.
-  P? get _emptyParam => const () is P ? const () as P : null;
 
   bool _isHydrated = false;
   int _clears = 0;
@@ -92,12 +90,10 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// that is still running is discarded and no new one starts. To build
   /// [value] from persisted state, await [get] first; otherwise the persisted
   /// state is replaced without having been seen.
-  @override
-  T set(T value, P parameter) {
+  T set(T value) {
     ensureNotDisposed('set');
     _isHydrated = true;
-    recordParam(parameter);
-    final key = buildQueryKey(parameter);
+    final key = _key;
 
     cache.put(
       key,
@@ -119,7 +115,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
       );
     }
 
-    runSideEffect(() => sideEffects?.onData?.call(value, parameter));
+    runSideEffect(() => sideEffects?.onData?.call(value, _none));
 
     // Persist to L2 storage asynchronously if configured
     final storage = storageFor(key);
@@ -153,9 +149,9 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// Sets [value] in memory and awaits asynchronous persistence to [StorageBackend],
   /// throwing a [TrooperStorageException] if writing to persistent storage fails
   /// or a [TrooperCodecException] if the codec cannot encode [value].
-  Future<T> setAsync(T value, P parameter) async {
-    set(value, parameter);
-    final key = buildQueryKey(parameter);
+  Future<T> setAsync(T value) async {
+    set(value);
+    final key = _key;
     final storage = storageFor(key);
     final currentCodec = codec;
     if (storage != null && currentCodec != null) {
@@ -189,21 +185,20 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// Before hydration the current value is not yet the persisted one, and the
   /// result replaces it as described on [set]. Await [get] first to transform
   /// persisted state.
-  T update(T Function(T current) transform, P parameter) {
+  T update(T Function(T current) transform) {
     final current = currentData() ?? initialValue;
     final updated = transform(current);
-    set(updated, parameter);
+    set(updated);
     return updated;
   }
 
   /// Resets the state back to [initialValue], deletes persisted storage,
   /// and returns [initialValue].
-  T reset(P parameter) {
+  T reset() {
     ensureNotDisposed('reset');
-    recordParam(parameter);
-    final key = buildQueryKey(parameter);
+    final key = _key;
 
-    set(initialValue, parameter);
+    set(initialValue);
 
     final storage = storageFor(key);
     if (storage != null) {
@@ -215,9 +210,9 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
 
   /// Resets state back to [initialValue] and awaits deletion from persistent storage,
   /// throwing a [TrooperStorageException] if storage deletion fails.
-  Future<T> resetAsync(P parameter) async {
-    reset(parameter);
-    final key = buildQueryKey(parameter);
+  Future<T> resetAsync() async {
+    reset();
+    final key = _key;
     final storage = storageFor(key);
     if (storage != null) {
       try {
@@ -233,15 +228,15 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
     return initialValue;
   }
 
-  /// Reads the value for [parameter], returning immediately from cache if fresh,
-  /// or fetching from the underlying source if stale or uncached.
+  /// Returns the value, reading it from storage the first time if it is persisted.
   ///
-  /// [forceRefresh] is ignored for local troopers, as they are authoritative in-memory state.
+  /// Use [currentData] to read it right away. The empty parameter comes from
+  /// [Accessor], through which widgets read every kind of trooper.
+  /// [forceRefresh] is ignored, because local state is never out of date.
   @override
-  Future<T> get(P parameter, {bool forceRefresh = false}) async {
+  Future<T> get(() parameter, {bool forceRefresh = false}) async {
     ensureNotDisposed('get');
-    recordParam(parameter);
-    final key = buildQueryKey(parameter);
+    final key = _key;
 
     // Hydrate from L2 storage if configured and not yet hydrated
     if (!_isHydrated && storageFor(key) != null && codec != null) {
@@ -289,14 +284,10 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   }
 
   @override
-  StatefulStream<T> watch({P? initialParameter, bool eager = false}) {
+  StatefulStream<T> watch({()? initialParameter, bool eager = false}) {
     ensureNotDisposed('watch');
-    if (eager &&
-        initialParameter != null &&
-        !_isHydrated &&
-        config.storage != null &&
-        codec != null) {
-      get(initialParameter).ignore();
+    if (eager && !_isHydrated && config.storage != null && codec != null) {
+      get(_none).ignore();
     }
     return streamController.stream;
   }
@@ -306,10 +297,7 @@ final class LocalTrooper<T, P extends Parameter> extends Trooper<T, P> {
   Future<void> initialize() async {
     if (isDisposed) return;
     if (!_isHydrated && config.storage != null && codec != null) {
-      final param = lastParam ?? _emptyParam;
-      if (param != null) {
-        await get(param);
-      }
+      await get(_none);
     }
   }
 

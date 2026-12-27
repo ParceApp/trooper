@@ -32,8 +32,8 @@ void main() {
     });
 
     test('snapshots return the last state after dispose', () async {
-      final l = LocalTrooper<String, ()>(namespace: 'uad_l', initialValue: 'x');
-      l.set('y', ());
+      final l = LocalTrooper<String>(namespace: 'uad_l', initialValue: 'x');
+      l.set('y');
       await l.dispose();
       expect(l.currentData(), 'y');
       expect(l.current(), isA<DataLoaded<String>>());

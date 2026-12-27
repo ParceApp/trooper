@@ -15,7 +15,7 @@ void main() {
     test(
       'synchronous set and update mutate in-memory state and emit to stream',
       () async {
-        final trooper = LocalTrooper<int, ()>(
+        final trooper = LocalTrooper<int>(
           namespace: 'counter',
           initialValue: 0,
         );
@@ -25,13 +25,13 @@ void main() {
 
         expect(trooper.currentData(), 0);
 
-        trooper.set(5, const ());
+        trooper.set(5);
         expect(trooper.currentData(), 5);
 
-        trooper.update((prev) => prev + 10, const ());
+        trooper.update((prev) => prev + 10);
         expect(trooper.currentData(), 15);
 
-        trooper.reset(const ());
+        trooper.reset();
         expect(trooper.currentData(), 0);
 
         await Future<void>.delayed(Duration.zero);
@@ -45,14 +45,14 @@ void main() {
     test(
       'persists to L2 with StorageEnvelope and restores on hydration',
       () async {
-        final trooper = LocalTrooper<String, ()>(
+        final trooper = LocalTrooper<String>(
           namespace: 'theme',
           initialValue: 'light',
           codec: TrooperCodec.string,
           config: TrooperConfig(storage: storage),
         );
 
-        trooper.set('dark', const ());
+        trooper.set('dark');
 
         // Allow async write to storage
         await Future<void>.delayed(const Duration(milliseconds: 10));
@@ -68,7 +68,7 @@ void main() {
         expect(envelope!.payload, 'dark');
 
         // Hydrate via fresh instance
-        final restored = LocalTrooper<String, ()>(
+        final restored = LocalTrooper<String>(
           namespace: 'theme',
           initialValue: 'light',
           codec: TrooperCodec.string,
@@ -86,13 +86,13 @@ void main() {
 
     test('lifecycle hooks and sideEffects in LocalTrooper', () async {
       var dataSetCalled = false;
-      final trooper = LocalTrooper<String, ()>(
+      final trooper = LocalTrooper<String>(
         namespace: 'app_lang',
         initialValue: 'en',
         sideEffects: TrooperSideEffects(onData: (_, _) => dataSetCalled = true),
       );
 
-      trooper.set('de', const ());
+      trooper.set('de');
       expect(dataSetCalled, isTrue);
 
       trooper.pause();
