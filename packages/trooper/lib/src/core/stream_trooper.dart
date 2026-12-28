@@ -209,8 +209,16 @@ final class StreamTrooper<T, P extends Parameter> extends Trooper<T, P> {
 
   void _reconnect({required bool keepState}) {
     final parameter = _connection.parameterInUse;
-    purge(keepState: keepState && parameter != null);
+    purge(keepState: keepState && _connection.returnsAfterForget);
     if (parameter != null) connect(parameter).ignore();
+  }
+
+  /// Deletes all data and disconnects, even if someone watches.
+  @override
+  void clear() {
+    if (isDisposed) return;
+    _connection.letGo();
+    super.clear();
   }
 
   @internal

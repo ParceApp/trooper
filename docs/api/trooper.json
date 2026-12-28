@@ -13443,7 +13443,7 @@
                                 "name": "observe",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "void Function() Function(void Function(StatefulData<T>))?",
+                                "typeName": "void Function() Function(StateObserver<T>)?",
                                 "relativePath": "lib/src/stream/stateful_stream.dart"
                             }
                         ],
@@ -18123,6 +18123,7 @@
                 "superTypeNames": [
                     "Object",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware"
                 ],
                 "executableDeclarations": [
@@ -18223,6 +18224,18 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/core/trooper_mutation.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
                     },
                     {
                         "returnTypeName": "FutureOr<void>",

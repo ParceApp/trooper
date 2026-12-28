@@ -142,7 +142,16 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
       _pendingReload = null;
       if (isDisposed || parameter == null) return;
       // Someone may have asked for other data meanwhile.
-      if (parameter == (lastParam ?? parameter)) get(parameter).ignore();
+      if (parameter != (lastParam ?? parameter)) return;
+      recordParam(parameter);
+      _engine
+          .get(
+            _QueryRequest(this, parameter),
+            forceRefresh: false,
+            parameterChanged: false,
+            readsStorage: false,
+          )
+          .ignore();
     });
   }
 
@@ -185,7 +194,7 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
 
   @override
   Future<void> dispose() {
-    _engine.abandon();
+    _engine.dispose();
     return super.dispose();
   }
 }
@@ -233,4 +242,7 @@ final class _QueryRequest<T, P extends Parameter> implements QueryRequest<T> {
   void onError(Object error, StackTrace stackTrace) => _trooper.runSideEffect(
     () => _trooper.sideEffects?.onError?.call(error, stackTrace, _parameter),
   );
+
+  @override
+  void onFetchEnded() {}
 }

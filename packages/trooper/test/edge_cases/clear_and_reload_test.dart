@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:trooper/trooper.dart';
 
@@ -179,6 +181,71 @@ void main() {
     expect(await query.get(()), 2, reason: 'the cache is empty');
   });
 
+  group('a watched feed is cleared with its source and loads nothing', () {
+    late _Topics topics;
+    late LoadMore<List<String>, (), int> feed;
+
+    Future<void> open(Accessor<List<String>, ({() filter, int page})> source) {
+      feed = topics.loadMore(
+        source: source,
+        initialPageParam: 0,
+        nextPageParam: (_, all) => all.length,
+      );
+      final screen = feed
+          .watch(initialParameter: (), eager: true)
+          .listen((_) {});
+      addTearDown(screen.cancel);
+      return pumpEventQueue();
+    }
+
+    setUp(() => topics = _Topics());
+    tearDown(() => topics.dispose());
+
+    Future<void> expectCleared() async {
+      await pumpEventQueue();
+      expect(topics.requests, ['all 0']);
+      expect(feed.current(), isA<DataInitial<_Feed>>());
+      await feed.get(());
+      expect(topics.requests, hasLength(2), reason: 'it can load again');
+    }
+
+    test('query.clear()', () async {
+      await open(topics.pages);
+      topics.pages.clear();
+      await expectCleared();
+    });
+
+    test('query.clear() right after invalidate()', () async {
+      await open(topics.pages);
+      topics.pages
+        ..invalidate()
+        ..clear();
+      await expectCleared();
+    });
+
+    test('keyed.clear()', () async {
+      await open(topics.byTopic['all']);
+      topics.byTopic.clear().ignore();
+      await expectCleared();
+    });
+
+    test('keyed.removeKey()', () async {
+      await open(topics.byTopic['all']);
+      topics.byTopic.removeKey('all').ignore();
+      await expectCleared();
+    });
+
+    test('and still follows a key that was removed before', () async {
+      await open(topics.byTopic['all']);
+      await topics.byTopic.removeKey('all');
+      await feed.get(());
+      topics.requests.clear();
+      topics.byTopic.invalidateKey('all');
+      await pumpEventQueue();
+      expect(topics.requests, ['all 0']);
+    });
+  });
+
   for (final policy in StalePolicy.values) {
     test('clear() ends a reload of the same moment (${policy.name})', () async {
       final account = _Account(TrooperConfig(stalePolicy: policy));
@@ -252,6 +319,76 @@ void main() {
     );
   }
 
+  group('controller.clear() while a mutation runs', () {
+    late _Checkout checkout;
+    late List<StatefulData<String>> states;
+
+    setUp(() {
+      checkout = _Checkout();
+      states = [];
+      checkout.pay.stream.listen(states.add);
+    });
+    tearDown(() => checkout.dispose());
+
+    test('hides its result but still ends it normally', () async {
+      final first = checkout.pay((id: 'a'));
+      final waiting = checkout.pay((id: 'b'));
+      await pumpEventQueue();
+      expect(checkout.pay.currentState, isA<DataLoading<String>>());
+
+      checkout.clear();
+      states.clear();
+      checkout.gates['a']!.complete();
+      checkout.gates['b']!.complete();
+      expect(await Future.wait([first, waiting]), ['a', 'b']);
+      expect(checkout.succeeded, ['a', 'b']);
+      expect(checkout.invalidated.calls, ['invalidate', 'invalidate']);
+      await pumpEventQueue();
+      expect(states, everyElement(isA<DataInitial<String>>()));
+      expect(checkout.pay.currentState, isA<DataInitial<String>>());
+    });
+
+    test('hides its error', () async {
+      final running = checkout.pay((id: 'a'));
+      await pumpEventQueue();
+      checkout.clear();
+      checkout.gates['a']!.completeError(StateError('offline'));
+      await expectLater(running, throwsStateError);
+      expect(checkout.pay.currentState, isA<DataInitial<String>>());
+    });
+
+    test('shows the next mutation as usual', () async {
+      final old = checkout.pay((id: 'a'));
+      await pumpEventQueue();
+      checkout.clear();
+      final next = checkout.pay((id: 'b'));
+      checkout.gates['a']!.complete();
+      await old;
+      await pumpEventQueue();
+      expect(checkout.pay.currentState, isA<DataLoading<String>>());
+      checkout.gates['b']!.complete();
+      await next;
+      expect(checkout.pay.currentState.dataOrNull, 'b');
+    });
+
+    test('works from onSuccess of the logout itself', () async {
+      await checkout.logout(());
+      await pumpEventQueue();
+      expect(checkout.logout.currentState, isA<DataInitial<String>>());
+      await checkout.logout(());
+      expect(checkout.logouts, 2);
+    });
+
+    test('invalidate() does not hide it', () async {
+      final running = checkout.pay((id: 'a'));
+      await pumpEventQueue();
+      checkout.pay.invalidate();
+      checkout.gates['a']!.complete();
+      await running;
+      expect(checkout.pay.currentState.dataOrNull, 'a');
+    });
+  });
+
   test('controller.clear() clears extra targets that support it', () async {
     final clearable = _Notes();
     final other = _Badge();
@@ -265,6 +402,52 @@ void main() {
     expect(clearable.calls, ['invalidate', 'clear']);
     expect(other.calls, ['invalidate', 'invalidate']);
   });
+}
+
+class _Checkout extends TrooperController {
+  final Map<String, Completer<void>> gates = {
+    'a': Completer(),
+    'b': Completer(),
+  };
+  final List<String> succeeded = [];
+  final _Badge invalidated = _Badge();
+  int logouts = 0;
+
+  late final pay = mutation<String, ({String id})>(
+    namespace: 'pay',
+    action: (p) async {
+      await gates[p.id]!.future;
+      return p.id;
+    },
+    invalidateOnSuccess: [invalidated],
+    sideEffects: TrooperMutationSideEffects(
+      onSuccess: (id, _) => succeeded.add(id),
+    ),
+  );
+  late final logout = mutation<String, ()>(
+    namespace: 'logout',
+    action: (_) async => 'bye ${++logouts}',
+    sideEffects: TrooperMutationSideEffects(onSuccess: (_, _) => clear()),
+  );
+}
+
+class _Topics extends TrooperController {
+  final List<String> requests = [];
+
+  Future<List<String>> _load(String topic, int page) async {
+    requests.add('$topic $page');
+    return ['$topic $page'];
+  }
+
+  late final pages = query<List<String>, ({() filter, int page})>(
+    namespace: 'pages',
+    fetch: (p) => _load('all', p.page),
+  );
+  late final byTopic =
+      keyedQuery<String, List<String>, ({() filter, int page})>(
+        namespace: 'by_topic',
+        fetch: (topic, p) => _load(topic, p.page),
+      );
 }
 
 class _Account extends TrooperController {

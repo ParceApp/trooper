@@ -7,6 +7,7 @@ import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/state/visible_data.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
@@ -90,10 +91,10 @@ final class StreamConnection<T, P extends Parameter> {
 
   int _watchers = 0;
   int _pendingReads = 0;
-  final Set<Completer<T>> _readers = {};
+  final Set<_Reader<T>> _readers = {};
 
-  /// Whether only `get()` keeps the connection open.
-  bool _isOpenedByRead = false;
+  /// Whether [connect] asked for a connection that stays without watchers.
+  bool _isHeld = false;
   bool _resumes = false;
   bool _isDisconnecting = false;
 
@@ -115,17 +116,20 @@ final class StreamConnection<T, P extends Parameter> {
   bool get isUnused =>
       !isConnected && !hasWatchers && _pendingReads == 0 && !_resumes;
 
+  /// Whether anything but a pending read wants the connection.
+  bool get _isWanted => hasWatchers || _isHeld || _source.keepAlive;
+
   bool get _keepsStaleData =>
       _source.config.stalePolicy == StalePolicy.keepStaleWhileRevalidate;
 
   /// Opens the connection until it is closed or its last watcher leaves.
   Future<void> connect(P parameter) {
-    _isOpenedByRead = false;
+    _isHeld = true;
     return _connect(parameter);
   }
 
   Future<void> _connect(P parameter) async {
-    if (isConnected && _parameter == parameter) return;
+    if (_isDisposed || (isConnected && _parameter == parameter)) return;
 
     _release(reason: 'Stream reconnected').ignore();
     final token = _token = TrooperCancelToken();
@@ -156,6 +160,7 @@ final class StreamConnection<T, P extends Parameter> {
     } catch (error, stackTrace) {
       if (token.isCancelled) return;
       _token = null;
+      token.cancel(reason: 'Stream failed to open');
       _handleError(error, stackTrace, key, parameter);
     }
   }
@@ -185,6 +190,7 @@ final class StreamConnection<T, P extends Parameter> {
       _source.state = DataLoading<T>();
       return null;
     }
+    if (!isShown) _source.state = DataLoading<T>();
     return _showStored(key, token);
   }
 
@@ -205,7 +211,7 @@ final class StreamConnection<T, P extends Parameter> {
     _source.state = entry.isFresh
         ? DataLoaded(entry.data, metadata: entry.metadata)
         : DataRefreshing(entry.data, metadata: entry.metadata);
-    if (entry.isFresh) _completeReaders(entry.data);
+    if (entry.isFresh) _completeReaders(entry.data, isStored: true);
   }
 
   void _subscribe(Stream<T> upstream, QueryKey key, P parameter) {
@@ -225,6 +231,7 @@ final class StreamConnection<T, P extends Parameter> {
 
   void _handleData(T data, QueryKey key, P parameter) {
     _lastData = data;
+    _shownParameter = parameter;
     _source.state = DataLoaded(
       data,
       metadata: _putCache(key, data, DataSource.network),
@@ -249,10 +256,17 @@ final class StreamConnection<T, P extends Parameter> {
     QueryKey key,
     P parameter,
   ) {
+    // Data of another parameter must not appear under this one.
+    final isShown = _shownParameter == parameter;
+    if (!isShown) _lastData = null;
+    _shownParameter = parameter;
     _source.state = DataError<T>(
       error,
       stackTrace: stackTrace,
-      staleData: _lastData ?? _source.state.dataOrNull,
+      // After a reconnect that discards old data, only new data is visible.
+      staleData: isShown
+          ? _source.state.visibleData ?? (_keepsStaleData ? _lastData : null)
+          : null,
     );
     if (_source.telemetry.hasListeners) {
       _source.telemetry.emit(
@@ -271,7 +285,9 @@ final class StreamConnection<T, P extends Parameter> {
   /// The upstream ended by itself.
   void _handleDone() {
     _subscription = null;
+    _token?.cancel(reason: 'Stream closed');
     _token = null;
+    _isHeld = false;
     const error = TrooperCancelledException(
       message: 'Stream closed before data was received',
     );
@@ -286,7 +302,16 @@ final class StreamConnection<T, P extends Parameter> {
   /// Closes the connection and waits for the upstream to finish.
   ///
   /// Completes with the error of a failing `onDisconnect`, after closing.
-  Future<void> disconnect() => _disconnect(reason: 'Stream disconnected');
+  Future<void> disconnect() {
+    letGo();
+    return _disconnect(reason: 'Stream disconnected');
+  }
+
+  /// Forgets that [connect] or [pause] want the connection to be open.
+  void letGo() {
+    _isHeld = false;
+    _resumes = false;
+  }
 
   /// Closes the connection without waiting, reporting errors to the zone.
   void _close({required String reason, bool endLoading = true}) {
@@ -316,7 +341,6 @@ final class StreamConnection<T, P extends Parameter> {
     final subscription = _subscription;
     _token = null;
     _subscription = null;
-    _isOpenedByRead = false;
     token?.cancel(reason: reason);
     if (token != null) {
       _failReaders(
@@ -349,10 +373,7 @@ final class StreamConnection<T, P extends Parameter> {
       return await _readConnection(parameter, forceRefresh: forceRefresh);
     } finally {
       _pendingReads--;
-      if (_pendingReads == 0 &&
-          _isOpenedByRead &&
-          !hasWatchers &&
-          !_source.keepAlive) {
+      if (_pendingReads == 0 && !_isWanted) {
         _close(reason: 'Stream disconnected after the read');
       }
     }
@@ -395,7 +416,7 @@ final class StreamConnection<T, P extends Parameter> {
 
   Future<T> _readConnection(P parameter, {required bool forceRefresh}) async {
     final wasConnected = isConnected && _parameter == parameter;
-    if (wasConnected && !forceRefresh) {
+    if (wasConnected && !forceRefresh && _shownParameter == parameter) {
       switch (_source.state) {
         case DataRefreshing<T>():
           break;
@@ -409,28 +430,29 @@ final class StreamConnection<T, P extends Parameter> {
 
     // Ends reads of another parameter before this one starts to wait.
     if (!wasConnected) _release(reason: 'Stream reconnected').ignore();
-    final result = Completer<T>();
+    // Whoever connected wanted another parameter.
+    if (_parameter != parameter) _isHeld = false;
+    final reader = _Reader<T>(acceptsStored: !forceRefresh);
+    final result = reader.result;
     // The refresh below may fail first; then nobody listens to the result.
     result.future.ignore();
-    _readers.add(result);
+    _readers.add(reader);
     try {
-      final connecting = _connect(parameter);
-      if (!wasConnected) _isOpenedByRead = !hasWatchers;
-      await connecting;
+      await _connect(parameter);
       if (forceRefresh && _source.canRefresh && !result.isCompleted) {
         await _source.onRefresh(parameter);
       }
       return await result.future;
     } finally {
-      _readers.remove(result);
+      _readers.remove(reader);
     }
   }
 
-  void _completeReaders(T data) {
-    final readers = List.of(_readers);
-    _readers.clear();
-    for (final reader in readers) {
-      reader.complete(data);
+  void _completeReaders(T data, {bool isStored = false}) {
+    for (final reader in List.of(_readers)) {
+      if (isStored && !reader.acceptsStored) continue;
+      _readers.remove(reader);
+      reader.result.complete(data);
     }
   }
 
@@ -438,53 +460,58 @@ final class StreamConnection<T, P extends Parameter> {
     final readers = List.of(_readers);
     _readers.clear();
     for (final reader in readers) {
-      reader.completeError(error, stackTrace);
+      reader.result.completeError(error, stackTrace);
     }
   }
 
   /// A view of the state that keeps the connection open while listened to.
   ///
   /// Connects for [initialParameter] at once if [eager], or on first listen.
-  StatefulStream<T> watch({required P? initialParameter, required bool eager}) {
-    void connectIfNeeded() {
-      if (initialParameter == null) return;
-      if (isConnected && _parameter == initialParameter) return;
-      _connect(initialParameter).ignore();
-    }
-
-    if (eager) connectIfNeeded();
+  /// A listener that comes later uses the connection that [current] returns
+  /// then, because this one may have been dropped.
+  StatefulStream<T> watch({
+    required P? initialParameter,
+    required bool eager,
+    StreamConnection<T, P> Function()? current,
+  }) {
+    if (eager && initialParameter != null) _connect(initialParameter).ignore();
     return StatefulStream<T>(
-      Stream<StatefulData<T>>.multi((listener) {
-        _watchers++;
-        // From now on the watchers decide when to disconnect.
-        _isOpenedByRead = false;
-        connectIfNeeded();
-        final subscription = _source.states.listen(
-          listener.addSync,
-          onError: listener.addErrorSync,
-          onDone: listener.closeSync,
-        );
-        listener.onCancel = () {
-          _watchers--;
-          if (!hasWatchers && !_source.keepAlive) {
-            if (_pendingReads > 0) {
-              _isOpenedByRead = true;
-            } else {
-              _resumes = false;
-              _close(reason: 'Stream has no watchers');
-            }
-          }
-          return subscription.cancel();
-        };
-      }, isBroadcast: true),
+      Stream<StatefulData<T>>.multi(
+        (listener) =>
+            (current?.call() ?? this)._serve(listener, initialParameter),
+        isBroadcast: true,
+      ),
       currentStateProvider: () => _source.state,
     );
+  }
+
+  void _serve(
+    MultiStreamController<StatefulData<T>> listener,
+    P? initialParameter,
+  ) {
+    _watchers++;
+    if (initialParameter != null) _connect(initialParameter).ignore();
+    final subscription = _source.states.listen(
+      listener.addSync,
+      onError: listener.addErrorSync,
+      onDone: listener.closeSync,
+    );
+    listener.onCancel = () {
+      _watchers--;
+      if (!hasWatchers && !_source.keepAlive) {
+        letGo();
+        // A pending read closes the connection when it is done.
+        if (_pendingReads == 0) _close(reason: 'Stream has no watchers');
+      }
+      return subscription.cancel();
+    };
   }
 
   /// Writes a value that was set from outside.
   void writeState(T data, P parameter) {
     final key = _source.keyOf(parameter);
     _written++;
+    _lastData = data;
     _shownParameter = parameter;
     _source.state = DataLoaded(
       data,
@@ -501,10 +528,9 @@ final class StreamConnection<T, P extends Parameter> {
   /// Closes the connection until [resume].
   void pause() {
     if (!isConnected) return;
-    // A connection that only serves a read ends with that read.
-    final resumes = !_isOpenedByRead;
     _close(reason: 'Stream paused');
-    _resumes = resumes;
+    // A connection that only serves a read ends with that read.
+    _resumes = _isWanted;
   }
 
   /// Opens the connection again that [pause] closed.
@@ -521,7 +547,8 @@ final class StreamConnection<T, P extends Parameter> {
     if (parameter == null || _resumes) return;
     final isError = _source.state.isError;
     if (isConnected && isError) _close(reason: 'Stream reconnected');
-    if (isError || (!isConnected && (hasWatchers || _source.keepAlive))) {
+    final isMissing = !isConnected && (hasWatchers || _source.keepAlive);
+    if (isMissing || (isError && _isWanted)) {
       _connect(parameter).ignore();
     }
   }
@@ -529,10 +556,12 @@ final class StreamConnection<T, P extends Parameter> {
   /// The parameter to connect with again after [forget], or `null` if nobody
   /// uses the connection.
   P? get parameterInUse {
-    final isInUse =
-        hasWatchers || (isConnected && !_isOpenedByRead) || _source.keepAlive;
+    final isInUse = hasWatchers || (isConnected && _isWanted);
     return isInUse && !_resumes ? _parameter : null;
   }
+
+  /// Whether the connection opens again after [forget], now or in [resume].
+  bool get returnsAfterForget => _resumes || parameterInUse != null;
 
   /// Closes the connection and drops its data.
   ///
@@ -565,4 +594,14 @@ final class StreamConnection<T, P extends Parameter> {
     );
     return _source.cache.getEntry<T>(key)?.metadata;
   }
+}
+
+/// A `get()` that waits for the next value.
+final class _Reader<T> {
+  _Reader({required this.acceptsStored});
+
+  final Completer<T> result = Completer<T>();
+
+  /// Whether a persisted value will do, which is not the case for a refresh.
+  final bool acceptsStored;
 }

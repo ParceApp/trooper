@@ -842,6 +842,8 @@ abstract class TrooperController
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    // Others may use it and must not depend on this controller to resume it.
+    if (_isPaused) defaultCache?.resume();
 
     Object? firstError;
     StackTrace? firstStackTrace;

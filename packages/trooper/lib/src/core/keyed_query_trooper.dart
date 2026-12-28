@@ -243,9 +243,16 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
         if (isDisposed) return;
         reloads.forEach((key, parameter) {
           // Someone may have asked for other data meanwhile.
-          if (parameter == (lastParamOf(key) ?? parameter)) {
-            getKey(key, parameter).ignore();
-          }
+          if (parameter != (lastParamOf(key) ?? parameter)) return;
+          recordParam(key, parameter);
+          _engine
+              .get(
+                _KeyedQueryRequest(this, key, parameter),
+                forceRefresh: false,
+                parameterChanged: false,
+                readsStorage: false,
+              )
+              .ignore();
         });
       });
     }
@@ -289,7 +296,7 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
 
   @override
   Future<void> dispose() {
-    _engine.abandon();
+    _engine.dispose();
     return super.dispose();
   }
 
@@ -383,6 +390,9 @@ final class _KeyedQueryRequest<K extends Object, T, P extends Parameter>
       _parameter,
     ),
   );
+
+  @override
+  void onFetchEnded() => _trooper.releaseIfUnused(_entityKey);
 }
 
 class _KeyedBoundAccessor<K extends Object, T, P extends Parameter>
