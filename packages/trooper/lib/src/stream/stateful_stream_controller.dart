@@ -39,8 +39,14 @@ final class StatefulStreamController<T> with LifecycleAware {
   }) : _initialState = initialState,
        _currentState = initialState {
     _broadcastController = StreamController<StatefulData<T>>.broadcast(
-      onListen: onListen,
-      onCancel: onCancel,
+      onListen: () {
+        onListen?.call();
+        onActivity?.call();
+      },
+      onCancel: () {
+        onCancel?.call();
+        onActivity?.call();
+      },
     );
 
     // Multi-stream that replays currentState to every new subscriber
@@ -71,6 +77,10 @@ final class StatefulStreamController<T> with LifecycleAware {
   StatefulData<T> _currentState;
   final bool _distinct;
   final List<StateObserver<T>> _observers = [];
+
+  /// Called after a new state and when the first listener came or the last left.
+  @internal
+  void Function()? onActivity;
 
   /// Whether a part of Trooper follows this stream without listening to it.
   @internal
@@ -117,6 +127,7 @@ final class StatefulStreamController<T> with LifecycleAware {
     for (final observer in List.of(_observers)) {
       observer.onState(state);
     }
+    onActivity?.call();
   }
 
   /// Tells observers that the shown data is out of date, while listeners keep
@@ -127,6 +138,14 @@ final class StatefulStreamController<T> with LifecycleAware {
       observer.onState(DataInitial<T>());
     }
   }
+
+  /// Returns to the initial state after an invalidation.
+  ///
+  /// Observers hear of it even if nothing was loaded here, because they may show
+  /// a stored value.
+  @internal
+  void reset() =>
+      _currentState == _initialState ? notifyInvalidated() : emitInitial();
 
   /// Tells observers that the data is deleted and must not be loaded again.
   @internal
@@ -159,7 +178,10 @@ final class StatefulStreamController<T> with LifecycleAware {
   /// Closes the controller and terminates the stream.
   ///
   /// Does not wait for listeners, because a paused one would block it forever.
-  Future<void> close() async => _broadcastController.close().ignore();
+  Future<void> close() async {
+    _broadcastController.close().ignore();
+    onActivity?.call();
+  }
 
   @override
   Future<void> dispose() => close();

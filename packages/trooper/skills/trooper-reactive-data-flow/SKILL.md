@@ -220,6 +220,7 @@ controller.articleFeed.fetchNextPage();
 - The feed stays `DataLoaded` while a next page loads or fails. Render the footer from `data.isFetchingNextPage`, `data.nextPageError`, and `data.hasNextPage`, and call `retryNextPage()` from a retry button.
 - `LoadMoreData<List<E>, PP>.items` flattens all pages into one list.
 - Invalidating the page query (for example via a mutation's `invalidateOnSuccess`) reloads the feed's first page.
+- Give the page query `persist:` and a `timeToLive` instead of `noCache()`, and the feed starts with the stored first page, also without a network. A fresh page is shown without a request. An expired page is shown as `DataRefreshing` while it loads again, and as `DataError.staleData` if that fails, unless `stalePolicy` is `discardStaleOnRefresh`. Further pages always come from the source.
 - Watch the feed, not the page query. The page query only holds the most recently requested page.
 
 ---
@@ -371,6 +372,7 @@ class UserFeatureController extends TrooperController {
    - `trooper.watch()` does not trigger a network call. Pass both `initialParameter` and `eager: true` (for `P == ()`: `watch(initialParameter: (), eager: true)`); without `initialParameter`, `eager` has no effect.
 3. **Invalidate or clear**:
    - `invalidate()` means "the server has newer data": it drops cache and storage of the namespace for all parameters and loads again if someone watches. The old data stays visible as `DataRefreshing`. `keyed.invalidateKey(key)` does this for one key.
+   - Data on an open screen does not reload when its `timeToLive` ends. Set `TrooperConfig(refetchBeforeExpiry: Duration(seconds: 20))` for that, and use the side effect `onExpired` for other reactions.
    - `clear()` means "delete", on controllers, storages and every trooper: nothing is loaded again. For a logout, see Persistent Storage Support. Own classes in `extraInvalidatables` implement `Clearable`. Do not use `invalidateOnSuccess: [this]` for a logout.
    - `controller.invalidate()` and `didChangeDependencies()` leave local troopers alone, and so does `invalidate()` on a local trooper itself. `clear()` returns it to its initial value.
 4. **Named Parameters for Optionals**:

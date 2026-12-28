@@ -396,12 +396,12 @@ void main() {
       },
     );
 
-    test('Q-19 transformRequestResult runs for keyed queries', () async {
+    test('Q-19 transformData runs for keyed queries', () async {
       final q = KeyedQueryTrooper<int, int, ()>(
         namespace: 'orders',
         fetch: (k, _) async => k,
         sideEffects: KeyedTrooperSideEffects(
-          transformRequestResult: (_, data, _) => data * 10,
+          transformData: (_, data, _) => data * 10,
         ),
       );
       final value = await q.getKey(1, ());

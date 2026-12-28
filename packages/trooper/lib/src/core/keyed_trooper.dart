@@ -1,19 +1,20 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
-import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
+import 'package:trooper/src/core/expiry_timer.dart';
 import 'package:trooper/src/core/keyed_accessor.dart';
 import 'package:trooper/src/core/keyed_trooper_accessor.dart';
 import 'package:trooper/src/effects/trooper_keyed_side_effects.dart';
-import 'package:trooper/src/storage/clearable.dart';
-import 'package:trooper/src/storage/storage_access.dart';
+import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/invalidatable.dart';
+import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/stream/keyed_stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -51,7 +52,41 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
        stream = KeyedStatefulStream<K, T>() {
     joinStorage(sharedCache: cache);
     if (releaseUnwatchedKeys) stream.onKeyUnwatched = releaseIfUnused;
+    if (canExpire && (refetchLead != null || sideEffects?.onExpired != null)) {
+      stream.activityOf = _followExpiry;
+    }
   }
+
+  /// Creates the timer of [key], which lives as long as the state of the key.
+  void Function() _followExpiry(K key) {
+    final timer = _expiryTimers[key] = ExpiryTimer(_KeyExpiry(this, key));
+    return () {
+      final isCurrent = identical(_expiryTimers[key], timer);
+      if (isCurrent && stream.containsKey(key)) return timer.update();
+      timer.stop();
+      if (isCurrent) _expiryTimers.remove(key);
+    };
+  }
+
+  /// The timers of all keys that have a state.
+  final Map<K, ExpiryTimer<T>> _expiryTimers = {};
+  bool _isPaused = false;
+
+  /// Whether the data has a time to live at all.
+  @internal
+  bool get canExpire => true;
+
+  /// How long before the end of its time to live watched data loads again.
+  @internal
+  Duration? get refetchLead => null;
+
+  /// Loads the visible data of [key] again that is about to expire.
+  @internal
+  void refetchExpiring(K key) {}
+
+  /// Hides the visible data of [key] that has expired, if it is not wanted.
+  @internal
+  void hideExpired(K key) {}
 
   final bool _ownsCache;
   final bool _ownsQueryQueue;
@@ -263,7 +298,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
         stream.notifyInvalidated(key);
       } else {
         lastParams.remove(key);
-        stream.emitInitial(key);
+        stream.resetKey(key);
       }
     }
   }
@@ -305,7 +340,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
       if (keepStateOf.contains(key)) {
         stream.notifyInvalidated(key);
       } else {
-        stream.emitInitial(key);
+        stream.resetKey(key);
       }
     }
     lastParams.removeWhere((key, _) => !keepStateOf.contains(key));
@@ -381,6 +416,10 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   @override
   void pause() {
     if (isDisposed) return;
+    _isPaused = true;
+    for (final timer in _expiryTimers.values) {
+      timer.update();
+    }
     // Others may use a cache that was passed in.
     if (_ownsCache) cache.pause();
   }
@@ -390,6 +429,10 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   FutureOr<void> resume() {
     if (isDisposed) return null;
     if (_ownsCache) cache.resume();
+    _isPaused = false;
+    for (final timer in _expiryTimers.values.toList()) {
+      timer.catchUp();
+    }
   }
 
   /// Deletes all keys with their cached and persisted data, including entries of
@@ -421,5 +464,38 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     if (_ownsCache) {
       await cache.dispose();
     }
+  }
+}
+
+/// The visible data of one key at the end of its time to live.
+final class _KeyExpiry<K extends Object, T, P extends Parameter>
+    implements ExpiryTarget<T> {
+  const _KeyExpiry(this._trooper, this._key);
+  final KeyedTrooper<K, T, P> _trooper;
+  final K _key;
+
+  @override
+  Duration? get refetchLead => _trooper.refetchLead;
+
+  @override
+  StatefulData<T> get state => _trooper.stream.stateOf(_key);
+
+  @override
+  bool get isWatched =>
+      !_trooper._isPaused && _trooper.stream.hasKeyListeners(_key);
+
+  @override
+  void refetch() => _trooper.refetchExpiring(_key);
+
+  @override
+  void hideExpired() => _trooper.hideExpired(_key);
+
+  @override
+  void onExpired(T data) {
+    final parameter = _trooper.lastParamOf(_key);
+    if (parameter == null) return;
+    _trooper.runSideEffect(
+      () => _trooper.sideEffects?.onExpired?.call(_key, data, parameter),
+    );
   }
 }

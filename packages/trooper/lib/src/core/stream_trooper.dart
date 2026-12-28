@@ -330,7 +330,7 @@ final class _TrooperStreamSource<T, P extends Parameter>
 
   @override
   FutureOr<T> Function(T data, P parameter)? get transform =>
-      _trooper.sideEffects?.transformRequestResult;
+      _trooper.sideEffects?.transformData;
 
   @override
   void onStarted(P parameter) => _trooper.runSideEffect(

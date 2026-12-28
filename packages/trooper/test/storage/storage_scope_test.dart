@@ -468,7 +468,7 @@ final class _Shop extends TrooperController {
     namespace: 'orders',
     fetch: (_) => api.load(),
     persist: storage.string,
-    sideEffects: TrooperSideEffects(transformRequestResult: transform),
+    sideEffects: TrooperSideEffects(transformData: transform),
   );
   late final room = keyedQuery<int, String, ()>(
     namespace: 'room',

@@ -35,7 +35,7 @@ _Subject _single(
     onDisconnect: onDisconnect,
     sideEffects: transform == null
         ? null
-        : TrooperSideEffects(transformRequestResult: (d, _) => transform(d)),
+        : TrooperSideEffects(transformData: (d, _) => transform(d)),
   );
   return (
     accessor: t,
@@ -59,9 +59,7 @@ _Subject _keyed(
     onDisconnect: onDisconnect == null ? null : (_) => onDisconnect(),
     sideEffects: transform == null
         ? null
-        : KeyedTrooperSideEffects(
-            transformRequestResult: (_, d, _) => transform(d),
-          ),
+        : KeyedTrooperSideEffects(transformData: (_, d, _) => transform(d)),
   );
   return (
     accessor: t['k'],

@@ -329,7 +329,36 @@ exist on controllers, queries, streams, feeds and local state.
 has expired. `controller.recover()` (the network is back) does the same and also retries
 failed queries. The old data stays visible meanwhile. Values written with `set()` are kept.
 Turn it off with `TrooperConfig(refetchOnResume: false, refetchOnReconnect: false)`.
-Data does not reload just because its time to live ends while the app is open.
+
+## Freshness on an Open Screen
+
+Data does not reload just because its time to live ends while someone looks at it. Set
+`refetchBeforeExpiry` if it should:
+
+```dart
+late final offer = query<Offer, ({int id})>(
+  namespace: 'offer',
+  fetch: (p) => api.getOffer(p.id),
+  config: const TrooperConfig(
+    timeToLive: Duration(minutes: 5),
+    // Starts the request 20 seconds before the end. Duration.zero: at the end.
+    refetchBeforeExpiry: Duration(seconds: 20),
+  ),
+  sideEffects: TrooperSideEffects(
+    // For anything else that should happen when visible data expires.
+    onExpired: (offer, p) => showHint('Offer ${p.id} has expired'),
+  ),
+);
+```
+
+- The data stays visible while it loads. If the response takes longer than 20 seconds, the data
+  expires: `onExpired` runs, and `stalePolicy` decides whether the data stays until the response arrives.
+- Only watched queries and keys load, and nothing loads after `pause()`. Each of them sends one
+  request per `timeToLive`, so it is off by default.
+- After a failure nothing loads until `recover()` or the next `get()`. Use a `retryPolicy` for retries.
+- Values written with `set()` are kept. Streams and local state ignore `refetchBeforeExpiry`.
+  `onExpired` also runs for streams.
+- A `loadMore` feed is not covered: loading its first page again would drop the other pages.
 
 ## Binding a Parameter
 
@@ -403,6 +432,7 @@ controller.articleFeed.fetchNextPage();
 - `LoadMoreData<List<E>, PP>.items` flattens all pages into one list. It only exists if a page is itself a `List`; otherwise read `data.pages`.
 - Invalidating the page query (for example via a mutation's `invalidateOnSuccess`) reloads the feed's first page.
 - If the first page does not fill the screen, nobody can scroll. Call `fetchNextPage()` once after the first page as well, for example when `maxScrollExtent` is `0`.
+- Give the page query `persist:` and a `timeToLive` instead of `noCache()`, and the feed starts with the stored first page, also without a network. A fresh page is shown without a request. An expired page is shown as `DataRefreshing` while it loads again, and as `DataError.staleData` if that fails, unless `stalePolicy` is `discardStaleOnRefresh`. Further pages always come from the source.
 - Watch the feed, not the page query. The page query only holds the most recently requested page.
 
 ## Retry Policies & Timeouts

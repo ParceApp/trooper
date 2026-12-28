@@ -26,7 +26,7 @@ least one minor release before they are removed in the next major release
   invalidation (`invalidateOnSuccess`) and cooperative cancellation.
 * **`LoadMore<TPage, F, PP>`**: infinite-scroll decorator over a page query with
   `fetchNextPage()`, `retryNextPage()` and `hasNextPage`; `LoadMoreData.items` flattens list
-  pages.
+  pages. If the page query is persisted, the feed starts with the stored first page.
 * **Accessors**: read-only facades `Accessor<T, P>` and `KeyedAccessor<K, T, P>` for UI layers
   and tests (`trooper.accessor`, `keyed[key]`). `accessor.withParams(parameter)`
   binds the parameter.
@@ -43,6 +43,8 @@ least one minor release before they are removed in the next major release
   `onPause`, `onResume`, `onRecover`, `onDependenciesChanged` and `onDispose`.
 * **`resume()` and `recover()`** load watched queries again whose data has expired
   (`refetchOnResume`, `refetchOnReconnect`); `recover()` also retries failed ones.
+* **`TrooperConfig.refetchBeforeExpiry`** loads watched queries again shortly before their data
+  expires. The side effect `onExpired` runs when visible data expires.
 * **`clear()`** deletes cached and persisted data without loading it again, for example on
   logout. It exists on the controller and on every trooper; own classes implement `Clearable`.
 * **`invalidate()`** marks data as out of date and loads it again if it is watched. Local

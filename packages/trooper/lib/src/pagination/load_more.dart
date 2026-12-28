@@ -1,9 +1,12 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:trooper/src/core/accessor.dart';
+import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
+import 'package:trooper/src/pagination/page_source.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/state/visible_data.dart';
+import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
@@ -123,6 +126,12 @@ extension LoadMoreItems<E, PP extends Object> on LoadMoreData<List<E>, PP> {
 /// the wrapped source via [Accessor.refresh], so retry, timeout, deduplication,
 /// cancellation, telemetry, and side effects of the source apply to each page.
 ///
+/// If the source is a query with `persist:` and a `timeToLive`, the feed starts
+/// with the stored first page, also without a network: without a request while
+/// the page is fresh, and as [DataRefreshing] while an expired page loads again.
+/// With `StalePolicy.discardStaleOnRefresh`, expired pages are not shown, and
+/// loaded pages are hidden during a reload.
+///
 /// - [F] is the feed filter (use `()` for an unfiltered feed).
 /// - [PP] is the page parameter, for example an `int` page number or a cursor.
 ///
@@ -204,7 +213,22 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
 
   /// Whether the visible pages are invalidated and will load again.
   bool _needsReload = false;
+
+  /// Whether stored pages may be older than an [invalidate].
+  bool _distrustsStorage = false;
   bool _isDisposed = false;
+
+  /// What the source knows besides loading, if it is a query.
+  late final PageSource<TPage, ({F filter, PP page})>? _pages =
+      switch (source) {
+        final PageSource<TPage, ({F filter, PP page})> pages => pages,
+        _ => null,
+      };
+
+  /// The pages that stay visible during a reload.
+  LoadMoreData<TPage, PP>? get _keptPages => _pages?.keepsStaleData ?? true
+      ? _controller.currentState.visibleData
+      : null;
 
   /// Whether this feed has been disposed.
   bool get isDisposed => _isDisposed;
@@ -255,11 +279,12 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
       final data = _controller.currentData;
       if (data != null && !_needsReload) return Future.value(data);
     }
-    return _loadFirstPage(parameter);
+    return _loadFirstPage(parameter, readsStorage: !forceRefresh);
   }
 
   /// Reloads the feed starting at the first page, keeping the current pages visible
-  /// as [DataRefreshing] until the first page arrives.
+  /// as [DataRefreshing] until the first page arrives, unless the source discards
+  /// stale data.
   @override
   Future<LoadMoreData<TPage, PP>> refresh(F parameter) =>
       get(parameter, forceRefresh: true);
@@ -332,11 +357,12 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   @override
   void invalidate() {
     if (_isDisposed) return;
+    _distrustsStorage = true;
     final filter = _filter;
     if (filter == null || !_controller.hasListeners) return clear();
 
     _resetRequests();
-    _showReloading(_controller.currentState.visibleData);
+    _showReloading(_keptPages);
     if (_needsReload) return;
     _needsReload = true;
     // Once for all invalidations of the same moment, e.g. of feed and source.
@@ -384,19 +410,71 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     await _controller.dispose();
   }
 
-  Future<LoadMoreData<TPage, PP>> _loadFirstPage(F filter) {
+  Future<LoadMoreData<TPage, PP>> _loadFirstPage(
+    F filter, {
+    bool readsStorage = false,
+  }) {
     final filterChanged = _filter != filter;
     _resetRequests();
     _needsReload = false;
     final generation = _generation;
     _filter = filter;
 
-    final previous = filterChanged
-        ? null
-        : _controller.currentState.visibleData;
+    final previous = filterChanged ? null : _keptPages;
     _showReloading(previous);
 
-    return _firstPageFuture = _fetchFirstPage(filter, generation, previous);
+    final stored = readsStorage && previous == null && !_distrustsStorage
+        ? _pages?.readKnown((filter: filter, page: initialPageParam))
+        : null;
+    return _firstPageFuture = stored == null
+        ? _fetchFirstPage(filter, generation, previous)
+        : _showStored(stored, filter, generation);
+  }
+
+  /// Shows the stored first page, and loads it if it is missing or expired.
+  Future<LoadMoreData<TPage, PP>> _showStored(
+    Future<CacheEntry<TPage>?> stored,
+    F filter,
+    int generation,
+  ) async {
+    CacheEntry<TPage>? entry;
+    LoadMoreData<TPage, PP>? data;
+    try {
+      entry = await stored;
+      if (entry != null) data = _startWith(entry.data);
+    } catch (_) {
+      // A stored page that cannot be used counts as missing.
+    }
+    if (generation != _generation) {
+      final newer = _filter == filter ? _firstPageFuture : null;
+      if (newer != null) return newer;
+      throw TrooperCancelledException(
+        message: 'The feed was reset before its stored first page was read.',
+      );
+    }
+    if (entry == null || data == null) {
+      return _fetchFirstPage(filter, generation, null);
+    }
+
+    // The source may still be untouched, but now its data is visible here.
+    _sourceHadState = true;
+    if (entry.isFresh) {
+      _firstPageFuture = null;
+      _controller.emitData(data, metadata: entry.metadata);
+    } else {
+      _controller.emitRefreshing(data, metadata: entry.metadata);
+      _firstPageFuture = _fetchFirstPage(filter, generation, data)..ignore();
+    }
+    return data;
+  }
+
+  LoadMoreData<TPage, PP> _startWith(TPage page) {
+    final pages = [page];
+    return LoadMoreData<TPage, PP>(
+      pages: pages,
+      pageParams: [initialPageParam],
+      nextPageParam: nextPageParam(page, pages),
+    );
   }
 
   void _showReloading(LoadMoreData<TPage, PP>? previous) {
@@ -415,14 +493,9 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     LoadMoreData<TPage, PP>? previous,
   ) async {
     try {
-      final page = await _loadPage(filter, initialPageParam);
-      final pages = [page];
-      final data = LoadMoreData<TPage, PP>(
-        pages: pages,
-        pageParams: [initialPageParam],
-        nextPageParam: nextPageParam(page, pages),
-      );
+      final data = _startWith(await _loadPage(filter, initialPageParam));
       if (generation == _generation) {
+        _distrustsStorage = false;
         _controller.emitData(data);
       }
       return data;

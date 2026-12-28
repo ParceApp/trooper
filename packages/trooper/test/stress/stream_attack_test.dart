@@ -71,7 +71,7 @@ void main() {
         streamFactory: (_, _) => Stream.fromIterable([1, 2]),
         keepAlive: true,
         sideEffects: TrooperSideEffects(
-          transformRequestResult: (v, _) async {
+          transformData: (v, _) async {
             await Future<void>.delayed(Duration(milliseconds: v == 1 ? 20 : 1));
             return v;
           },
@@ -92,7 +92,7 @@ void main() {
           streamFactory: (_, _) => Stream.value(1),
           keepAlive: true,
           sideEffects: TrooperSideEffects(
-            transformRequestResult: (_, _) => throw const FormatException(),
+            transformData: (_, _) => throw const FormatException(),
           ),
         );
         await t.connect(());
@@ -112,7 +112,7 @@ void main() {
           streamFactory: (_, _) => Stream.value(1),
           keepAlive: true,
           sideEffects: TrooperSideEffects(
-            transformRequestResult: (v, _) async {
+            transformData: (v, _) async {
               await gate.future;
               return v;
             },

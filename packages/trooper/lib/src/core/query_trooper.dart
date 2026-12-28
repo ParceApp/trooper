@@ -10,7 +10,9 @@ import 'package:trooper/src/core/query_engine.dart';
 import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/effects/trooper_side_effects.dart';
 import 'package:trooper/src/key/query_key.dart';
+import 'package:trooper/src/pagination/page_source.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/stored_values.dart';
@@ -44,7 +46,8 @@ import 'package:trooper/types/parameter.dart';
 ///   print(state);
 /// });
 /// ```
-final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
+final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P>
+    implements PageSource<T, P> {
   /// Creates a [QueryTrooper] with a standard fetch function.
   factory QueryTrooper({
     required String namespace,
@@ -108,6 +111,15 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
       parameterChanged: parameterChanged,
     );
   }
+
+  @internal
+  @override
+  bool get keepsStaleData => _engine.keepsStaleData;
+
+  @internal
+  @override
+  Future<CacheEntry<T>?>? readKnown(P parameter) =>
+      _engine.readKnown(buildQueryKey(parameter));
 
   /// Shows [data] as the result for [parameter], stores it like loaded data
   /// and returns it, for example for an optimistic update.
@@ -190,6 +202,26 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
     if (config.refetchOnReconnect) _loadIfOutdated();
   }
 
+  @internal
+  @override
+  Duration? get refetchLead => config.refetchBeforeExpiry;
+
+  @internal
+  @override
+  void refetchExpiring() {
+    final parameter = lastParam;
+    if (parameter != null) {
+      _engine.refetchVisible(_QueryRequest(this, parameter));
+    }
+  }
+
+  @internal
+  @override
+  void hideExpired() {
+    final parameter = lastParam;
+    if (parameter != null) _engine.hideStale(_QueryRequest(this, parameter));
+  }
+
   void _loadIfOutdated() {
     final parameter = lastParam;
     if (isDisposed || parameter == null || !streamController.hasListeners) {
@@ -230,7 +262,7 @@ final class _QueryRequest<T, P extends Parameter> implements QueryRequest<T> {
 
   @override
   FutureOr<T> transform(T data) {
-    final transform = _trooper.sideEffects?.transformRequestResult;
+    final transform = _trooper.sideEffects?.transformData;
     return transform == null ? data : transform(data, _parameter);
   }
 
