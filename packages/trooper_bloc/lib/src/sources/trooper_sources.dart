@@ -9,14 +9,15 @@ import 'package:trooper_bloc/src/sources/watched.dart';
 ///
 /// Shared between `Tloc` (BLoC) and `Tubit` (Cubit).
 mixin TrooperSources<S> {
-  final List<WatchedHandle<dynamic, Parameter>> _managedHandles = [];
+  final List<WatchedHandle<dynamic>> _managedHandles = [];
   bool _isDeriveScheduled = false;
   int _generation = 0;
   bool _initialized = false;
+  bool _isPaused = false;
 
   /// The list of watched source handles whose state changes trigger [matchSources].
   ///
-  /// Subclasses should declare their sources using `late final` fields or inline assignment:
+  /// Declare each source as a `late final` field and list it here:
   /// ```dart
   /// late final user = watch(store.users[id]);
   /// late final settings = watch(store.settings);
@@ -50,36 +51,72 @@ mixin TrooperSources<S> {
   /// and at least one watched source is in a [DataError] state, or [matchSources] throws.
   void onAnyError(Object error, StackTrace? stackTrace, Emit<S> emit);
 
-  /// Watches an [Accessor].
+  /// Loads [accessor] and derives a new state whenever it changes.
   ///
-  /// If [initialParameter] is omitted or `null`:
-  /// - If `P` is `()`, defaults to `const ()`.
-  /// - Otherwise, passively listens to the underlying resource stream without triggering an initial fetch.
+  /// Data that is still fresh is used as it is, and several blocs watching the
+  /// same resource share one request. If loading fails, [onAnyError] is called.
   ///
-  /// Set [eager] to `true` to immediately trigger a fetch with [initialParameter] upon watching.
-  /// Any background fetch, refresh, or trigger on the accessor (regardless of parameter)
-  /// will emit on this stream and trigger [matchSources].
-  Watched<T> watch<T, P extends Parameter>(
-    Accessor<T, P> accessor, {
-    P? initialParameter,
-    bool eager = false,
-  }) {
-    final effectiveParam =
-        initialParameter ?? (const () is P ? const () as P : null);
-    final handle = WatchedHandle<T, P>(
+  /// Choose an entry by its key, and fill in a parameter with `withParams`:
+  /// ```dart
+  /// late final user = watch(store.users[id]);
+  /// late final lecture = watch(store.lectures[id].withParams((language: 'de')));
+  /// ```
+  ///
+  /// To react to a resource that something else loads, use [observe]. That also
+  /// applies to a whole keyed collection such as `store.users`, which has no
+  /// request of its own.
+  Watched<T> watch<T>(Accessor<T, ()> accessor) => _addSource(
+    accessor,
+    () => accessor.watch(initialParameter: (), eager: true),
+  );
+
+  /// Derives a new state whenever [accessor] changes, but never loads it.
+  ///
+  /// Suits resources that load on demand, for example a search:
+  /// ```dart
+  /// late final results = observe(store.search);
+  ///
+  /// void search(String query) => store.search.trigger((query: query));
+  /// ```
+  Watched<T> observe<T>(Accessor<T, Parameter> accessor) =>
+      _addSource(accessor, accessor.watch);
+
+  Watched<T> _addSource<T>(
+    Accessor<T, Parameter> accessor,
+    StatefulStream<T> Function() open,
+  ) {
+    final handle = WatchedHandle<T>(
+      owner: this,
       accessor: accessor,
-      initialParameter: effectiveParam,
-      eager: eager,
+      open: open,
       onUpdate: _onSourceUpdate,
     );
+    if (isClosed) return handle;
     _managedHandles.add(handle);
+    if (_isPaused) handle.pause();
     if (_initialized) {
       handle.attach();
+      // A source created during a run is part of that run already.
+      if (SourceSnapshot.of(this) == null) _scheduleSourceUpdate();
     }
     return handle;
   }
 
-  List<Watched<Object?>> _cachedSources = const [];
+  /// Stops watching [source], for example because the user selected something
+  /// else:
+  /// ```dart
+  /// void select(String id) {
+  ///   unwatch(lecture);
+  ///   lecture = watch(store.lectures[id]);
+  /// }
+  /// ```
+  ///
+  /// Not needed when closing the bloc.
+  void unwatch(Watched<Object?> source) {
+    if (!_managedHandles.remove(source)) return;
+    (source as WatchedHandle<dynamic>).dispose();
+    _scheduleSourceUpdate();
+  }
 
   /// Initializes all declared [sources] and evaluates initial state.
   ///
@@ -89,8 +126,8 @@ mixin TrooperSources<S> {
     if (_initialized) return;
     _initialized = true;
 
-    // Reading the sources getter ensures all late final fields are instantiated
-    _cachedSources = List.unmodifiable(sources);
+    // Reading the getter creates the handles of all `late final` fields.
+    sources;
 
     for (final handle in _managedHandles) {
       handle.attach();
@@ -132,65 +169,58 @@ mixin TrooperSources<S> {
   ) async {
     if (isClosed) return;
     final currentGen = ++_generation;
-
-    for (final handle in _managedHandles) {
-      handle.lockSnapshot();
-    }
+    bool isCurrent() => currentGen == _generation && !isClosed;
 
     void guardedEmit(S state) {
-      if (currentGen == _generation && !isClosed) {
-        emitTarget(state);
-      }
+      if (isCurrent()) emitTarget(state);
     }
 
-    try {
-      final matchResultFuture = matchSources(guardedEmit);
-      if (matchResultFuture is Future<MatchResult>) {
-        final result = await matchResultFuture;
-        if (currentGen == _generation && !isClosed) {
-          _processMatchResult(result, guardedEmit);
+    final snapshot = SourceSnapshot(
+      _managedHandles,
+      owner: this,
+      isCurrent: isCurrent,
+    );
+    await snapshot.run(() async {
+      try {
+        final outcome = matchSources(guardedEmit);
+        final result = outcome is Future<MatchResult> ? await outcome : outcome;
+        if (isCurrent() && result.isUnhandled) _runFallback(guardedEmit);
+      } catch (error, stackTrace) {
+        try {
+          onSourceException(error, stackTrace);
+        } finally {
+          if (isCurrent()) _notifyError(error, stackTrace, guardedEmit);
         }
-      } else {
-        _processMatchResult(matchResultFuture, guardedEmit);
+      } finally {
+        snapshot.release();
       }
-    } catch (error, stackTrace) {
-      if (currentGen == _generation && !isClosed) {
-        onAnyError(error, stackTrace, guardedEmit);
+    });
+  }
+
+  void _runFallback(Emit<S> emit) {
+    // Handles that are missing in [sources] still count, otherwise forgetting
+    // one would leave the UI without a loading or error state.
+    for (final handle in _managedHandles) {
+      if (handle.state case DataError(:final error, :final stackTrace)) {
+        _notifyError(error, stackTrace, emit);
+        return;
       }
-      onSourceException(error, stackTrace);
-    } finally {
-      for (final handle in _managedHandles) {
-        handle.unlockSnapshot();
+    }
+    for (final handle in _managedHandles) {
+      if (handle.state is DataLoading || handle.state is DataInitial) {
+        onAnyLoading(emit);
+        return;
       }
     }
   }
 
-  void _processMatchResult(
-    MatchResult result,
-    void Function(S state) emitTarget,
-  ) {
-    if (result.isHandled) {
-      return;
-    }
-
-    final currentSources = _cachedSources.isNotEmpty
-        ? _cachedSources
-        : _managedHandles;
-
-    for (final s in currentSources) {
-      final state = s.state;
-      if (state is DataError) {
-        onAnyError(state.error, state.stackTrace, emitTarget);
-        return;
-      }
-    }
-
-    for (final s in currentSources) {
-      final state = s.state;
-      if (state is DataLoading || state is DataInitial) {
-        onAnyLoading(emitTarget);
-        return;
-      }
+  /// Calls [onAnyError]. If that fails too, the failure is only reported:
+  /// there is no further fallback.
+  void _notifyError(Object error, StackTrace? stackTrace, Emit<S> emit) {
+    try {
+      onAnyError(error, stackTrace, emit);
+    } catch (error, stackTrace) {
+      onSourceException(error, stackTrace);
     }
   }
 
@@ -202,6 +232,7 @@ mixin TrooperSources<S> {
   /// Pauses all watched sources.
   @protected
   void pauseSources() {
+    _isPaused = true;
     for (final handle in _managedHandles) {
       handle.pause();
     }
@@ -210,6 +241,7 @@ mixin TrooperSources<S> {
   /// Resumes all watched sources and checks for updates.
   @protected
   void resumeSources() {
+    _isPaused = false;
     for (final handle in _managedHandles) {
       handle.resume();
     }
@@ -222,7 +254,7 @@ mixin TrooperSources<S> {
     _isDeriveScheduled = false;
     _generation++;
     for (final handle in _managedHandles) {
-      await handle.dispose();
+      handle.dispose();
     }
     _managedHandles.clear();
   }

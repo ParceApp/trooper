@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:trooper_bloc/testing.dart';
 import 'package:trooper_bloc/trooper_bloc.dart';
+
+import '../helpers/text_blocs.dart';
 
 class PairTubit extends Tubit<String> {
   PairTubit(this.a, this.b, {this.gate}) : super('init');
@@ -122,4 +125,31 @@ void main() {
     expect(t.state, 'a2+b1', reason: 'final state reflects latest sources');
     await t.close();
   });
+
+  test('deriving the initial state again emits nothing', () async {
+    for (final create in [
+      (FakeAccessor<String, ()> source) => TextTloc([source], derive: _always),
+      (FakeAccessor<String, ()> source) => TextTubit([source], derive: _always),
+    ]) {
+      final source = FakeAccessor<String, ()>(initialData: 'v1');
+      final BlocBase<String> bloc = create(source);
+      final emitted = <String>[];
+      final sub = bloc.stream.listen(emitted.add);
+
+      await pumpEventQueue();
+      expect(emitted, isEmpty);
+
+      source.emitData('v2');
+      await pumpEventQueue();
+      expect(emitted, ['v2']);
+      await sub.cancel();
+      await bloc.close();
+    }
+  });
+}
+
+/// Derives the initial state `init` until `v2` arrives.
+MatchResult _always(List<Watched<String>> sources, Emit<String> emit) {
+  emit(sources.single.dataOrNull == 'v2' ? 'v2' : 'init');
+  return .handled;
 }

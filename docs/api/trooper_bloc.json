@@ -15,21 +15,10 @@
                     "F"
                 ],
                 "superTypeNames": [
+                    "Closable",
                     "Object"
                 ],
                 "executableDeclarations": [
-                    {
-                        "returnTypeName": "Future<void>",
-                        "name": "close",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/effects/effects.dart"
-                    },
                     {
                         "returnTypeName": "void",
                         "name": "emitEffect",
@@ -70,325 +59,6 @@
                     "trooper_bloc.dart"
                 ],
                 "relativePath": "lib/src/effects/effects.dart"
-            },
-            {
-                "name": "FakeAccessor",
-                "isDeprecated": false,
-                "isExperimental": false,
-                "isSealed": false,
-                "isRequired": false,
-                "typeParameterNames": [
-                    "T",
-                    "P"
-                ],
-                "superTypeNames": [
-                    "Object",
-                    "Accessor<T, P>",
-                    "Invalidatable"
-                ],
-                "executableDeclarations": [
-                    {
-                        "returnTypeName": "Future<void>",
-                        "name": "close",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart"
-                    },
-                    {
-                        "returnTypeName": "void",
-                        "name": "emitData",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "data",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "T",
-                                "relativePath": "lib/testing.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "metadata",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "DataMetadata?",
-                                "relativePath": "lib/testing.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart"
-                    },
-                    {
-                        "returnTypeName": "void",
-                        "name": "emitError",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "error",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "Object",
-                                "relativePath": "lib/testing.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "stackTrace",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "StackTrace?",
-                                "relativePath": "lib/testing.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "staleData",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "T?",
-                                "relativePath": "lib/testing.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart"
-                    },
-                    {
-                        "returnTypeName": "void",
-                        "name": "emitLoading",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "progress",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "double?",
-                                "relativePath": "lib/testing.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart"
-                    },
-                    {
-                        "returnTypeName": "void",
-                        "name": "emitRefreshing",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "data",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "T",
-                                "relativePath": "lib/testing.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "progress",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "double?",
-                                "relativePath": "lib/testing.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "metadata",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "DataMetadata?",
-                                "relativePath": "lib/testing.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart"
-                    },
-                    {
-                        "returnTypeName": "void",
-                        "name": "emitState",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "state",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "StatefulData<T>",
-                                "relativePath": "lib/testing.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart"
-                    },
-                    {
-                        "returnTypeName": "void",
-                        "name": "emitStreamError",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "error",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "Object",
-                                "relativePath": "lib/testing.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "stackTrace",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "StackTrace?",
-                                "relativePath": "lib/testing.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart"
-                    },
-                    {
-                        "returnTypeName": "FakeAccessor<T, P>",
-                        "name": "new",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "initialData",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "T?",
-                                "relativePath": "lib/testing.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "initialState",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "StatefulData<T>?",
-                                "relativePath": "lib/testing.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "constructor",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart"
-                    }
-                ],
-                "fieldDeclarations": [
-                    {
-                        "typeName": "int",
-                        "name": "getCount",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart",
-                        "isReadable": true,
-                        "isWriteable": true
-                    },
-                    {
-                        "typeName": "int",
-                        "name": "invalidateCount",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart",
-                        "isReadable": true,
-                        "isWriteable": true
-                    },
-                    {
-                        "typeName": "int",
-                        "name": "refreshCount",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart",
-                        "isReadable": true,
-                        "isWriteable": true
-                    },
-                    {
-                        "typeName": "StatefulStream<T>",
-                        "name": "stream",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart",
-                        "isReadable": true,
-                        "isWriteable": false
-                    },
-                    {
-                        "typeName": "int",
-                        "name": "triggerCount",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart",
-                        "isReadable": true,
-                        "isWriteable": true
-                    },
-                    {
-                        "typeName": "int",
-                        "name": "watchCount",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/testing.dart",
-                        "isReadable": true,
-                        "isWriteable": true
-                    }
-                ],
-                "entryPoints": [
-                    "testing.dart"
-                ],
-                "relativePath": "lib/testing.dart"
             },
             {
                 "name": "MatchResult",
@@ -592,6 +262,30 @@
                         "relativePath": "lib/src/tloc.dart"
                     },
                     {
+                        "returnTypeName": "Watched<T>",
+                        "name": "observe",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "accessor",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, Record>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [
+                            "T"
+                        ],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "void",
                         "name": "onAnyError",
                         "isDeprecated": false,
@@ -757,6 +451,28 @@
                         "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "unwatch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Watched<Object?>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "Watched<T>",
                         "name": "watch",
                         "isDeprecated": false,
@@ -768,31 +484,12 @@
                                 "name": "accessor",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Accessor<T, P>",
-                                "relativePath": "lib/src/sources/trooper_sources.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "initialParameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P?",
-                                "relativePath": "lib/src/sources/trooper_sources.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "eager",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "bool",
+                                "typeName": "Accessor<T, ()>",
                                 "relativePath": "lib/src/sources/trooper_sources.dart"
                             }
                         ],
                         "typeParameterNames": [
-                            "T",
-                            "P"
+                            "T"
                         ],
                         "type": "method",
                         "isStatic": false,
@@ -1069,6 +766,30 @@
                         "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
+                        "returnTypeName": "Watched<T>",
+                        "name": "observe",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "accessor",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, Record>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [
+                            "T"
+                        ],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "void",
                         "name": "onAnyError",
                         "isDeprecated": false,
@@ -1210,6 +931,28 @@
                         "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "unwatch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Watched<Object?>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "Watched<T>",
                         "name": "watch",
                         "isDeprecated": false,
@@ -1221,31 +964,12 @@
                                 "name": "accessor",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Accessor<T, P>",
-                                "relativePath": "lib/src/sources/trooper_sources.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "initialParameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P?",
-                                "relativePath": "lib/src/sources/trooper_sources.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "eager",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "bool",
+                                "typeName": "Accessor<T, ()>",
                                 "relativePath": "lib/src/sources/trooper_sources.dart"
                             }
                         ],
                         "typeParameterNames": [
-                            "T",
-                            "P"
+                            "T"
                         ],
                         "type": "method",
                         "isStatic": false,
@@ -1394,6 +1118,30 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/tubit.dart"
+                    },
+                    {
+                        "returnTypeName": "Watched<T>",
+                        "name": "observe",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "accessor",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, Record>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [
+                            "T"
+                        ],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
                         "returnTypeName": "void",
@@ -1561,6 +1309,28 @@
                         "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
+                        "returnTypeName": "void",
+                        "name": "unwatch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Watched<Object?>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "Watched<T>",
                         "name": "watch",
                         "isDeprecated": false,
@@ -1572,31 +1342,12 @@
                                 "name": "accessor",
                                 "isDeprecated": false,
                                 "isExperimental": false,
-                                "typeName": "Accessor<T, P>",
-                                "relativePath": "lib/src/sources/trooper_sources.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "initialParameter",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "P?",
-                                "relativePath": "lib/src/sources/trooper_sources.dart"
-                            },
-                            {
-                                "isRequired": false,
-                                "isNamed": true,
-                                "name": "eager",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "bool",
+                                "typeName": "Accessor<T, ()>",
                                 "relativePath": "lib/src/sources/trooper_sources.dart"
                             }
                         ],
                         "typeParameterNames": [
-                            "T",
-                            "P"
+                            "T"
                         ],
                         "type": "method",
                         "isStatic": false,
@@ -1638,7 +1389,7 @@
                 "isDeprecated": false,
                 "isExperimental": false,
                 "isSealed": false,
-                "isRequired": false,
+                "isRequired": true,
                 "typeParameterNames": [
                     "T"
                 ],
@@ -1760,7 +1511,7 @@
             },
             {
                 "packageName": "meta",
-                "packageVersion": "^1.19.0"
+                "packageVersion": "^1.18.0"
             },
             {
                 "packageName": "trooper",
