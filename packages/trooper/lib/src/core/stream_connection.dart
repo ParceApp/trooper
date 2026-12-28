@@ -7,6 +7,7 @@ import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/state/visible_data.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
@@ -262,7 +263,10 @@ final class StreamConnection<T, P extends Parameter> {
     _source.state = DataError<T>(
       error,
       stackTrace: stackTrace,
-      staleData: isShown ? _lastData ?? _source.state.dataOrNull : null,
+      // After a reconnect that discards old data, only new data is visible.
+      staleData: isShown
+          ? _source.state.visibleData ?? (_keepsStaleData ? _lastData : null)
+          : null,
     );
     if (_source.telemetry.hasListeners) {
       _source.telemetry.emit(
