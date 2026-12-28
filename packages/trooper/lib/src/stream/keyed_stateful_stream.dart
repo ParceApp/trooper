@@ -35,8 +35,12 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   KeyedStatefulStream({this._distinct = true}) {
     _allController = StreamController<Map<K, StatefulData<T>>>.broadcast(
       sync: true,
+      onCancel: _reportUnwatchedKeys,
     );
-    _keysController = StreamController<Set<K>>.broadcast(sync: true);
+    _keysController = StreamController<Set<K>>.broadcast(
+      sync: true,
+      onCancel: _reportUnwatchedKeys,
+    );
   }
 
   final bool _distinct;
@@ -67,6 +71,14 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   bool get hasAggregateListeners =>
       (!_allController.isClosed && _allController.hasListener) ||
       (!_keysController.isClosed && _keysController.hasListener);
+
+  /// The keys that only [watchAll] or [watchKeys] needed.
+  void _reportUnwatchedKeys() {
+    if (_isClosed || onKeyUnwatched == null) return;
+    for (final MapEntry(:key, :value) in _controllers.entries.toList()) {
+      if (!value.hasListeners) onKeyUnwatched?.call(key);
+    }
+  }
 
   void _notifyAll() {
     if (_isClosed || !_allController.hasListener) return;

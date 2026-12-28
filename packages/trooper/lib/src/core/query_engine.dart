@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
@@ -11,6 +12,7 @@ import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/state/visible_data.dart';
+import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -47,6 +49,9 @@ abstract interface class QueryRequest<T> {
 
   /// Runs the `onError` side effect.
   void onError(Object error, StackTrace stackTrace);
+
+  /// Called when a fetch has ended, whatever its outcome.
+  void onFetchEnded();
 }
 
 /// Reads through L1, L2 and the source, for single and keyed queries.
@@ -68,26 +73,37 @@ final class QueryEngine<T> {
 
   final RequestSequencer _sequencer = RequestSequencer();
 
-  /// Everything that is still running, including superseded fetches.
-  final Set<_Operation<T>> _running = {};
+  /// Everything that is still running, including superseded fetches, by entity
+  /// key. Many keys may load at once, so no lookup may walk through all of them.
+  final Map<Object?, List<_Operation<T>>> _running = {};
 
   /// The operations that further reads of the same key can join.
   final Map<QueryKey, _Operation<T>> _reads = {};
   final Map<QueryKey, _Operation<T>> _fetches = {};
 
+  /// Counts the calls of [get], to tell older reads from newer ones.
+  int _calls = 0;
+
   bool get _keepsStaleData =>
       _config.stalePolicy == StalePolicy.keepStaleWhileRevalidate;
 
   /// Returns the value for [request], from the cheapest tier that has it.
+  ///
+  /// Without [readsStorage], persisted values are skipped: after an
+  /// invalidation they are out of date, even if the storage failed to delete
+  /// them.
   Future<T> get(
     QueryRequest<T> request, {
     required bool forceRefresh,
     required bool parameterChanged,
+    bool readsStorage = true,
   }) async {
     final key = request.key;
+    final call = ++_calls;
     if (forceRefresh || !_config.hasCache) {
       return _load(
         request,
+        call: call,
         forceRefresh: forceRefresh,
         parameterChanged: parameterChanged,
       );
@@ -101,15 +117,16 @@ final class QueryEngine<T> {
         return entry.data;
       }
       if (_keepsStaleData) {
-        return _revalidate(request, entry.data, entry.metadata);
+        return _revalidate(request, entry.data, entry.metadata, call: call);
       }
-    } else if (_stored.isEnabledFor(key)) {
+    } else if (readsStorage && _stored.isEnabledFor(key)) {
       // Data of another parameter must not stay visible during the read.
       if (parameterChanged) _show(request, DataLoading<T>());
-      return _readStored(request, parameterChanged: parameterChanged);
+      return _readStored(request, call: call);
     }
     return _load(
       request,
+      call: call,
       forceRefresh: false,
       parameterChanged: parameterChanged,
     );
@@ -120,7 +137,8 @@ final class QueryEngine<T> {
   /// It wins over every read of the same key that started before.
   void set(QueryRequest<T> request, T data) {
     final key = request.key;
-    _reads[key]?.isOverwritten = true;
+    _outdateReads(key);
+    _fetches[key]?.isOutdated = true;
     _sequencer.settle(key, _sequencer.begin(key));
     request.state = DataLoaded(
       data,
@@ -131,6 +149,25 @@ final class QueryEngine<T> {
     }
     _stored.save(key, data);
     request.onData(data);
+  }
+
+  /// What is running for the entity key of [key], with any parameter.
+  List<_Operation<T>> _runningLike(QueryKey key) =>
+      _running[key.key] ?? const [];
+
+  void _start(_Operation<T> operation) =>
+      _running.putIfAbsent(operation.key.key, () => []).add(operation);
+
+  void _finish(_Operation<T> operation) {
+    final slot = _running[operation.key.key]?..remove(operation);
+    if (slot != null && slot.isEmpty) _running.remove(operation.key.key);
+  }
+
+  /// Running storage reads of [key] must not undo a newer value.
+  void _outdateReads(QueryKey key) {
+    for (final operation in _runningLike(key)) {
+      if (operation.key == key) operation.isOverwritten = true;
+    }
   }
 
   /// Shows that the visible data is about to be loaded again.
@@ -146,46 +183,60 @@ final class QueryEngine<T> {
   /// Detaches running reads, so that they change neither state nor caches.
   void abandon([bool Function(QueryKey key)? where]) {
     bool matches(QueryKey key) => where == null || where(key);
-    for (final operation in _running) {
+    for (final operation in _running.values.expand((slot) => slot)) {
       if (matches(operation.key)) operation.isAbandoned = true;
     }
     _reads.removeWhere((key, _) => matches(key));
     _fetches.removeWhere((key, _) => matches(key));
   }
 
-  Future<T> _readStored(
-    QueryRequest<T> request, {
-    required bool parameterChanged,
-  }) {
+  /// Like [abandon] for everything, and cancels the running fetches.
+  void dispose() {
+    final running = [..._running.values.expand((slot) => slot)];
+    abandon();
+    for (final operation in running) {
+      final token = operation.token;
+      if (token == null) continue;
+      _queue.cancelUnshared(
+        operation.key,
+        token,
+        reason: '"${operation.key.name}" was disposed',
+      );
+    }
+  }
+
+  Future<T> _readStored(QueryRequest<T> request, {required int call}) {
     final key = request.key;
     final joined = _config.deduplicate ? _reads[key] : null;
-    if (joined != null) return joined.future;
+    if (joined != null) {
+      joined.call = max(call, joined.call);
+      return joined.future;
+    }
 
-    final operation = _Operation<T>(key);
-    _running.add(operation);
+    final operation = _Operation<T>(key, call);
+    _start(operation);
     _reads[key] = operation;
-    return operation.future =
-        _restoreOrLoad(
-          request,
-          operation,
-          parameterChanged: parameterChanged,
-        ).whenComplete(() {
-          _running.remove(operation);
-          if (identical(_reads[key], operation)) _reads.remove(key);
-        });
+    return operation.future = _restoreOrLoad(request, operation);
   }
 
   Future<T> _restoreOrLoad(
     QueryRequest<T> request,
-    _Operation<T> operation, {
-    required bool parameterChanged,
-  }) async {
+    _Operation<T> operation,
+  ) async {
     final key = request.key;
-    final entry = await _stored.restore(
-      key,
-      isCurrent: () => !operation.isAbandoned && !operation.isOverwritten,
-      allowExpired: _keepsStaleData,
-    );
+    final CacheEntry<T>? entry;
+    try {
+      entry = await _stored.restore(
+        key,
+        isCurrent: () => !operation.isAbandoned && !operation.isOverwritten,
+        allowExpired: _keepsStaleData,
+      );
+    } finally {
+      // From here on this call waits for a fetch like any other. That fetch may
+      // be cancelled and replaced, so nobody may join it through this read.
+      _finish(operation);
+      if (identical(_reads[key], operation)) _reads.remove(key);
+    }
     if (operation.isAbandoned) {
       throw TrooperCancelledException(
         message:
@@ -193,53 +244,85 @@ final class QueryEngine<T> {
             'before it finished.',
       );
     }
+    if (_isSuperseded(operation)) {
+      throw TrooperCancelledException(
+        message:
+            'The read of ${key.describe()} was superseded by a newer request.',
+      );
+    }
     if (operation.isOverwritten) {
       final written = _cache.getEntry<T>(key);
-      if (written != null) return written.data;
+      if (written != null) {
+        // A cancelled fetch may have left the loading state to this read.
+        if (request.state.isLoading && !_fetches.containsKey(key)) {
+          _show(request, DataLoaded(written.data, metadata: written.metadata));
+        }
+        return written.data;
+      }
     }
     if (entry != null) {
       _cache.putEntry(key, entry);
       _reportHit(key, entry.metadata, isFresh: entry.isFresh);
       if (!entry.isFresh) {
-        return _revalidate(request, entry.data, entry.metadata);
+        return _revalidate(
+          request,
+          entry.data,
+          entry.metadata,
+          call: operation.call,
+        );
       }
       _show(request, DataLoaded(entry.data, metadata: entry.metadata));
       return entry.data;
     }
     return _load(
       request,
+      call: operation.call,
       forceRefresh: false,
-      parameterChanged: parameterChanged,
+      parameterChanged: false,
     );
   }
 
+  /// Whether a newer fetch for another parameter must not be cancelled by what
+  /// [read] would fetch.
+  bool _isSuperseded(_Operation<T> read) =>
+      _config.conflictPolicy == QueryConflictPolicy.cancel &&
+      _runningLike(read.key).any(
+        (other) =>
+            identical(_fetches[other.key], other) &&
+            other.call > read.call &&
+            other.key != read.key,
+      );
+
   /// Serves [data] at once and refreshes it in the background.
-  T _revalidate(QueryRequest<T> request, T data, DataMetadata metadata) {
+  T _revalidate(
+    QueryRequest<T> request,
+    T data,
+    DataMetadata metadata, {
+    required int call,
+  }) {
     if (_telemetry.hasListeners) {
       _telemetry.emit(SWRTriggeredEvent(request.key));
     }
     _show(request, DataRefreshing(data, metadata: metadata));
-    _fetch(request, forceRefresh: false, staleData: data).ignore();
+    _fetch(request, call: call, forceRefresh: false, staleData: data).ignore();
     return data;
   }
 
   /// Fetches from the source and shows that it is loading.
   Future<T> _load(
     QueryRequest<T> request, {
+    required int call,
     required bool forceRefresh,
     required bool parameterChanged,
   }) {
     final key = request.key;
     final entry = _cache.getEntry<T>(key);
     // Data of another parameter must not appear under this one.
-    final shown = parameterChanged ? null : request.state;
+    final shown = parameterChanged || !request.isActive ? null : request.state;
     final staleData = entry?.data ?? shown?.visibleData;
 
     final joinsRefresh =
-        !forceRefresh &&
-        _config.deduplicate &&
-        _fetches.containsKey(key) &&
-        request.state.isLoading;
+        !forceRefresh && _joinableFetch(key) != null && request.state.isLoading;
     if (!joinsRefresh || parameterChanged) {
       _show(
         request,
@@ -253,31 +336,63 @@ final class QueryEngine<T> {
             : DataLoading<T>(),
       );
     }
-    return _fetch(request, forceRefresh: forceRefresh, staleData: staleData);
+    return _fetch(
+      request,
+      call: call,
+      forceRefresh: forceRefresh,
+      staleData: staleData,
+    );
+  }
+
+  /// The running fetch of [key] whose response a new caller may share.
+  _Operation<T>? _joinableFetch(QueryKey key) {
+    final fetch = _fetches[key];
+    return _config.deduplicate && fetch != null && !fetch.isOutdated
+        ? fetch
+        : null;
   }
 
   /// Starts a fetch, or joins the one that is running for the same key.
   Future<T> _fetch(
     QueryRequest<T> request, {
+    required int call,
     required bool forceRefresh,
     required T? staleData,
   }) {
     final key = request.key;
-    final previous = _fetches[key];
-    if (previous != null && !forceRefresh && _config.deduplicate) {
-      return previous.future;
+    final joined = forceRefresh ? null : _joinableFetch(key);
+    if (joined != null) {
+      joined.call = max(call, joined.call);
+      return joined.future;
     }
 
-    final operation = _Operation<T>(key);
-    if (_config.conflictPolicy == QueryConflictPolicy.forward) {
-      previous?.replacement = operation;
+    // An older call may replace the fetch of a newer one, then it stands for it.
+    final operation = _Operation<T>(key, max(call, _fetches[key]?.call ?? 0));
+    switch (_config.conflictPolicy) {
+      case QueryConflictPolicy.forward:
+        _fetches[key]?.replacement = operation;
+      case QueryConflictPolicy.cancel:
+        // The queue is about to cancel them, so nobody may join them.
+        for (final other in _runningLike(key)) {
+          if (identical(_fetches[other.key], other)) _fetches.remove(other.key);
+        }
+      case QueryConflictPolicy.parallel:
     }
-    _running.add(operation);
+    // Another trooper may share its request through the queue. A request of
+    // this one that was not joined above is too old to be joined there.
+    final sharesRequests =
+        _config.deduplicate &&
+        !_runningLike(key).any(
+          (other) =>
+              other.token != null && !other.isAbandoned && other.key == key,
+        );
+    _start(operation);
     _fetches[key] = operation;
     return operation.future = _runFetch(
       request,
       operation,
       forceRefresh: forceRefresh,
+      deduplicate: sharesRequests,
       staleData: staleData,
     );
   }
@@ -286,6 +401,7 @@ final class QueryEngine<T> {
     QueryRequest<T> request,
     _Operation<T> operation, {
     required bool forceRefresh,
+    required bool deduplicate,
     required T? staleData,
   }) async {
     final key = request.key;
@@ -302,11 +418,14 @@ final class QueryEngine<T> {
       var result = await _queue.execute<T>(
         key: key,
         forceRefresh: forceRefresh,
-        deduplicate: _config.deduplicate,
+        deduplicate: deduplicate,
         conflictPolicy: _config.conflictPolicy,
         timeout: _config.timeout,
         retryPolicy: _config.retryPolicy,
-        action: request.fetch,
+        action: (token) {
+          operation.token = token;
+          return request.fetch(token);
+        },
       );
       stopwatch.stop();
 
@@ -316,12 +435,11 @@ final class QueryEngine<T> {
         result = await replacement.future;
       } else {
         result = await request.transform(result);
-        if (!operation.isAbandoned) {
-          if (claim()) {
-            final metadata = _putCache(key, result, DataSource.network);
-            _stored.save(key, result, stopwatch: stopwatch);
-            _show(request, DataLoaded(result, metadata: metadata));
-          }
+        if (!operation.isAbandoned && claim()) {
+          _outdateReads(key);
+          final metadata = _putCache(key, result, DataSource.network);
+          _stored.save(key, result, stopwatch: stopwatch);
+          _show(request, DataLoaded(result, metadata: metadata));
           request.onData(result);
         }
       }
@@ -355,7 +473,12 @@ final class QueryEngine<T> {
           } else if (claim()) {
             _show(
               request,
-              DataError<T>(error, stackTrace: stackTrace, staleData: staleData),
+              DataError<T>(
+                error,
+                stackTrace: stackTrace,
+                // Newer data may have arrived since this request started.
+                staleData: request.state.visibleData ?? staleData,
+              ),
             );
           }
         }
@@ -364,21 +487,19 @@ final class QueryEngine<T> {
       rethrow;
     } finally {
       claim();
-      _running.remove(operation);
+      _finish(operation);
       if (identical(_fetches[key], operation)) _fetches.remove(key);
+      request.onFetchEnded();
     }
   }
 
   /// Ends the loading state of a cancelled request that nothing replaced.
   void _restoreAfterCancel(QueryRequest<T> request, _Operation<T> cancelled) {
-    final isReplaced = _running.any(
+    final isReplaced = _runningLike(cancelled.key).any(
       (other) =>
           !identical(other, cancelled) &&
           !other.isAbandoned &&
-          other.key.matchesNameAndKey(
-            name: cancelled.key.name,
-            entityKey: cancelled.key.key,
-          ),
+          other.key == cancelled.key,
     );
     if (isReplaced) return;
     switch (request.state) {
@@ -412,9 +533,15 @@ final class QueryEngine<T> {
 
 /// A storage read or a fetch that has not finished yet.
 final class _Operation<T> {
-  _Operation(this.key);
+  _Operation(this.key, this.call);
 
   final QueryKey key;
+
+  /// The newest call of `get()` that waits for this operation.
+  int call;
+
+  /// The token of a running fetch, unless another trooper runs it.
+  TrooperCancelToken? token;
 
   /// Completes with what every caller of this operation receives.
   late final Future<T> future;
@@ -422,8 +549,11 @@ final class _Operation<T> {
   /// The query was invalidated or disposed; the outcome must not be applied.
   bool isAbandoned = false;
 
-  /// A newer value was set while the storage read was running.
+  /// A newer value was set or fetched while the storage read was running.
   bool isOverwritten = false;
+
+  /// A newer value was set, so later callers need a new fetch.
+  bool isOutdated = false;
 
   /// The newer request that took over the callers of this one.
   _Operation<T>? replacement;

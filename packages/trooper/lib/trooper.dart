@@ -37,7 +37,7 @@ export 'src/storage/clearable.dart';
 export 'src/storage/invalidatable.dart';
 export 'src/storage/storage_backend.dart';
 export 'src/storage/storage_envelope.dart';
-export 'src/stream/stateful_stream.dart';
+export 'src/stream/stateful_stream.dart' hide StateObserver;
 export 'src/telemetry/telemetry_hub.dart';
 export 'src/telemetry/trooper_event.dart';
 export 'src/telemetry/trooper_logger.dart';

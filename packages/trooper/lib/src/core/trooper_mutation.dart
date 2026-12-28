@@ -167,6 +167,13 @@ final class TrooperMutation<T, P extends Parameter>
     _runningTokens.add(actionToken);
 
     try {
+      // Both may have happened while onStarted was running.
+      cancelToken?.throwIfCancelled();
+      if (_isDisposed) {
+        throw TrooperCancelledException(
+          message: 'The mutation "$namespace" was disposed before it ran.',
+        );
+      }
       final result = await action(parameter, actionToken);
       // An action may ignore its token; a cancelled mutation must not
       // apply its result, invalidate targets or report success.

@@ -211,13 +211,14 @@ abstract base class Trooper<T, P extends Parameter>
   @override
   void pause() {
     if (isDisposed) return;
-    cache.pause();
+    // Others may use a cache that was passed in.
+    if (_ownsCache) cache.pause();
   }
 
   @override
   FutureOr<void> resume() {
     if (isDisposed) return null;
-    cache.resume();
+    if (_ownsCache) cache.resume();
   }
 
   /// Recovers the trooper state by re-fetching if currently in an error state.
@@ -255,8 +256,6 @@ abstract base class Trooper<T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
-    // A shared queue lives on, so end this trooper's requests and retries.
-    queryQueue.cancelNamespace(namespace, reason: '"$namespace" was disposed');
     await streamController.dispose();
     if (_ownsQueryQueue) {
       await queryQueue.dispose();
