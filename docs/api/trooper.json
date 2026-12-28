@@ -11838,7 +11838,8 @@
                     "Invalidatable",
                     "Clearable",
                     "LifecycleAware",
-                    "StorageAccess"
+                    "StorageAccess",
+                    "PageSource<T, P>"
                 ],
                 "executableDeclarations": [
                     {
@@ -12139,6 +12140,28 @@
                         "relativePath": "lib/src/lifecycle/lifecycle_aware.dart"
                     },
                     {
+                        "returnTypeName": "Future<CacheEntry<TPage>?>?",
+                        "name": "readKnown",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "parameter",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "P",
+                                "relativePath": "lib/src/pagination/page_source.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/pagination/page_source.dart"
+                    },
+                    {
                         "returnTypeName": "FutureOr<void>",
                         "name": "recover",
                         "isDeprecated": false,
@@ -12331,6 +12354,17 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/core/trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "bool",
+                        "name": "keepsStaleData",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/query_trooper.dart",
                         "isReadable": true,
                         "isWriteable": false
                     },

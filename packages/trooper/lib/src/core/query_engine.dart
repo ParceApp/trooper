@@ -81,8 +81,14 @@ final class QueryEngine<T> {
   final Map<QueryKey, _Operation<T>> _reads = {};
   final Map<QueryKey, _Operation<T>> _fetches = {};
 
+  /// Counts the calls of [abandon], to drop values that were read before.
+  int _abandoned = 0;
+
   /// Counts the calls of [get], to tell older reads from newer ones.
   int _calls = 0;
+
+  /// Whether old data stays visible while it loads again and next to an error.
+  bool get keepsStaleData => _keepsStaleData;
 
   bool get _keepsStaleData =>
       _config.stalePolicy == StalePolicy.keepStaleWhileRevalidate;
@@ -130,6 +136,32 @@ final class QueryEngine<T> {
       forceRefresh: false,
       parameterChanged: parameterChanged,
     );
+  }
+
+  /// Reads the known value of [key] without fetching it or changing the state,
+  /// or returns `null` at once if values of [key] are not persisted.
+  ///
+  /// Completes with `null` if there is nothing that may be shown.
+  Future<CacheEntry<T>?>? readKnown(QueryKey key) =>
+      _config.hasCache && _stored.isEnabledFor(key) ? _readKnown(key) : null;
+
+  Future<CacheEntry<T>?> _readKnown(QueryKey key) async {
+    final abandoned = _abandoned;
+    final cached = _cache.getEntry<T>(key);
+    final entry =
+        cached ??
+        await _stored.restore(
+          key,
+          isCurrent: () =>
+              abandoned == _abandoned && _cache.getEntry<T>(key) == null,
+          allowExpired: _keepsStaleData,
+        );
+    if (abandoned != _abandoned) return null;
+    // A newer value may have arrived during the read.
+    final known = cached ?? _cache.getEntry<T>(key) ?? entry;
+    if (known == null || !known.isFresh && !_keepsStaleData) return null;
+    _reportHit(key, known.metadata, isFresh: known.isFresh);
+    return known;
   }
 
   /// Writes a value that was set from outside.
@@ -184,6 +216,7 @@ final class QueryEngine<T> {
 
   /// Detaches running reads, so that they change neither state nor caches.
   void abandon([bool Function(QueryKey key)? where]) {
+    _abandoned++;
     bool matches(QueryKey key) => where == null || where(key);
     for (final operation in _running.values.expand((slot) => slot)) {
       if (matches(operation.key)) operation.isAbandoned = true;

@@ -220,6 +220,7 @@ controller.articleFeed.fetchNextPage();
 - The feed stays `DataLoaded` while a next page loads or fails. Render the footer from `data.isFetchingNextPage`, `data.nextPageError`, and `data.hasNextPage`, and call `retryNextPage()` from a retry button.
 - `LoadMoreData<List<E>, PP>.items` flattens all pages into one list.
 - Invalidating the page query (for example via a mutation's `invalidateOnSuccess`) reloads the feed's first page.
+- Give the page query `persist:` and a `timeToLive` instead of `noCache()`, and the feed starts with the stored first page, also without a network. A fresh page is shown without a request. An expired page is shown as `DataRefreshing` while it loads again, and as `DataError.staleData` if that fails, unless `stalePolicy` is `discardStaleOnRefresh`. Further pages always come from the source.
 - Watch the feed, not the page query. The page query only holds the most recently requested page.
 
 ---

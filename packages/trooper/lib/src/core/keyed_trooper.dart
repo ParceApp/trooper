@@ -263,7 +263,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
         stream.notifyInvalidated(key);
       } else {
         lastParams.remove(key);
-        stream.emitInitial(key);
+        stream.resetKey(key);
       }
     }
   }
@@ -305,7 +305,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
       if (keepStateOf.contains(key)) {
         stream.notifyInvalidated(key);
       } else {
-        stream.emitInitial(key);
+        stream.resetKey(key);
       }
     }
     lastParams.removeWhere((key, _) => !keepStateOf.contains(key));

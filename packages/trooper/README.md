@@ -403,6 +403,7 @@ controller.articleFeed.fetchNextPage();
 - `LoadMoreData<List<E>, PP>.items` flattens all pages into one list. It only exists if a page is itself a `List`; otherwise read `data.pages`.
 - Invalidating the page query (for example via a mutation's `invalidateOnSuccess`) reloads the feed's first page.
 - If the first page does not fill the screen, nobody can scroll. Call `fetchNextPage()` once after the first page as well, for example when `maxScrollExtent` is `0`.
+- Give the page query `persist:` and a `timeToLive` instead of `noCache()`, and the feed starts with the stored first page, also without a network. A fresh page is shown without a request. An expired page is shown as `DataRefreshing` while it loads again, and as `DataError.staleData` if that fails, unless `stalePolicy` is `discardStaleOnRefresh`. Further pages always come from the source.
 - Watch the feed, not the page query. The page query only holds the most recently requested page.
 
 ## Retry Policies & Timeouts

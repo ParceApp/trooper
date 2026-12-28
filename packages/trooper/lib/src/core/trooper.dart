@@ -1,16 +1,18 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
-import 'package:trooper/src/storage/clearable.dart';
-import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/config/trooper_config.dart';
-import 'package:trooper/src/core/eager_watch.dart';
 import 'package:trooper/src/core/accessor.dart';
+import 'package:trooper/src/core/eager_watch.dart';
 import 'package:trooper/src/effects/trooper_side_effects.dart';
-import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
+import 'package:trooper/src/pagination/page_source.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/storage/cache_entry.dart';
+import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/clearable.dart';
+import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -190,7 +192,7 @@ abstract base class Trooper<T, P extends Parameter>
       streamController.notifyInvalidated();
     } else {
       _lastParam = null;
-      streamController.emitInitial();
+      streamController.reset();
     }
     if (telemetry.hasListeners) {
       telemetry.emit(CacheInvalidatedEvent(QueryKey(namespace, const ())));
@@ -266,7 +268,8 @@ abstract base class Trooper<T, P extends Parameter>
 }
 
 /// Concrete, read-only [Accessor] facade delegating to an underlying [Trooper].
-class _BoundTrooperAccessor<T, P extends Parameter> implements Accessor<T, P> {
+class _BoundTrooperAccessor<T, P extends Parameter>
+    implements Accessor<T, P>, PageSource<T, P> {
   const _BoundTrooperAccessor(this._trooper);
   final Trooper<T, P> _trooper;
 
@@ -296,4 +299,16 @@ class _BoundTrooperAccessor<T, P extends Parameter> implements Accessor<T, P> {
 
   @override
   void invalidate() => _trooper.invalidate();
+
+  PageSource<T, P>? get _pages => switch (_trooper) {
+    final PageSource<T, P> pages => pages,
+    _ => null,
+  };
+
+  @override
+  bool get keepsStaleData => _pages?.keepsStaleData ?? true;
+
+  @override
+  Future<CacheEntry<T>?>? readKnown(P parameter) =>
+      _pages?.readKnown(parameter);
 }

@@ -26,7 +26,7 @@ least one minor release before they are removed in the next major release
   invalidation (`invalidateOnSuccess`) and cooperative cancellation.
 * **`LoadMore<TPage, F, PP>`**: infinite-scroll decorator over a page query with
   `fetchNextPage()`, `retryNextPage()` and `hasNextPage`; `LoadMoreData.items` flattens list
-  pages.
+  pages. If the page query is persisted, the feed starts with the stored first page.
 * **Accessors**: read-only facades `Accessor<T, P>` and `KeyedAccessor<K, T, P>` for UI layers
   and tests (`trooper.accessor`, `keyed[key]`). `accessor.withParams(parameter)`
   binds the parameter.

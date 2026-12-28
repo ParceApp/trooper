@@ -268,6 +268,16 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Returns [key] to its initial state, by default [DataInitial].
   void emitInitial(K key) => emit(key, initialStateOf(key));
 
+  /// See [StatefulStreamController.reset].
+  @internal
+  void resetKey(K key) {
+    if (stateOf(key) == initialStateOf(key)) {
+      notifyInvalidated(key);
+    } else {
+      emitInitial(key);
+    }
+  }
+
   /// See [StatefulStreamController.notifyInvalidated].
   @internal
   void notifyInvalidated(K key) => _controllers[key]?.notifyInvalidated();

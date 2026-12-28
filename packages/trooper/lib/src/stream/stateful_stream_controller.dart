@@ -128,6 +128,14 @@ final class StatefulStreamController<T> with LifecycleAware {
     }
   }
 
+  /// Returns to the initial state after an invalidation.
+  ///
+  /// Observers hear of it even if nothing was loaded here, because they may show
+  /// a stored value.
+  @internal
+  void reset() =>
+      _currentState == _initialState ? notifyInvalidated() : emitInitial();
+
   /// Tells observers that the data is deleted and must not be loaded again.
   @internal
   void notifyCleared() {

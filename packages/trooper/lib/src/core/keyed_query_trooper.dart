@@ -6,12 +6,14 @@ import 'package:trooper/src/concurrency/query_queue.dart';
 import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
+import 'package:trooper/src/core/eager_watch.dart';
 import 'package:trooper/src/core/keyed_trooper.dart';
 import 'package:trooper/src/core/query_engine.dart';
-import 'package:trooper/src/core/eager_watch.dart';
 import 'package:trooper/src/effects/trooper_keyed_side_effects.dart';
 import 'package:trooper/src/key/query_key.dart';
+import 'package:trooper/src/pagination/page_source.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/storage/cache_entry.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/stored_values.dart';
@@ -402,7 +404,7 @@ final class _KeyedQueryRequest<K extends Object, T, P extends Parameter>
 }
 
 class _KeyedBoundAccessor<K extends Object, T, P extends Parameter>
-    implements Accessor<T, P> {
+    implements Accessor<T, P>, PageSource<T, P> {
   const _KeyedBoundAccessor(this._parent, this._key);
   final KeyedQueryTrooper<K, T, P> _parent;
   final K _key;
@@ -443,4 +445,11 @@ class _KeyedBoundAccessor<K extends Object, T, P extends Parameter>
 
   @override
   void invalidate() => _parent.invalidateKey(_key);
+
+  @override
+  bool get keepsStaleData => _parent._keepsStaleData;
+
+  @override
+  Future<CacheEntry<T>?>? readKnown(P parameter) =>
+      _parent._engine.readKnown(_parent.buildQueryKey(_key, parameter));
 }
