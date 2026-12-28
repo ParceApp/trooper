@@ -5,7 +5,6 @@ import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/state/visible_data.dart';
 import 'package:trooper/src/storage/clearable.dart';
-import 'package:trooper/src/storage/shared_storage.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
 import 'package:trooper/types/parameter.dart';
@@ -170,7 +169,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     _sourceHadState = !stream.isInitial;
     // Following the source must not count as watching it: an invalidated source
     // would otherwise reload its last page in addition to this feed.
-    final stopObserving = stream.observe(_onSourceState);
+    final stopObserving = stream.observe(_SourceObserver(this));
     if (stopObserving != null) {
       _stopFollowingSource = () async => stopObserving();
     } else {
@@ -496,11 +495,22 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
       _sourceHadState = true;
       return;
     }
-    if (_isDisposed) return;
-    final hadState = _sourceHadState;
+    if (!_sourceHadState || _isDisposed) return;
     _sourceHadState = false;
-    // The source is empty after both, but storage.clear() must not load again.
-    if (SharedStorage.isClearingMembers) return clear();
-    if (hadState) invalidate();
+    invalidate();
   }
+}
+
+/// Makes a [LoadMore] follow what happens to its source.
+final class _SourceObserver<TPage, F extends Parameter, PP extends Object>
+    implements StateObserver<TPage> {
+  const _SourceObserver(this._feed);
+
+  final LoadMore<TPage, F, PP> _feed;
+
+  @override
+  void onState(StatefulData<TPage> state) => _feed._onSourceState(state);
+
+  @override
+  void onCleared() => _feed.clear();
 }

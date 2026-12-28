@@ -50,7 +50,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
        telemetry = telemetry ?? TelemetryHub.global,
        stream = KeyedStatefulStream<K, T>() {
     joinStorage(sharedCache: cache);
-    if (releaseUnwatchedKeys) stream.onKeyUnwatched = _scheduleRelease;
+    if (releaseUnwatchedKeys) stream.onKeyUnwatched = releaseIfUnused;
   }
 
   final bool _ownsCache;
@@ -347,11 +347,16 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     await purged;
   }
 
-  void _scheduleRelease(K key) {
+  /// Drops the state of [key] soon if nothing needs it, see
+  /// [releaseUnwatchedKeys].
+  @internal
+  void releaseIfUnused(K key) {
+    if (!releaseUnwatchedKeys) return;
     // Deferred, so a listener that re-subscribes right away keeps the key.
     scheduleMicrotask(() {
       if (_isDisposed || stream.isClosed || !stream.containsKey(key)) return;
       if (stream.hasKeyListeners(key) || stream.hasAggregateListeners) return;
+      if (stream.hasKeyObservers(key)) return;
       if (canReleaseKey(key)) releaseKeyState(key);
     });
   }
@@ -376,14 +381,15 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   @override
   void pause() {
     if (isDisposed) return;
-    cache.pause();
+    // Others may use a cache that was passed in.
+    if (_ownsCache) cache.pause();
   }
 
   /// Resumes cache expiration timers upon foregrounding.
   @override
   FutureOr<void> resume() {
     if (isDisposed) return null;
-    cache.resume();
+    if (_ownsCache) cache.resume();
   }
 
   /// Deletes all keys with their cached and persisted data, including entries of
@@ -407,8 +413,6 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     if (_isDisposed) return;
     _isDisposed = true;
     leaveStorage();
-    // A shared queue lives on, so end this trooper's requests and retries.
-    queryQueue.cancelNamespace(namespace, reason: '"$namespace" was disposed');
     lastParams.clear();
     await stream.dispose();
     if (_ownsQueryQueue) {

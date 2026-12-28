@@ -23,10 +23,6 @@ final class SharedStorage {
   static final Expando<SharedStorage> _instances = Expando();
   static const Duration _maxWait = Duration(seconds: 5);
 
-  /// Whether [clear] is resetting the members of any storage at this moment.
-  static bool get isClearingMembers => _clearingMembers > 0;
-  static int _clearingMembers = 0;
-
   final StorageBackend _backend;
 
   /// The last write or delete of each key that has not finished yet. Never
@@ -94,7 +90,6 @@ final class SharedStorage {
     // Starts first, so that whatever a listener stores from now on is kept.
     final purged = purge((key) => key.startsWith(QueryKey.storageRoot));
     _clearing = _settled(purged);
-    _clearingMembers++;
     try {
       for (final member in _members.toList()) {
         try {
@@ -104,7 +99,6 @@ final class SharedStorage {
         }
       }
     } finally {
-      _clearingMembers--;
       _clearing = null;
     }
     try {

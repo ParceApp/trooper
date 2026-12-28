@@ -35,8 +35,12 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   KeyedStatefulStream({this._distinct = true}) {
     _allController = StreamController<Map<K, StatefulData<T>>>.broadcast(
       sync: true,
+      onCancel: _reportUnwatchedKeys,
     );
-    _keysController = StreamController<Set<K>>.broadcast(sync: true);
+    _keysController = StreamController<Set<K>>.broadcast(
+      sync: true,
+      onCancel: _reportUnwatchedKeys,
+    );
   }
 
   final bool _distinct;
@@ -66,6 +70,14 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   bool get hasAggregateListeners =>
       (!_allController.isClosed && _allController.hasListener) ||
       (!_keysController.isClosed && _keysController.hasListener);
+
+  /// The keys that only [watchAll] or [watchKeys] needed.
+  void _reportUnwatchedKeys() {
+    if (_isClosed || onKeyUnwatched == null) return;
+    for (final MapEntry(:key, :value) in _controllers.entries.toList()) {
+      if (!value.hasListeners) onKeyUnwatched?.call(key);
+    }
+  }
 
   void _notifyAll() {
     if (_isClosed || !_allController.hasListener) return;
@@ -121,6 +133,10 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Returns `true` if the stream for [key] currently has active listeners.
   bool hasKeyListeners(K key) => _controllers[key]?.hasListeners ?? false;
 
+  /// Whether a part of Trooper follows [key] without listening to it.
+  @internal
+  bool hasKeyObservers(K key) => _controllers[key]?.hasObservers ?? false;
+
   /// Returns `true` if [key] is currently tracked.
   bool containsKey(K key) => _controllers.containsKey(key);
 
@@ -174,8 +190,8 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
       }
     }, isBroadcast: true),
     currentStateProvider: () => stateOf(key),
-    observe: (onState) =>
-        _getOrCreateController(key).stream.observe(onState) ?? () {},
+    observe: (observer) =>
+        _getOrCreateController(key).stream.observe(observer) ?? () {},
   );
 
   /// Returns a stream emitting the entire map of all keys and their states
@@ -267,7 +283,8 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
     if (_isClosed) return;
     final toClose = <StatefulStreamController<T>>[];
     for (final key in keys) {
-      if (hasKeyListeners(key)) {
+      _controllers[key]?.notifyCleared();
+      if (hasKeyListeners(key) || hasKeyObservers(key)) {
         emitInitial(key);
       } else {
         final controller = _controllers.remove(key);
@@ -286,9 +303,12 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// initial state.
   Future<void> clear() async {
     if (_isClosed) return;
+    for (final controller in _controllers.values.toList()) {
+      controller.notifyCleared();
+    }
     final unwatched = [
       for (final MapEntry(:key, :value) in _controllers.entries)
-        if (!value.hasListeners) key,
+        if (!value.hasListeners && !value.hasObservers) key,
     ];
     final toClose = [for (final key in unwatched) _controllers.remove(key)!];
     _controllers.keys.toList().forEach(emitInitial);

@@ -58,9 +58,9 @@ final class StatefulStreamController<T> with LifecycleAware {
       multiStream,
       currentStateProvider: () => _currentState,
       rawBroadcastStream: _broadcastController.stream,
-      observe: (onState) {
-        _observers.add(onState);
-        return () => _observers.remove(onState);
+      observe: (observer) {
+        _observers.add(observer);
+        return () => _observers.remove(observer);
       },
     );
   }
@@ -70,7 +70,11 @@ final class StatefulStreamController<T> with LifecycleAware {
   final StatefulData<T> _initialState;
   StatefulData<T> _currentState;
   final bool _distinct;
-  final List<void Function(StatefulData<T> state)> _observers = [];
+  final List<StateObserver<T>> _observers = [];
+
+  /// Whether a part of Trooper follows this stream without listening to it.
+  @internal
+  bool get hasObservers => _observers.isNotEmpty;
 
   /// The current state held by this controller.
   StatefulData<T> get currentState => _currentState;
@@ -111,7 +115,7 @@ final class StatefulStreamController<T> with LifecycleAware {
     _currentState = state;
     _broadcastController.add(state);
     for (final observer in List.of(_observers)) {
-      observer(state);
+      observer.onState(state);
     }
   }
 
@@ -120,7 +124,15 @@ final class StatefulStreamController<T> with LifecycleAware {
   @internal
   void notifyInvalidated() {
     for (final observer in List.of(_observers)) {
-      observer(DataInitial<T>());
+      observer.onState(DataInitial<T>());
+    }
+  }
+
+  /// Tells observers that the data is deleted and must not be loaded again.
+  @internal
+  void notifyCleared() {
+    for (final observer in List.of(_observers)) {
+      observer.onCleared();
     }
   }
 

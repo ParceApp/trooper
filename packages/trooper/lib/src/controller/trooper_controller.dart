@@ -885,6 +885,8 @@ abstract class TrooperController
     if (_isDisposed) return;
     _isDisposed = true;
     if (clearWith case final storage?) SharedStorage.of(storage).detach(this);
+    // Others may use it and must not depend on this controller to resume it.
+    if (_isPaused) defaultCache?.resume();
 
     Object? firstError;
     StackTrace? firstStackTrace;
