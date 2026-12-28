@@ -318,6 +318,8 @@ exist on controllers, queries, streams, feeds and local state.
   `manageAll([orders, messages])`.
 - `invalidate()` does nothing on local troopers, because what the user entered cannot be loaded
   again. `clear()` deletes the value and its stored copy and shows the initial value.
+- `clear()` on a mutation also hides the outcome of a run that has not finished, so data of the
+  previous user does not appear after a logout. The run itself is not cancelled.
 - Your own classes in `extraInvalidatables` implement `Clearable` next to `Invalidatable` if
   `controller.clear()` should delete their data. Without it, they are only invalidated.
 

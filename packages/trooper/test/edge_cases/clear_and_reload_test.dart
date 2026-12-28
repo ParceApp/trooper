@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:test/test.dart';
 import 'package:trooper/trooper.dart';
 
@@ -317,6 +319,76 @@ void main() {
     );
   }
 
+  group('controller.clear() while a mutation runs', () {
+    late _Checkout checkout;
+    late List<StatefulData<String>> states;
+
+    setUp(() {
+      checkout = _Checkout();
+      states = [];
+      checkout.pay.stream.listen(states.add);
+    });
+    tearDown(() => checkout.dispose());
+
+    test('hides its result but still ends it normally', () async {
+      final first = checkout.pay((id: 'a'));
+      final waiting = checkout.pay((id: 'b'));
+      await pumpEventQueue();
+      expect(checkout.pay.currentState, isA<DataLoading<String>>());
+
+      checkout.clear();
+      states.clear();
+      checkout.gates['a']!.complete();
+      checkout.gates['b']!.complete();
+      expect(await Future.wait([first, waiting]), ['a', 'b']);
+      expect(checkout.succeeded, ['a', 'b']);
+      expect(checkout.invalidated.calls, ['invalidate', 'invalidate']);
+      await pumpEventQueue();
+      expect(states, everyElement(isA<DataInitial<String>>()));
+      expect(checkout.pay.currentState, isA<DataInitial<String>>());
+    });
+
+    test('hides its error', () async {
+      final running = checkout.pay((id: 'a'));
+      await pumpEventQueue();
+      checkout.clear();
+      checkout.gates['a']!.completeError(StateError('offline'));
+      await expectLater(running, throwsStateError);
+      expect(checkout.pay.currentState, isA<DataInitial<String>>());
+    });
+
+    test('shows the next mutation as usual', () async {
+      final old = checkout.pay((id: 'a'));
+      await pumpEventQueue();
+      checkout.clear();
+      final next = checkout.pay((id: 'b'));
+      checkout.gates['a']!.complete();
+      await old;
+      await pumpEventQueue();
+      expect(checkout.pay.currentState, isA<DataLoading<String>>());
+      checkout.gates['b']!.complete();
+      await next;
+      expect(checkout.pay.currentState.dataOrNull, 'b');
+    });
+
+    test('works from onSuccess of the logout itself', () async {
+      await checkout.logout(());
+      await pumpEventQueue();
+      expect(checkout.logout.currentState, isA<DataInitial<String>>());
+      await checkout.logout(());
+      expect(checkout.logouts, 2);
+    });
+
+    test('invalidate() does not hide it', () async {
+      final running = checkout.pay((id: 'a'));
+      await pumpEventQueue();
+      checkout.pay.invalidate();
+      checkout.gates['a']!.complete();
+      await running;
+      expect(checkout.pay.currentState.dataOrNull, 'a');
+    });
+  });
+
   test('controller.clear() clears extra targets that support it', () async {
     final clearable = _Notes();
     final other = _Badge();
@@ -330,6 +402,33 @@ void main() {
     expect(clearable.calls, ['invalidate', 'clear']);
     expect(other.calls, ['invalidate', 'invalidate']);
   });
+}
+
+class _Checkout extends TrooperController {
+  final Map<String, Completer<void>> gates = {
+    'a': Completer(),
+    'b': Completer(),
+  };
+  final List<String> succeeded = [];
+  final _Badge invalidated = _Badge();
+  int logouts = 0;
+
+  late final pay = mutation<String, ({String id})>(
+    namespace: 'pay',
+    action: (p) async {
+      await gates[p.id]!.future;
+      return p.id;
+    },
+    invalidateOnSuccess: [invalidated],
+    sideEffects: TrooperMutationSideEffects(
+      onSuccess: (id, _) => succeeded.add(id),
+    ),
+  );
+  late final logout = mutation<String, ()>(
+    namespace: 'logout',
+    action: (_) async => 'bye ${++logouts}',
+    sideEffects: TrooperMutationSideEffects(onSuccess: (_, _) => clear()),
+  );
 }
 
 class _Topics extends TrooperController {
