@@ -348,6 +348,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     scheduleMicrotask(() {
       if (_isDisposed || stream.isClosed || !stream.containsKey(key)) return;
       if (stream.hasKeyListeners(key) || stream.hasAggregateListeners) return;
+      if (stream.hasKeyObservers(key)) return;
       if (canReleaseKey(key)) releaseKeyState(key);
     });
   }

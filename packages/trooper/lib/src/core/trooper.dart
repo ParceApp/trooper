@@ -171,7 +171,9 @@ abstract base class Trooper<T, P extends Parameter>
   /// it again.
   @override
   void clear() {
-    if (!isDisposed) purge();
+    if (isDisposed) return;
+    streamController.notifyCleared();
+    purge();
   }
 
   /// Drops all cached and persisted data without loading it again.

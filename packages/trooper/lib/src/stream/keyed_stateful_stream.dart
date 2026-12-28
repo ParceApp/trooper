@@ -122,6 +122,10 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Returns `true` if the stream for [key] currently has active listeners.
   bool hasKeyListeners(K key) => _controllers[key]?.hasListeners ?? false;
 
+  /// Whether a part of Trooper follows [key] without listening to it.
+  @internal
+  bool hasKeyObservers(K key) => _controllers[key]?.hasObservers ?? false;
+
   /// Returns `true` if [key] is currently tracked.
   bool containsKey(K key) => _controllers.containsKey(key);
 
@@ -175,8 +179,8 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
       }
     }, isBroadcast: true),
     currentStateProvider: () => stateOf(key),
-    observe: (onState) =>
-        _getOrCreateController(key).stream.observe(onState) ?? () {},
+    observe: (observer) =>
+        _getOrCreateController(key).stream.observe(observer) ?? () {},
   );
 
   /// Returns a stream emitting the entire map of all keys and their states
@@ -268,7 +272,8 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
     if (_isClosed) return;
     final toClose = <StatefulStreamController<T>>[];
     for (final key in keys) {
-      if (hasKeyListeners(key)) {
+      _controllers[key]?.notifyCleared();
+      if (hasKeyListeners(key) || hasKeyObservers(key)) {
         emitInitial(key);
       } else {
         final controller = _controllers.remove(key);
@@ -286,9 +291,12 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   /// Keys that someone listens to stay and return to [DataInitial].
   Future<void> clear() async {
     if (_isClosed) return;
+    for (final controller in _controllers.values.toList()) {
+      controller.notifyCleared();
+    }
     final unwatched = [
       for (final MapEntry(:key, :value) in _controllers.entries)
-        if (!value.hasListeners) key,
+        if (!value.hasListeners && !value.hasObservers) key,
     ];
     final toClose = [for (final key in unwatched) _controllers.remove(key)!];
     _controllers.keys.toList().forEach(emitInitial);

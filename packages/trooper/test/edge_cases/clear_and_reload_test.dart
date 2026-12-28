@@ -179,6 +179,71 @@ void main() {
     expect(await query.get(()), 2, reason: 'the cache is empty');
   });
 
+  group('a watched feed is cleared with its source and loads nothing', () {
+    late _Topics topics;
+    late LoadMore<List<String>, (), int> feed;
+
+    Future<void> open(Accessor<List<String>, ({() filter, int page})> source) {
+      feed = topics.loadMore(
+        source: source,
+        initialPageParam: 0,
+        nextPageParam: (_, all) => all.length,
+      );
+      final screen = feed
+          .watch(initialParameter: (), eager: true)
+          .listen((_) {});
+      addTearDown(screen.cancel);
+      return pumpEventQueue();
+    }
+
+    setUp(() => topics = _Topics());
+    tearDown(() => topics.dispose());
+
+    Future<void> expectCleared() async {
+      await pumpEventQueue();
+      expect(topics.requests, ['all 0']);
+      expect(feed.current(), isA<DataInitial<_Feed>>());
+      await feed.get(());
+      expect(topics.requests, hasLength(2), reason: 'it can load again');
+    }
+
+    test('query.clear()', () async {
+      await open(topics.pages);
+      topics.pages.clear();
+      await expectCleared();
+    });
+
+    test('query.clear() right after invalidate()', () async {
+      await open(topics.pages);
+      topics.pages
+        ..invalidate()
+        ..clear();
+      await expectCleared();
+    });
+
+    test('keyed.clear()', () async {
+      await open(topics.byTopic['all']);
+      topics.byTopic.clear().ignore();
+      await expectCleared();
+    });
+
+    test('keyed.removeKey()', () async {
+      await open(topics.byTopic['all']);
+      topics.byTopic.removeKey('all').ignore();
+      await expectCleared();
+    });
+
+    test('and still follows a key that was removed before', () async {
+      await open(topics.byTopic['all']);
+      await topics.byTopic.removeKey('all');
+      await feed.get(());
+      topics.requests.clear();
+      topics.byTopic.invalidateKey('all');
+      await pumpEventQueue();
+      expect(topics.requests, ['all 0']);
+    });
+  });
+
   for (final policy in StalePolicy.values) {
     test('clear() ends a reload of the same moment (${policy.name})', () async {
       final account = _Account(TrooperConfig(stalePolicy: policy));
@@ -265,6 +330,25 @@ void main() {
     expect(clearable.calls, ['invalidate', 'clear']);
     expect(other.calls, ['invalidate', 'invalidate']);
   });
+}
+
+class _Topics extends TrooperController {
+  final List<String> requests = [];
+
+  Future<List<String>> _load(String topic, int page) async {
+    requests.add('$topic $page');
+    return ['$topic $page'];
+  }
+
+  late final pages = query<List<String>, ({() filter, int page})>(
+    namespace: 'pages',
+    fetch: (p) => _load('all', p.page),
+  );
+  late final byTopic =
+      keyedQuery<String, List<String>, ({() filter, int page})>(
+        namespace: 'by_topic',
+        fetch: (topic, p) => _load(topic, p.page),
+      );
 }
 
 class _Account extends TrooperController {
