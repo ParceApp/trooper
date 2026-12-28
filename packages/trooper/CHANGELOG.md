@@ -43,6 +43,8 @@ least one minor release before they are removed in the next major release
   `onPause`, `onResume`, `onRecover`, `onDependenciesChanged` and `onDispose`.
 * **`resume()` and `recover()`** load watched queries again whose data has expired
   (`refetchOnResume`, `refetchOnReconnect`); `recover()` also retries failed ones.
+* **`TrooperConfig.refetchBeforeExpiry`** loads watched queries again shortly before their data
+  expires. The side effect `onExpired` runs when visible data expires.
 * **`clear()`** deletes cached and persisted data without loading it again, for example on
   logout. It exists on the controller and on every trooper; own classes implement `Clearable`.
 * **`invalidate()`** marks data as out of date and loads it again if it is watched. Local

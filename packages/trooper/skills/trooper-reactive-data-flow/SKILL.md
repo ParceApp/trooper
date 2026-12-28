@@ -372,6 +372,7 @@ class UserFeatureController extends TrooperController {
    - `trooper.watch()` does not trigger a network call. Pass both `initialParameter` and `eager: true` (for `P == ()`: `watch(initialParameter: (), eager: true)`); without `initialParameter`, `eager` has no effect.
 3. **Invalidate or clear**:
    - `invalidate()` means "the server has newer data": it drops cache and storage of the namespace for all parameters and loads again if someone watches. The old data stays visible as `DataRefreshing`. `keyed.invalidateKey(key)` does this for one key.
+   - Data on an open screen does not reload when its `timeToLive` ends. Set `TrooperConfig(refetchBeforeExpiry: Duration(seconds: 20))` for that, and use the side effect `onExpired` for other reactions.
    - `clear()` means "delete", on controllers, storages and every trooper: nothing is loaded again. For a logout, see Persistent Storage Support. Own classes in `extraInvalidatables` implement `Clearable`. Do not use `invalidateOnSuccess: [this]` for a logout.
    - `controller.invalidate()` and `didChangeDependencies()` leave local troopers alone, and so does `invalidate()` on a local trooper itself. `clear()` returns it to its initial value.
 4. **Named Parameters for Optionals**:

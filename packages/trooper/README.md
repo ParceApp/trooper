@@ -329,7 +329,36 @@ exist on controllers, queries, streams, feeds and local state.
 has expired. `controller.recover()` (the network is back) does the same and also retries
 failed queries. The old data stays visible meanwhile. Values written with `set()` are kept.
 Turn it off with `TrooperConfig(refetchOnResume: false, refetchOnReconnect: false)`.
-Data does not reload just because its time to live ends while the app is open.
+
+## Freshness on an Open Screen
+
+Data does not reload just because its time to live ends while someone looks at it. Set
+`refetchBeforeExpiry` if it should:
+
+```dart
+late final offer = query<Offer, ({int id})>(
+  namespace: 'offer',
+  fetch: (p) => api.getOffer(p.id),
+  config: const TrooperConfig(
+    timeToLive: Duration(minutes: 5),
+    // Starts the request 20 seconds before the end. Duration.zero: at the end.
+    refetchBeforeExpiry: Duration(seconds: 20),
+  ),
+  sideEffects: TrooperSideEffects(
+    // For anything else that should happen when visible data expires.
+    onExpired: (offer, p) => showHint('Offer ${p.id} has expired'),
+  ),
+);
+```
+
+- The data stays visible while it loads. If the response takes longer than 20 seconds, the data
+  expires: `onExpired` runs, and `stalePolicy` decides whether the data stays until the response arrives.
+- Only watched queries and keys load, and nothing loads after `pause()`. Each of them sends one
+  request per `timeToLive`, so it is off by default.
+- After a failure nothing loads until `recover()` or the next `get()`. Use a `retryPolicy` for retries.
+- Values written with `set()` are kept. Streams and local state ignore `refetchBeforeExpiry`.
+  `onExpired` also runs for streams.
+- A `loadMore` feed is not covered: loading its first page again would drop the other pages.
 
 ## Binding a Parameter
 

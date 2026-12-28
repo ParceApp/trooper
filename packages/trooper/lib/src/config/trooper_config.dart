@@ -16,6 +16,7 @@ final class TrooperConfig {
     this.refreshAfterChangeDependencies = true,
     this.refetchOnResume = true,
     this.refetchOnReconnect = true,
+    this.refetchBeforeExpiry,
     this.timeout,
     this.retryPolicy,
   });
@@ -34,6 +35,7 @@ final class TrooperConfig {
     this.timeout,
     this.retryPolicy,
   }) : timeToLive = Duration.zero,
+       refetchBeforeExpiry = null,
        stalePolicy = StalePolicy.keepStaleWhileRevalidate;
 
   /// How long cached data remains fresh before becoming stale.
@@ -70,6 +72,29 @@ final class TrooperConfig {
   /// Whether `recover()` loads watched queries again whose data expired, in
   /// addition to the failed ones.
   final bool refetchOnReconnect;
+
+  /// Loads watched queries again this long before their data expires, or never
+  /// if `null` (the default).
+  ///
+  /// Choose it longer than a request usually takes, so that new data arrives
+  /// before the old data expires. With [Duration.zero] the query loads when the
+  /// data expires. It must be shorter than [timeToLive].
+  ///
+  /// ```dart
+  /// const TrooperConfig(
+  ///   timeToLive: Duration(minutes: 5),
+  ///   refetchBeforeExpiry: Duration(seconds: 20),
+  /// );
+  /// ```
+  ///
+  /// The data stays visible as `DataRefreshing` meanwhile. Once it has expired,
+  /// [stalePolicy] decides whether it stays until the response arrives.
+  ///
+  /// Every watched query and key sends one request per [timeToLive]. Nothing
+  /// loads while nobody watches or after `pause()`. If loading fails, the query
+  /// waits for `recover()` or the user; use [retryPolicy] for retries. Values
+  /// written with `set()` stay, and streams and local state ignore it.
+  final Duration? refetchBeforeExpiry;
 
   /// Optional maximum duration allowed for in-flight operations before throwing a [TrooperTimeoutException].
   final Duration? timeout;
@@ -139,7 +164,18 @@ final class TrooperConfig {
   @internal
   static TrooperConfig resolve(TrooperConfig? config) {
     lockDefault();
-    return config ?? _default;
+    return (config ?? _default).._checkRefetch();
+  }
+
+  void _checkRefetch() {
+    final lead = refetchBeforeExpiry;
+    if (lead == null || !lead.isNegative && lead < timeToLive) return;
+    throw ArgumentError.value(
+      lead,
+      'refetchBeforeExpiry',
+      'Must be at least zero and shorter than the timeToLive of $timeToLive, '
+          'otherwise new data would load again at once',
+    );
   }
 
   /// Creates a copy of this config with updated properties.
@@ -151,6 +187,7 @@ final class TrooperConfig {
     bool? refreshAfterChangeDependencies,
     bool? refetchOnResume,
     bool? refetchOnReconnect,
+    Duration? refetchBeforeExpiry,
     Duration? timeout,
     RetryPolicy? retryPolicy,
   }) => TrooperConfig(
@@ -162,6 +199,7 @@ final class TrooperConfig {
         refreshAfterChangeDependencies ?? this.refreshAfterChangeDependencies,
     refetchOnResume: refetchOnResume ?? this.refetchOnResume,
     refetchOnReconnect: refetchOnReconnect ?? this.refetchOnReconnect,
+    refetchBeforeExpiry: refetchBeforeExpiry ?? this.refetchBeforeExpiry,
     timeout: timeout ?? this.timeout,
     retryPolicy: retryPolicy ?? this.retryPolicy,
   );

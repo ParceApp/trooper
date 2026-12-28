@@ -330,6 +330,28 @@ final class KeyedQueryTrooper<K extends Object, T, P extends Parameter>
     if (config.refetchOnReconnect) _loadOutdated();
   }
 
+  @internal
+  @override
+  Duration? get refetchLead => config.refetchBeforeExpiry;
+
+  @internal
+  @override
+  void refetchExpiring(K key) {
+    final parameter = lastParamOf(key);
+    if (parameter != null) {
+      _engine.refetchVisible(_KeyedQueryRequest(this, key, parameter));
+    }
+  }
+
+  @internal
+  @override
+  void hideExpired(K key) {
+    final parameter = lastParamOf(key);
+    if (parameter != null) {
+      _engine.hideStale(_KeyedQueryRequest(this, key, parameter));
+    }
+  }
+
   void _loadOutdated() {
     if (isDisposed) return;
     _watchedParameters(lastParams.keys).forEach((key, parameter) {

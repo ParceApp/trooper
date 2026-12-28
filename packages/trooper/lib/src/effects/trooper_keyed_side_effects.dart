@@ -28,6 +28,7 @@ final class KeyedTrooperSideEffects<K, T, P extends Parameter> {
     this.onError,
     this.onRequestStarted,
     this.transformRequestResult,
+    this.onExpired,
   });
 
   /// Invoked when fresh data is loaded, set, or revalidated for the entity key.
@@ -50,4 +51,12 @@ final class KeyedTrooperSideEffects<K, T, P extends Parameter> {
   ///
   /// May be asynchronous. If it throws, the request fails with that error.
   final FutureOr<T> Function(K key, T data, P param)? transformRequestResult;
+
+  /// Invoked once when the visible data of the entity key reaches the end of its
+  /// `timeToLive` while someone watches it, for example to show a hint.
+  ///
+  /// If the app was paused at that moment, it runs on `resume()`. It does not
+  /// run for local state, which never expires. To load again, use
+  /// `TrooperConfig.refetchBeforeExpiry` instead.
+  final FutureOr<void> Function(K key, T data, P param)? onExpired;
 }

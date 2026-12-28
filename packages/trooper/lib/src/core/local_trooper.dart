@@ -73,6 +73,11 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
   /// The default baseline value restored when [reset] is called.
   final T initialValue;
 
+  /// Local state never expires.
+  @internal
+  @override
+  bool get canExpire => false;
+
   @internal
   @override
   final PersistenceOf<Function> persist;

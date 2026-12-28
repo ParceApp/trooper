@@ -6471,6 +6471,17 @@
                         "isWriteable": false
                     },
                     {
+                        "typeName": "bool",
+                        "name": "canExpire",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_local_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
                         "typeName": "TrooperConfig",
                         "name": "config",
                         "isDeprecated": false,
@@ -6561,6 +6572,17 @@
                     {
                         "typeName": "TrooperQueryQueue",
                         "name": "queryQueue",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchLead",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -7629,6 +7651,17 @@
                         "isWriteable": false
                     },
                     {
+                        "typeName": "bool",
+                        "name": "canExpire",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
                         "typeName": "TrooperConfig",
                         "name": "config",
                         "isDeprecated": false,
@@ -7724,6 +7757,17 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/core/keyed_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchLead",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_query_trooper.dart",
                         "isReadable": true,
                         "isWriteable": false
                     },
@@ -8950,6 +8994,17 @@
                         "isWriteable": false
                     },
                     {
+                        "typeName": "bool",
+                        "name": "canExpire",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
                         "typeName": "TrooperConfig",
                         "name": "config",
                         "isDeprecated": false,
@@ -9073,6 +9128,17 @@
                     {
                         "typeName": "TrooperQueryQueue",
                         "name": "queryQueue",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchLead",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -9732,6 +9798,17 @@
                         "isWriteable": false
                     },
                     {
+                        "typeName": "bool",
+                        "name": "canExpire",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
                         "typeName": "TrooperConfig",
                         "name": "config",
                         "isDeprecated": false,
@@ -9811,6 +9888,17 @@
                     {
                         "typeName": "TrooperQueryQueue",
                         "name": "queryQueue",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/keyed_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchLead",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -9914,6 +10002,15 @@
                                 "isExperimental": false,
                                 "typeName": "FutureOr<T> Function(K, T, P)?",
                                 "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "onExpired",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "FutureOr<void> Function(K, T, P)?",
+                                "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -9938,6 +10035,17 @@
                     {
                         "typeName": "FutureOr<void> Function(K, Object, StackTrace, P)?",
                         "name": "onError",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/effects/trooper_keyed_side_effects.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "FutureOr<void> Function(K, T, P)?",
+                        "name": "onExpired",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -11189,6 +11297,17 @@
                         "isWriteable": false
                     },
                     {
+                        "typeName": "bool",
+                        "name": "canExpire",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/local_trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
                         "typeName": "TrooperConfig",
                         "name": "config",
                         "isDeprecated": false,
@@ -11268,6 +11387,17 @@
                     {
                         "typeName": "TrooperQueryQueue",
                         "name": "queryQueue",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchLead",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -12325,6 +12455,17 @@
                         "isWriteable": false
                     },
                     {
+                        "typeName": "bool",
+                        "name": "canExpire",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
                         "typeName": "TrooperConfig",
                         "name": "config",
                         "isDeprecated": false,
@@ -12409,6 +12550,17 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/core/trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchLead",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/query_trooper.dart",
                         "isReadable": true,
                         "isWriteable": false
                     },
@@ -15047,6 +15199,17 @@
                         "isWriteable": false
                     },
                     {
+                        "typeName": "bool",
+                        "name": "canExpire",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
                         "typeName": "TrooperConfig",
                         "name": "config",
                         "isDeprecated": false,
@@ -15170,6 +15333,17 @@
                     {
                         "typeName": "TrooperQueryQueue",
                         "name": "queryQueue",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchLead",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -15710,6 +15884,17 @@
                         "isWriteable": false
                     },
                     {
+                        "typeName": "bool",
+                        "name": "canExpire",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
                         "typeName": "TrooperConfig",
                         "name": "config",
                         "isDeprecated": false,
@@ -15767,6 +15952,17 @@
                     {
                         "typeName": "TrooperQueryQueue",
                         "name": "queryQueue",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/core/trooper.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchLead",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -16465,6 +16661,15 @@
                             {
                                 "isRequired": false,
                                 "isNamed": true,
+                                "name": "refetchBeforeExpiry",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Duration?",
+                                "relativePath": "lib/src/config/trooper_config.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
                                 "name": "timeout",
                                 "isDeprecated": false,
                                 "isExperimental": false,
@@ -16554,6 +16759,15 @@
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "bool",
+                                "relativePath": "lib/src/config/trooper_config.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "refetchBeforeExpiry",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Duration?",
                                 "relativePath": "lib/src/config/trooper_config.dart"
                             },
                             {
@@ -16729,6 +16943,17 @@
                     {
                         "typeName": "bool",
                         "name": "hasCache",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/config/trooper_config.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "Duration?",
+                        "name": "refetchBeforeExpiry",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -19661,6 +19886,15 @@
                                 "isExperimental": false,
                                 "typeName": "FutureOr<T> Function(T, P)?",
                                 "relativePath": "lib/src/effects/trooper_side_effects.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "onExpired",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "FutureOr<void> Function(T, P)?",
+                                "relativePath": "lib/src/effects/trooper_side_effects.dart"
                             }
                         ],
                         "typeParameterNames": [],
@@ -19685,6 +19919,17 @@
                     {
                         "typeName": "FutureOr<void> Function(Object, StackTrace, P)?",
                         "name": "onError",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/effects/trooper_side_effects.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "FutureOr<void> Function(T, P)?",
+                        "name": "onExpired",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,

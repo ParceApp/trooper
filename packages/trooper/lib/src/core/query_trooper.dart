@@ -202,6 +202,26 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P>
     if (config.refetchOnReconnect) _loadIfOutdated();
   }
 
+  @internal
+  @override
+  Duration? get refetchLead => config.refetchBeforeExpiry;
+
+  @internal
+  @override
+  void refetchExpiring() {
+    final parameter = lastParam;
+    if (parameter != null) {
+      _engine.refetchVisible(_QueryRequest(this, parameter));
+    }
+  }
+
+  @internal
+  @override
+  void hideExpired() {
+    final parameter = lastParam;
+    if (parameter != null) _engine.hideStale(_QueryRequest(this, parameter));
+  }
+
   void _loadIfOutdated() {
     final parameter = lastParam;
     if (isDisposed || parameter == null || !streamController.hasListeners) {

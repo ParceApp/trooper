@@ -61,6 +61,12 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   @internal
   void Function(K key)? onKeyUnwatched;
 
+  /// Creates what follows the activity of a key, see
+  /// [StatefulStreamController.onActivity]. It lives as long as the state of the
+  /// key.
+  @internal
+  void Function() Function(K key)? activityOf;
+
   /// The state of a key before anything was emitted for it.
   @internal
   StatefulData<T> Function(K key) initialStateOf = (_) => const DataInitial();
@@ -359,6 +365,6 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
           initialState: initialStateOf(key),
           distinct: _distinct,
           onCancel: () => onKeyUnwatched?.call(key),
-        ),
+        )..onActivity = activityOf?.call(key),
       );
 }

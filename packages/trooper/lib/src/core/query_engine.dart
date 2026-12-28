@@ -214,6 +214,29 @@ final class QueryEngine<T> {
     );
   }
 
+  /// Loads the visible data again in the background.
+  ///
+  /// It stays visible meanwhile, because it has not expired yet.
+  void refetchVisible(QueryRequest<T> request) {
+    final state = request.state;
+    final metadata = state.metadataOrNull;
+    if (state is! DataLoaded<T> || metadata == null) return;
+    _revalidate(request, state.data, metadata, call: ++_calls);
+  }
+
+  /// Hides the visible data if stale data is discarded, whether it is loading
+  /// again or that has failed.
+  void hideStale(QueryRequest<T> request) {
+    if (_keepsStaleData) return;
+    switch (request.state) {
+      case DataRefreshing<T>():
+        _show(request, DataLoading<T>());
+      case DataError<T>(:final error, :final stackTrace):
+        _show(request, DataError<T>(error, stackTrace: stackTrace));
+      default:
+    }
+  }
+
   /// Detaches running reads, so that they change neither state nor caches.
   void abandon([bool Function(QueryKey key)? where]) {
     _abandoned++;

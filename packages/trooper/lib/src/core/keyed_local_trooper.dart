@@ -84,6 +84,11 @@ final class KeyedLocalTrooper<K extends Object, T>
   /// Function generating baseline initial value for any given key.
   final T Function(K key) initialValueFactory;
 
+  /// Local state never expires.
+  @internal
+  @override
+  bool get canExpire => false;
+
   @internal
   @override
   final PersistenceOf<Function> persist;
