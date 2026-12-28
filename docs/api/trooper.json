@@ -9997,7 +9997,7 @@
                             {
                                 "isRequired": false,
                                 "isNamed": true,
-                                "name": "transformRequestResult",
+                                "name": "transformData",
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "FutureOr<T> Function(K, T, P)?",
@@ -10067,7 +10067,7 @@
                     },
                     {
                         "typeName": "FutureOr<T> Function(K, T, P)?",
-                        "name": "transformRequestResult",
+                        "name": "transformData",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,
@@ -19881,7 +19881,7 @@
                             {
                                 "isRequired": false,
                                 "isNamed": true,
-                                "name": "transformRequestResult",
+                                "name": "transformData",
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "FutureOr<T> Function(T, P)?",
@@ -19951,7 +19951,7 @@
                     },
                     {
                         "typeName": "FutureOr<T> Function(T, P)?",
-                        "name": "transformRequestResult",
+                        "name": "transformData",
                         "isDeprecated": false,
                         "isExperimental": false,
                         "isStatic": false,

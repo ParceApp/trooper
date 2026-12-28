@@ -38,7 +38,7 @@ abstract interface class QueryRequest<T> {
   /// Loads the value from its source.
   Future<T> fetch(TrooperCancelToken token);
 
-  /// Applies `transformRequestResult`.
+  /// Applies `transformData`.
   FutureOr<T> transform(T data);
 
   /// Runs the `onRequestStarted` side effect.

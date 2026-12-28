@@ -28,7 +28,7 @@ final class TrooperSideEffects<T, P extends Parameter> {
     this.onData,
     this.onError,
     this.onRequestStarted,
-    this.transformRequestResult,
+    this.transformData,
     this.onExpired,
   });
 
@@ -46,7 +46,7 @@ final class TrooperSideEffects<T, P extends Parameter> {
   /// cache, storage, stream and callers.
   ///
   /// May be asynchronous. If it throws, the request fails with that error.
-  final FutureOr<T> Function(T data, P param)? transformRequestResult;
+  final FutureOr<T> Function(T data, P param)? transformData;
 
   /// Invoked once when the visible data reaches the end of its
   /// `timeToLive` while someone watches it, for example to show a hint.

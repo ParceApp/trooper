@@ -262,7 +262,7 @@ final class _QueryRequest<T, P extends Parameter> implements QueryRequest<T> {
 
   @override
   FutureOr<T> transform(T data) {
-    final transform = _trooper.sideEffects?.transformRequestResult;
+    final transform = _trooper.sideEffects?.transformData;
     return transform == null ? data : transform(data, _parameter);
   }
 

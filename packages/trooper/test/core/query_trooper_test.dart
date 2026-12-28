@@ -357,7 +357,7 @@ void main() {
         fetch: (_) async => 'Callback Payload',
         sideEffects: TrooperSideEffects(
           onRequestStarted: (_) => started = true,
-          transformRequestResult: (data, _) {
+          transformData: (data, _) {
             transformed = true;
             return '$data (transformed)';
           },

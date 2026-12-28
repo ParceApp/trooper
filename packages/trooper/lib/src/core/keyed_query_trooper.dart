@@ -397,7 +397,7 @@ final class _KeyedQueryRequest<K extends Object, T, P extends Parameter>
 
   @override
   FutureOr<T> transform(T data) {
-    final transform = _trooper.sideEffects?.transformRequestResult;
+    final transform = _trooper.sideEffects?.transformData;
     return transform == null ? data : transform(_entityKey, data, _parameter);
   }
 

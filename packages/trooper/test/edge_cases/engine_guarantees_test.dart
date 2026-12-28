@@ -84,7 +84,7 @@ _Subject _single({
     sideEffects: TrooperSideEffects(
       onData: (_, _) => onData?.call(),
       onRequestStarted: (_) => onStarted?.call(),
-      transformRequestResult: transform == null ? null : (d, _) => transform(d),
+      transformData: transform == null ? null : (d, _) => transform(d),
     ),
   );
   return (
@@ -113,9 +113,7 @@ _Subject _keyed({
     sideEffects: KeyedTrooperSideEffects(
       onData: (_, _, _) => onData?.call(),
       onRequestStarted: (_, _) => onStarted?.call(),
-      transformRequestResult: transform == null
-          ? null
-          : (_, d, _) => transform(d),
+      transformData: transform == null ? null : (_, d, _) => transform(d),
     ),
   );
   return (
@@ -241,7 +239,7 @@ void main() {
         await subject.dispose();
       });
 
-      test('transformRequestResult is applied', () async {
+      test('transformData is applied', () async {
         final subject = build(transform: (d) => '$d!');
         expect(await subject.accessor.get(one), 'net-1!');
         expect(subject.accessor.currentData(), 'net-1!');

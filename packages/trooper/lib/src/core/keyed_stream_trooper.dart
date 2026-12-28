@@ -455,7 +455,7 @@ final class _KeyedStreamSource<K extends Object, T, P extends Parameter>
 
   @override
   FutureOr<T> Function(T data, P parameter)? get transform {
-    final transform = _trooper.sideEffects?.transformRequestResult;
+    final transform = _trooper.sideEffects?.transformData;
     return transform == null
         ? null
         : (data, parameter) => transform(_key, data, parameter);

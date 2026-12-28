@@ -60,7 +60,7 @@ abstract interface class StreamSource<T, P extends Parameter> {
   /// Runs `onDisconnect`.
   FutureOr<void> onDisconnect();
 
-  /// Applies `transformRequestResult`, or `null` without one.
+  /// Applies `transformData`, or `null` without one.
   FutureOr<T> Function(T data, P parameter)? get transform;
 
   /// Runs the `onRequestStarted` side effect.
