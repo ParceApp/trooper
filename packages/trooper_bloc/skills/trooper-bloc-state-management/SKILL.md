@@ -302,7 +302,7 @@ MatchResult matchSources(Emit<LectureState> emit) {
 }
 ```
 
-With `StalePolicy.discardStaleOnRefresh` or `TrooperConfig.noCache()`, `staleData` is `null`.
+With `StalePolicy.discardStaleOnRefresh`, `staleData` is `null`.
 
 ## Tests
 
