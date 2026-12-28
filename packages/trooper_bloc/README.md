@@ -417,6 +417,9 @@ MatchResult matchSources(Emit<LectureState> emit) {
 }
 ```
 
+If old data must not be shown, set `stalePolicy: StalePolicy.discardStaleOnRefresh` on the
+resource. The source is then `DataLoading` during a refresh, and `staleData` is `null` if it fails.
+
 ## What you can rely on
 
 - **Consistent data.** During one run of `matchSources`, `source.state` does not change, even

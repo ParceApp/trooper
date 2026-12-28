@@ -302,6 +302,8 @@ MatchResult matchSources(Emit<LectureState> emit) {
 }
 ```
 
+With `StalePolicy.discardStaleOnRefresh` or `TrooperConfig.noCache()`, `staleData` is `null`.
+
 ## Tests
 
 Pass a `FakeAccessor` or `FakeKeyedAccessor` where the bloc expects an `Accessor`. Set its state with
