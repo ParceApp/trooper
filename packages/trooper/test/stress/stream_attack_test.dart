@@ -247,6 +247,57 @@ void main() {
       await t.dispose();
       expect((state as DataError<String>).staleData, isNull);
     });
+
+    for (final (policy, expected) in [
+      (StalePolicy.keepStaleWhileRevalidate, 1),
+      (StalePolicy.discardStaleOnRefresh, null),
+    ]) {
+      test('S-13b a failed reconnect follows ${policy.name}', () async {
+        var opened = 0;
+        final source = StreamController<int>();
+        final t = StreamTrooper<int, ()>(
+          namespace: 'ticker',
+          config: TrooperConfig(stalePolicy: policy),
+          streamFactory: (_, _) => ++opened == 1
+              ? source.stream
+              : Stream.error(StateError('offline')),
+          keepAlive: true,
+        );
+        await t.connect(());
+        source.add(1);
+        await settle();
+        await t.disconnect();
+        await t.connect(());
+        await settle();
+        final state = t.current();
+        await t.dispose();
+        await source.close();
+        expect((state as DataError<int>).staleData, expected);
+      });
+    }
+
+    test('S-13c an error on an open connection keeps the live data', () async {
+      final source = StreamController<int>();
+      final t = StreamTrooper<int, ()>(
+        namespace: 'ticker',
+        config: const TrooperConfig(
+          stalePolicy: StalePolicy.discardStaleOnRefresh,
+        ),
+        streamFactory: (_, _) => source.stream,
+        keepAlive: true,
+      );
+      await t.connect(());
+      source.add(1);
+      await settle();
+      source
+        ..addError(StateError('hiccup'))
+        ..addError(StateError('hiccup'));
+      await settle();
+      final state = t.current();
+      await t.dispose();
+      await source.close();
+      expect((state as DataError<int>).staleData, 1);
+    });
   });
 
   group('KeyedStreamTrooper', () {

@@ -448,6 +448,63 @@ void main() {
       expect((state as DataError<int>).staleData, 1);
     });
 
+    for (final (name, reload) in [
+      ('an expired read', (QueryTrooper<int, ()> q) async => q.get(())),
+      ('refresh()', (QueryTrooper<int, ()> q) async => q.refresh(())),
+      ('invalidate()', (QueryTrooper<int, ()> q) async => q.invalidate()),
+    ]) {
+      test('Q-23b discardStaleOnRefresh hides the old data when $name '
+          'fails', () async {
+        var fetches = 0;
+        final q = QueryTrooper<int, ()>(
+          namespace: 'orders',
+          config: const TrooperConfig(
+            timeToLive: Duration(milliseconds: 5),
+            stalePolicy: StalePolicy.discardStaleOnRefresh,
+          ),
+          fetch: (_) async =>
+              ++fetches == 1 ? 1 : throw StateError('server is down'),
+        );
+        final sub = q.watch(initialParameter: (), eager: true).listen((_) {});
+        await settle();
+        expect(q.current().dataOrNull, 1);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+
+        await reload(q).then<void>((_) {}, onError: (_) {});
+        await settle();
+
+        final state = q.current();
+        await sub.cancel();
+        await q.dispose();
+        expect(fetches, 2);
+        expect((state as DataError<int>).staleData, isNull);
+      });
+    }
+
+    test('Q-23c discardStaleOnRefresh keeps data that arrived during the '
+        'failed request', () async {
+      final response = Completer<int>();
+      final q = QueryTrooper<int, ()>(
+        namespace: 'orders',
+        config: const TrooperConfig(
+          stalePolicy: StalePolicy.discardStaleOnRefresh,
+        ),
+        fetch: (_) => response.future,
+      );
+      final request = q.get(());
+      await settle();
+      q.set(2, ());
+      response.completeError(StateError('server is down'));
+      await request.then<void>((_) {}, onError: (_) {});
+      await settle();
+      final state = q.current();
+      await q.dispose();
+      final shown = state is DataError<int>
+          ? state.staleData
+          : state.dataOrNull;
+      expect(shown, 2);
+    });
+
     test('Q-24 an unwatched query does not reload on its own', () async {
       var fetches = 0;
       final q = QueryTrooper<int, ()>(

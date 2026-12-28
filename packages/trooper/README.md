@@ -312,7 +312,8 @@ exist on controllers, queries, streams, feeds and local state.
 | `clear()`, `removeKey(key)` | deleted | empty (`DataInitial`), local state its initial value | no |
 
 - Use `invalidate()` when the server has newer data. Several calls in the same moment load
-  once. If loading fails, the old data stays available as `DataError.staleData`.
+  once. If loading fails, the old data stays available as `DataError.staleData`,
+  unless `stalePolicy` is `StalePolicy.discardStaleOnRefresh`.
 - On logout, call `clear()` on the storage instead of single controllers, see
   [Logout](#logout). Without persisted data, `controller.clear()` is enough.
 - `invalidate()` does nothing on local troopers, because what the user entered cannot be loaded
