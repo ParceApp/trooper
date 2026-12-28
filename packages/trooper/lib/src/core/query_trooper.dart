@@ -129,19 +129,36 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
     _reload(parameter);
   }
 
-  bool _isReloadScheduled = false;
+  P? _pendingReload;
 
   /// Loads [parameter] again, once for all invalidations of the same moment.
   void _reload(P parameter) {
     _engine.showReloading(_QueryRequest(this, parameter));
-    if (_isReloadScheduled) return;
-    _isReloadScheduled = true;
+    final isScheduled = _pendingReload != null;
+    _pendingReload = parameter;
+    if (isScheduled) return;
     scheduleMicrotask(() {
-      _isReloadScheduled = false;
+      final parameter = _pendingReload;
+      _pendingReload = null;
+      if (isDisposed || parameter == null) return;
       // Someone may have asked for other data meanwhile.
-      if (isDisposed || parameter != (lastParam ?? parameter)) return;
-      get(parameter).ignore();
+      if (parameter != (lastParam ?? parameter)) return;
+      recordParam(parameter);
+      _engine
+          .get(
+            _QueryRequest(this, parameter),
+            forceRefresh: false,
+            parameterChanged: false,
+            readsStorage: false,
+          )
+          .ignore();
     });
+  }
+
+  @override
+  void clear() {
+    _pendingReload = null;
+    super.clear();
   }
 
   @internal
@@ -177,7 +194,7 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
 
   @override
   Future<void> dispose() {
-    _engine.abandon();
+    _engine.dispose();
     return super.dispose();
   }
 }
@@ -225,4 +242,7 @@ final class _QueryRequest<T, P extends Parameter> implements QueryRequest<T> {
   void onError(Object error, StackTrace stackTrace) => _trooper.runSideEffect(
     () => _trooper.sideEffects?.onError?.call(error, stackTrace, _parameter),
   );
+
+  @override
+  void onFetchEnded() {}
 }

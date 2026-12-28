@@ -184,9 +184,12 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   /// Watches state updates for a single [key], managing automatic connection.
   StatefulStream<T> watchKey(K key, {P? initialParameter, bool eager = false}) {
     ensureNotDisposed('watchKey');
-    return _connectionOf(
-      key,
-    ).watch(initialParameter: initialParameter, eager: eager);
+    final connection = _connectionOf(key);
+    return connection.watch(
+      initialParameter: initialParameter,
+      eager: eager,
+      current: () => isDisposed ? connection : _connectionOf(key),
+    );
   }
 
   /// Reads the value for [key], returning immediately from cache if fresh,
@@ -194,7 +197,13 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   Future<T> getKey(K key, P parameter, {bool forceRefresh = false}) async {
     ensureNotDisposed('getKey');
     recordParam(key, parameter);
-    return _connectionOf(key).read(parameter, forceRefresh: forceRefresh);
+    try {
+      return await _connectionOf(
+        key,
+      ).read(parameter, forceRefresh: forceRefresh);
+    } finally {
+      releaseIfUnused(key);
+    }
   }
 
   /// Triggers reading or hydrating data for [key] without awaiting the result.
@@ -255,9 +264,15 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
     if (isDisposed) return;
     final all = keys.toSet();
     final inUse = _parametersInUse(all);
-    purgeKeys(all, keepStateOf: _keepsStaleData ? {...inUse.keys} : const {});
+    purgeKeys(all, keepStateOf: _keepsStaleData ? _returning(all) : const {});
     inUse.forEach((key, parameter) => connectKey(key, parameter).ignore());
   }
+
+  /// Those [keys] that connect again after an invalidation, now or later.
+  Set<K> _returning(Iterable<K> keys) => {
+    for (final key in keys)
+      if (_connections[key]?.returnsAfterForget ?? false) key,
+  };
 
   /// The parameters of those [keys] that someone uses.
   Map<K, P> _parametersInUse(Iterable<K> keys) => {
@@ -274,7 +289,7 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
 
   void _reconnect({required bool keepState}) {
     final inUse = _parametersInUse(_connections.keys);
-    purge(keepStateOf: keepState ? {...inUse.keys} : const {});
+    purge(keepStateOf: keepState ? _returning(_connections.keys) : const {});
     inUse.forEach((key, parameter) => connectKey(key, parameter).ignore());
   }
 
@@ -306,7 +321,9 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   void _dropConnection(K key) {
     final connection = _connections[key];
     if (connection == null) return;
-    connection.forget(reason: 'Stream key removed');
+    connection
+      ..letGo()
+      ..forget(reason: 'Stream key removed');
     // Remaining watchers keep using it when the key connects again.
     if (!connection.hasWatchers) {
       connection.dispose();

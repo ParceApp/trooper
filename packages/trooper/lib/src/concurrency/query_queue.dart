@@ -71,6 +71,7 @@ final class TrooperQueryQueue with LifecycleAware {
 
     // 1. Deduplication: join a request with the same parameter
     if (sameParameter != null && !forceRefresh && deduplicate) {
+      sameParameter.isShared = true;
       final running = sameParameter.future;
       if (running is Future<T>) return running;
       return Future.error(
@@ -219,6 +220,19 @@ final class TrooperQueryQueue with LifecycleAware {
   void cancelSlot(String name, Object? entityKey, {required String reason}) =>
       _cancelRequests(_ongoing[(name, entityKey)], reason);
 
+  /// Cancels the request for [key] with [token], unless someone else joined it.
+  @internal
+  void cancelUnshared(
+    QueryKey key,
+    TrooperCancelToken token, {
+    required String reason,
+  }) => _cancelRequests(
+    _ongoing[(key.name, key.key)]?.where(
+      (r) => identical(r.cancelToken, token) && !r.isShared,
+    ),
+    reason,
+  );
+
   /// Cancels all ongoing requests whose [QueryKey] satisfies [predicate].
   void cancelWhere(bool Function(QueryKey key) predicate, {String? reason}) =>
       _cancelRequests(
@@ -327,6 +341,9 @@ class _OngoingRequest<T> {
   final Future<T> future;
   final Completer<T> completer;
   final TrooperCancelToken cancelToken;
+
+  /// Whether a second caller of the queue waits for this request.
+  bool isShared = false;
 
   /// Set once a newer request took over this caller under
   /// [QueryConflictPolicy.forward].
