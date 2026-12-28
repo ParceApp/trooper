@@ -99,10 +99,10 @@ void main() {
         final collectionData = await accessor.get(const ());
         expect(collectionData, {2: 'User 2'});
 
-        // Invalidate collection via refresh
+        // Loads every key again that was loaded before
         final refreshedCollection = await accessor.refresh(const ());
-        expect(refreshedCollection, isEmpty);
-        expect(accessor.currentDataMap, isEmpty);
+        expect(refreshedCollection, {2: 'User 2'});
+        expect(accessor.currentDataMap, {2: 'User 2'});
 
         // Invalidate collection
         accessor.invalidate();

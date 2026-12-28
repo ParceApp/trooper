@@ -41,7 +41,7 @@ In growing codebases, data handling often fragments when every feature invents i
 - **Zero-Flicker SWR (Stale-While-Revalidate)**: `DataRefreshing<T>` extends `DataLoaded<T>`. When data refreshes in the background, your UI keeps showing the existing content. No layout jumps, no unnecessary loading spinners.
 - **Declarative Retries & Timeouts**: Configure automatic exponential backoff with `RetryPolicy` and granular request timeouts with `TrooperConfig(timeout: ...)`.
 - **Composition Over Inheritance**: Instead of writing dozens of boilerplate classes for every endpoint, you assemble queries, mutations, streams, and local state directly inside a feature controller (`TrooperController`).
-- **Type-Safe Records**: Query keys and parameters use native Dart 3 records like `({int id})` or `(String query, int page)`. Everything is strictly typed without generating extra model classes.
+- **Type-Safe Records**: Parameters use native Dart 3 records like `({String query, int page})`. Everything is strictly typed without generating extra model classes.
 - **Reliable Lifecycles**: Controllers take care of their children. When a controller is disposed, all active stream subscriptions, cache watchers, and cancellation tokens are cleaned up automatically.
 
 
@@ -75,7 +75,18 @@ In growing codebases, data handling often fragments when every feature invents i
 
 Add `trooper` to your `pubspec.yaml`!
 
-### 1. Define a Feature Controller
+### 1. Key or Parameter?
+
+- A **key** says *which* object you want: user 1, user 2, the chat room `dart`. Every key has
+  its own state, its own cache entries and its own `[]`: `controller.user[1]`.
+- A **parameter** says *how* you ask the API for it: search term, language, sorting, page. All
+  parameters share one state, and the new value replaces the old one.
+
+Ask yourself: can two of these values be on screen at the same time? If yes, use a key
+(`keyedQuery`). If the new value replaces the old one, use a parameter (`query`). IDs are
+practically always keys.
+
+### 2. Define a Feature Controller
 
 Create a controller that groups your queries, local state, and mutations:
 
@@ -87,10 +98,10 @@ class UserController extends TrooperController {
 
   final ApiService _api;
 
-  // Single cached query with 5-minute TTL, SWR, and exponential retry
-  late final userProfile = query<User, ({int id})>(
-    namespace: 'user_profile',
-    fetch: (param) => _api.getUser(param.id),
+  // One user per ID, with 5-minute TTL, SWR, and exponential retry
+  late final user = keyedQuery<int, User, ()>(
+    namespace: 'user',
+    fetch: (id, _) => _api.getUser(id),
     config: const TrooperConfig(
       timeToLive: Duration(minutes: 5),
       retryPolicy: RetryPolicy.exponential(maxRetries: 3),
@@ -98,50 +109,55 @@ class UserController extends TrooperController {
     ),
   );
 
-  // Keyed query for dynamic lookups partitioned by user ID
-  late final orders = keyedQuery<int, List<Order>, ()>(
-    namespace: 'user_orders',
-    fetch: (userId, _) => _api.getOrders(userId),
-    config: const TrooperConfig(timeToLive: Duration(hours: 1)),
+  // One search field: a new term replaces the old result
+  late final search = query<List<User>, ({String term})>(
+    namespace: 'user_search',
+    fetch: (param) => _api.searchUsers(param.term),
   );
 
   // In-memory reactive state (e.g. active UI tab)
-  late final activeTab = local<String, ()>(
+  late final activeTab = local<String>(
     namespace: 'active_tab',
     initialValue: 'overview',
   );
 
-  // Mutation that executes command and automatically invalidates user cache
+  // Mutation that reloads the changed user and the search result
   late final updateBio = mutation<User, ({int id, String newBio})>(
     namespace: 'update_bio',
     action: (param) => _api.updateBio(param.id, param.newBio),
-    invalidateOnSuccess: [userProfile],
+    invalidateOnSuccess: [search],
+    sideEffects: TrooperMutationSideEffects(
+      onSuccess: (_, param) => user.invalidateKey(param.id),
+    ),
   );
 }
 ```
 
-### 2. Use the Controller
+### 3. Use the Controller
 
 ```dart
 void main() async {
   final controller = UserController(api);
   await controller.initialize();
 
-  // 1. First get fetches from network and caches result in L1 memory
-  final user = await controller.userProfile.get((id: 42));
+  // 1. First get fetches user 42 from network and caches the result in L1 memory
+  final user = await controller.user[42].get(());
   print('Loaded: ${user.name}');
 
   // 2. Second get returns instantly from L1 memory cache (0ms)
-  final cached = await controller.userProfile.get((id: 42));
+  final cached = await controller.user[42].get(());
 
-  // 3. Query keyed data by ID via subscript operator
-  final orders = await controller.orders[42].get(const ());
+  // 3. Search with a parameter
+  final found = await controller.search.get((term: 'dart'));
 
-  // 4. Update state via mutation
+  // 4. Set local state
+  controller.activeTab.set('settings');
+
+  // 5. Change data via mutation
   await controller.updateBio((id: 42, newBio: 'Dart enthusiast'));
-  // 'userProfile' cache for user 42 was invalidated automatically!
+  // User 42 and the search result are out of date now and load again when needed.
 
-  // 5. Clean up all resources when finished
+  // 6. Clean up all resources when finished
   await controller.dispose();
 }
 ```
@@ -154,8 +170,8 @@ Trooper provides seven specialized building blocks depending on what kind of dat
 | :--- | :--- | :--- |
 | **`QueryTrooper<T, P>`** | `query(...)`, `cancellableQuery(...)` | Asynchronous reads with caching, SWR background refresh, and request deduplication. |
 | **`KeyedQueryTrooper<K, T, P>`** | `keyedQuery(...)`, `cancellableKeyedQuery(...)` | Queries partitioned dynamically by entity key `K` (e.g. ID, slug, category). |
-| **`LocalTrooper<T, P>`** | `local(...)` | In-memory reactive state with optional persistent storage backing. |
-| **`KeyedLocalTrooper<K, T, P>`** | `keyedLocal(...)`, `keyedLocalBuilder(...)` | In-memory state partitioned by key (e.g. drafts or dynamic filters per item). |
+| **`LocalTrooper<T>`** | `local(...)` | In-memory reactive state with optional persistent storage backing. |
+| **`KeyedLocalTrooper<K, T>`** | `keyedLocal(...)`, `keyedLocalBuilder(...)` | In-memory state partitioned by key (e.g. drafts or dynamic filters per item). |
 | **`StreamTrooper<T, P>`** | `stream(...)` | Connects push-based streams (WebSockets, SSE, event buses) into `StatefulData`. |
 | **`KeyedStreamTrooper<K, T, P>`** | `keyedStream(...)` | Multi-channel push streams partitioned by key (e.g. chat rooms, live sensors). |
 | **`TrooperMutation<T, P>`** | `mutation(...)`, `cancellableMutation(...)` | Command operations with sequential execution queuing and declarative cache invalidation. |
@@ -170,6 +186,10 @@ Keyed troopers are read per key through the subscript operator, which returns an
 
 ## Parameterless Troopers
 
+The types always come in the order key, data, parameter: `query<T, P>`, `keyedQuery<K, T, P>`,
+`mutation<T, P>`. `T` is what you get back, `P` is the record you pass in. Local state never
+has a parameter: `local<T>`, `keyedLocal<K, T>`, `set(value)`.
+
 When a trooper needs no parameter, declare `P` as `()` and pass the empty record
 explicitly. There is no shorthand: a forgotten parameter stays a compile-time error.
 
@@ -183,13 +203,27 @@ class ProfileController extends TrooperController {
   late final logout = mutation<void, ()>(
     namespace: 'logout',
     action: (_) => api.logout(),
-    invalidateOnSuccess: [this],
+    // invalidateOnSuccess would load the profile again.
+    sideEffects: TrooperMutationSideEffects(onSuccess: (_, _) => clear()),
   );
 }
 
 await controller.profile.get(());
 controller.profile.watch(initialParameter: (), eager: true);
 await controller.logout(());
+```
+
+`invalidateOnSuccess` always invalidates every key of a keyed trooper. To reload only the key
+that a mutation changed, use `onSuccess`, which also receives the parameter:
+
+```dart
+late final addComment = mutation<Comment, ({int postId, String text})>(
+  namespace: 'add_comment',
+  action: (p) => api.addComment(p.postId, p.text),
+  sideEffects: TrooperMutationSideEffects(
+    onSuccess: (_, p) => comments.invalidateKey(p.postId),
+  ),
+);
 ```
 
 
@@ -234,7 +268,7 @@ In Trooper, `DataRefreshing<T>` inherits from `DataLoaded<T>`. If your UI checks
 Trooper handles common concurrency hazards out of the box:
 
 ### Request Deduplication
-If 10 components call `userProfile.get((id: 42))` at the exact same moment, `TrooperQueryQueue` coalesces them into a single in-flight `Future`. All 10 callers receive the same result without hammering your backend.
+If 10 components call `user[42].get(())` at the exact same moment, `TrooperQueryQueue` coalesces them into a single in-flight `Future`. All 10 callers receive the same result without hammering your backend.
 
 ### Cooperative Cancellation
 Queries and mutations support `TrooperCancelToken`. If the user leaves a screen or initiates a new query, cancel the token:
@@ -264,8 +298,58 @@ final refreshed = await controller.orders.refreshKeys([101, 102], const ());
 controller.orders.invalidateKeys([101, 102]);
 
 // Batch mutate and persist local state
-await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'}, const ());
+await drafts.setAllAsync({'doc1': 'Draft 1', 'doc2': 'Draft 2'});
 ```
+
+## Invalidate or Clear
+
+`invalidate()` always means "out of date, load again". `clear()` always means "delete". Both
+exist on controllers, queries, streams, feeds and local state.
+
+| Call | Cache and storage | On screen | Loads again |
+| :--- | :--- | :--- | :--- |
+| `invalidate()`, `invalidateKey(key)`, `invalidateOnSuccess` | deleted | old data as `DataRefreshing` | if someone watches |
+| `clear()`, `removeKey(key)` | deleted | empty (`DataInitial`) | no |
+
+- Use `invalidate()` when the server has newer data. Several calls in the same moment load
+  once. If loading fails, the old data stays available as `DataError.staleData`,
+  unless `stalePolicy` is `StalePolicy.discardStaleOnRefresh`.
+- Use `controller.clear()` on logout. A `late final` trooper that was not used since the app started
+  is unknown to its controller. If it persists private data, create it in the constructor:
+  `manageAll([orders, messages])`.
+- `invalidate()` does nothing on local troopers, because what the user entered cannot be loaded
+  again. `clear()` deletes the value and its stored copy and shows the initial value.
+- `clear()` on a mutation also hides the outcome of a run that has not finished, so data of the
+  previous user does not appear after a logout. The run itself is not cancelled.
+- Your own classes in `extraInvalidatables` implement `Clearable` next to `Invalidatable` if
+  `controller.clear()` should delete their data. Without it, they are only invalidated.
+
+## Freshness After a Break
+
+`controller.resume()` (the app is back in the foreground) loads watched queries whose data
+has expired. `controller.recover()` (the network is back) does the same and also retries
+failed queries. The old data stays visible meanwhile. Values written with `set()` are kept.
+Turn it off with `TrooperConfig(refetchOnResume: false, refetchOnReconnect: false)`.
+Data does not reload just because its time to live ends while the app is open.
+
+## Binding a Parameter
+
+Widgets and blocs should not need to know the parameter of a query. `withParams()` binds it:
+
+```dart
+final Accessor<List<Book>, ()> dogs = controller.search.withParams((query: 'dogs'));
+
+dogs.watch(initialParameter: (), eager: true);
+await dogs.get(());
+```
+
+This chooses how the API is asked, it does not create a second state. When another screen
+loads `search.withParams((query: 'cats'))`, the first screen shows cats as well. That is right
+for one search field. If several searches are visible at the same time, make the term a key:
+`search['dogs']` and `search['cats']`.
+
+Key and parameter also work together. `book[1].withParams((language: 'de'))` replaces the
+state of book 1 only.
 
 ## Pagination
 
@@ -273,7 +357,7 @@ Trooper supports two pagination styles: classic numbered pages and load more (in
 
 ### Classic Pages
 
-Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh, and its default `forward` conflict policy drops the stale result when users tap through pages quickly:
+Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh. When users tap through pages quickly, the stream shows only the page they asked for last:
 
 ```dart
 class ArticleController extends TrooperController {
@@ -317,8 +401,9 @@ controller.articleFeed.fetchNextPage();
 - `get(filter)` / `refresh(filter)` (re)load the first page. A new filter resets the feed.
 - `fetchNextPage()` appends the next page. Concurrent calls share one request, and it does nothing at the end of the list or after a failed page.
 - The feed stays `DataLoaded` while a next page loads or fails. Render the footer from `data.isFetchingNextPage`, `data.nextPageError`, and `data.hasNextPage`, and call `retryNextPage()` from a retry button.
-- `LoadMoreData<List<E>, PP>.items` flattens all pages into one list.
+- `LoadMoreData<List<E>, PP>.items` flattens all pages into one list. It only exists if a page is itself a `List`; otherwise read `data.pages`.
 - Invalidating the page query (for example via a mutation's `invalidateOnSuccess`) reloads the feed's first page.
+- If the first page does not fill the screen, nobody can scroll. Call `fetchNextPage()` once after the first page as well, for example when `maxScrollExtent` is `0`.
 - Watch the feed, not the page query. The page query only holds the most recently requested page.
 
 ## Retry Policies & Timeouts
@@ -359,7 +444,8 @@ const customConfig = TrooperConfig(
   stalePolicy: StalePolicy.keepStaleWhileRevalidate,
 );
 
-// Ephemeral (TTL = 0, always fetches fresh data)
+// Ephemeral (TTL = 0, always fetches fresh data). Visible data stays on screen
+// while it loads again and if that fails.
 const noCache = TrooperConfig.noCache();
 ```
 
@@ -394,9 +480,9 @@ survives app restarts. Trooper itself does **not** encrypt anything:
   again.
 - Storage keys have the layout `trooper:1:<namespace>:<parameter>[:<key>]`, built from
   `toString()` of parameter and entity key. Keys stay readable, because `invalidate()` and
-  `clearAll()` find the entries of a namespace by this prefix. Do not put secrets into the
+  `clear()` find the entries of a namespace by this prefix. Do not put secrets into the
   parameters or entity keys of persisted queries.
-- `controller.clearAll()` (e.g. on logout) and `invalidate()` delete the persisted entries of
+- `controller.clear()` (e.g. on logout) and `invalidate()` delete the persisted entries of
   their namespaces, including entries from earlier sessions.
 
 For tokens, personal or health data, either do not persist the query (no codec / no storage)
@@ -473,8 +559,10 @@ class SecureStorageBackend implements StorageBackend {
 
 - Every method may throw. Trooper reports the failure as a `PersistenceErrorEvent` and
   continues without L2; a failing backend never fails a read.
+- A read of a query or stream that takes longer than `TrooperConfig.timeout` (5 seconds
+  without one) counts as a miss.
 - Calls can overlap, also for the same key. Trooper only waits for its own purges: after
-  `invalidate()` or `clearAll()`, later calls start once the purge's deletes are done.
+  `invalidate()` or `clear()`, later calls start once the purge's deletes are done.
 - The backend may be shared with app data. Trooper only touches keys with its
   `trooper:1:<namespace>:` prefix and never clears the backend as a whole.
 
@@ -531,6 +619,12 @@ type behaves the same:
   nothing, so a mutation's `invalidateOnSuccess` never fails because a target is gone.
 - `dispose()` can be called more than once.
 
+`defaultCache`, `defaultQueryQueue` and `defaultMutationQueue` are not disposed with the
+controller, because other controllers may share them. Whoever created them disposes them.
+
+A child controller is managed with `late final settings = manage(SettingsController())`. If it
+is first used after `initialize()`, it is initialized at that moment.
+
 To hook into the lifecycle of a controller, override `onInit`, `onPause`, `onResume`,
 `onRecover`, `onDependenciesChanged` or `onDispose`. The drivers (`initialize()`,
 `dispose()` …) cannot be overridden; they call your hook and then the children.
@@ -567,12 +661,12 @@ test('fetches user and serves subsequent read from cache', () async {
   await controller.initialize();
 
   // First read hits API
-  final user1 = await controller.userProfile.get((id: 42));
+  final user1 = await controller.user[42].get(());
   expect(user1.name, 'Alice');
   expect(api.fetchCount, 1);
 
   // Second read hits L1 cache instantly
-  final user2 = await controller.userProfile.get((id: 42));
+  final user2 = await controller.user[42].get(());
   expect(user2.name, 'Alice');
   expect(api.fetchCount, 1); // No second network call!
 
@@ -581,8 +675,8 @@ test('fetches user and serves subsequent read from cache', () async {
 ```
 
 Concrete troopers are `final` classes and cannot be mocked with `implements`. Let the code
-under test depend on `Accessor<T, P>` (or `KeyedAccessor`) and pass a `FakeAccessor` from
-`package:trooper_bloc/testing.dart`, or test against a real controller with a fake API as
+under test depend on `Accessor<T, P>` (or `KeyedAccessor`) and pass a `FakeAccessor` (or `FakeKeyedAccessor`) from
+`package:trooper/testing.dart`, or test against a real controller with a fake API as
 above.
 
 ## API Stability
@@ -593,7 +687,7 @@ From 1.0 on, `trooper` follows semantic versioning:
   members can be added in minor releases.
 - `TrooperController` is meant to be extended, not implemented. New members can be added
   in minor releases.
-- `StorageBackend`, `TrooperLogger`, `Accessor`, `KeyedAccessor` and `Invalidatable` are
+- `StorageBackend`, `TrooperLogger`, `Accessor`, `KeyedAccessor`, `Invalidatable` and `Clearable` are
   interfaces to implement. They stay unchanged within a major version; new capabilities
   come as separate interfaces.
 - `TrooperEvent` and `TrooperException` can gain subtypes in minor releases.

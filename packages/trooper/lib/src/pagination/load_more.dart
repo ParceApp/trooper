@@ -3,6 +3,8 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/state/visible_data.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
 import 'package:trooper/types/parameter.dart';
@@ -12,6 +14,9 @@ import 'package:trooper/types/parameter.dart';
 /// The load-more status lives inside the data so the feed stays [DataLoaded] while
 /// the next page is loading or has failed. The list remains visible and only the
 /// footer (spinner or retry button) needs to react to [isFetchingNextPage] and [nextPageError].
+///
+/// If a page is a plain `List`, [LoadMoreItems.items] returns all loaded items.
+/// For other page types, read them from [pages].
 @immutable
 final class LoadMoreData<TPage, PP extends Object> {
   /// Creates a [LoadMoreData] snapshot.
@@ -150,7 +155,7 @@ extension LoadMoreItems<E, PP extends Object> on LoadMoreData<List<E>, PP> {
 /// or resets to [DataInitial] otherwise.
 final class LoadMore<TPage, F extends Parameter, PP extends Object>
     with LifecycleAware
-    implements Accessor<LoadMoreData<TPage, PP>, F> {
+    implements Accessor<LoadMoreData<TPage, PP>, F>, Clearable {
   /// Creates a [LoadMore] feed over [source].
   ///
   /// [nextPageParam] receives the last loaded page and all loaded pages and returns
@@ -160,10 +165,18 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     required this.initialPageParam,
     required this.nextPageParam,
   }) {
-    _sourceSubscription = source.stream.listen(
-      _onSourceState,
-      onError: (Object _) {},
-    );
+    final stream = source.stream;
+    _sourceHadState = !stream.isInitial;
+    // Following the source must not count as watching it: an invalidated source
+    // would otherwise reload its last page in addition to this feed.
+    final stopObserving = stream.observe(_SourceObserver(this));
+    if (stopObserving != null) {
+      _stopFollowingSource = () async => stopObserving();
+    } else {
+      _stopFollowingSource = stream
+          .listen(_onSourceState, onError: (Object _) {})
+          .cancel;
+    }
   }
 
   /// The wrapped page query.
@@ -177,7 +190,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
 
   final StatefulStreamController<LoadMoreData<TPage, PP>> _controller =
       StatefulStreamController<LoadMoreData<TPage, PP>>();
-  late final StreamSubscription<StatefulData<TPage>> _sourceSubscription;
+  late final Future<void> Function() _stopFollowingSource;
 
   F? _filter;
   int _generation = 0;
@@ -185,6 +198,12 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   Future<void>? _nextPageFuture;
   Completer<void>? _nextPageDone;
   bool _sourceHadState = false;
+
+  /// Whether pages may come from a request that the source is running already.
+  bool _joinsSource = false;
+
+  /// Whether the visible pages are invalidated and will load again.
+  bool _needsReload = false;
   bool _isDisposed = false;
 
   /// Whether this feed has been disposed.
@@ -210,7 +229,10 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   }) {
     _ensureNotDisposed('watch');
     if (eager && initialParameter != null) {
-      if (current() is DataInitial || _filter != initialParameter) {
+      final needsRetry = _controller.isError && !_controller.hasListeners;
+      if (current() is DataInitial ||
+          needsRetry ||
+          _filter != initialParameter) {
         get(initialParameter).ignore();
       }
     }
@@ -231,7 +253,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
       final pending = _firstPageFuture;
       if (pending != null) return pending;
       final data = _controller.currentData;
-      if (data != null) return Future.value(data);
+      if (data != null && !_needsReload) return Future.value(data);
     }
     return _loadFirstPage(parameter);
   }
@@ -302,13 +324,36 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
   @override
   LoadMoreData<TPage, PP>? currentData() => _controller.currentData;
 
-  /// Drops all pages and in-flight results, resetting the feed to [DataInitial].
+  /// Drops in-flight results and loads the first page again.
   ///
-  /// The wrapped source is not invalidated.
+  /// While someone listens to [stream], the pages stay visible as
+  /// [DataRefreshing] until it arrives. Otherwise the feed resets to
+  /// [DataInitial]. The wrapped source is not invalidated.
   @override
   void invalidate() {
     if (_isDisposed) return;
+    final filter = _filter;
+    if (filter == null || !_controller.hasListeners) return clear();
+
     _resetRequests();
+    _showReloading(_controller.currentState.visibleData);
+    if (_needsReload) return;
+    _needsReload = true;
+    // Once for all invalidations of the same moment, e.g. of feed and source.
+    scheduleMicrotask(() {
+      final filter = _filter;
+      if (_needsReload && filter != null) _loadFirstPage(filter).ignore();
+    });
+  }
+
+  /// Drops all pages and in-flight results without loading again.
+  ///
+  /// The wrapped source keeps its data.
+  @override
+  void clear() {
+    if (_isDisposed) return;
+    _resetRequests();
+    _needsReload = false;
     _filter = null;
     _controller.emitInitial();
   }
@@ -319,29 +364,42 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     if (_isDisposed) return null;
     final filter = _filter;
     if (filter == null) return null;
+    // The source may recover as well; joining its request avoids a second one.
+    _joinsSource = true;
     if (_controller.isError) {
       refresh(filter).ignore();
     } else if (_controller.currentData?.hasNextPageError ?? false) {
       retryNextPage().ignore();
     }
+    _joinsSource = false;
   }
 
   @override
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    _needsReload = false;
     _resetRequests();
-    await _sourceSubscription.cancel();
+    await _stopFollowingSource();
     await _controller.dispose();
   }
 
   Future<LoadMoreData<TPage, PP>> _loadFirstPage(F filter) {
     final filterChanged = _filter != filter;
     _resetRequests();
+    _needsReload = false;
     final generation = _generation;
     _filter = filter;
 
-    final previous = filterChanged ? null : _controller.currentData;
+    final previous = filterChanged
+        ? null
+        : _controller.currentState.visibleData;
+    _showReloading(previous);
+
+    return _firstPageFuture = _fetchFirstPage(filter, generation, previous);
+  }
+
+  void _showReloading(LoadMoreData<TPage, PP>? previous) {
     if (previous != null) {
       _controller.emitRefreshing(
         previous.copyWith(isFetchingNextPage: false, clearNextPageError: true),
@@ -349,8 +407,6 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     } else {
       _controller.emitLoading();
     }
-
-    return _firstPageFuture = _fetchFirstPage(filter, generation, previous);
   }
 
   Future<LoadMoreData<TPage, PP>> _fetchFirstPage(
@@ -359,10 +415,7 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     LoadMoreData<TPage, PP>? previous,
   ) async {
     try {
-      final page = await source.refresh((
-        filter: filter,
-        page: initialPageParam,
-      ));
+      final page = await _loadPage(filter, initialPageParam);
       final pages = [page];
       final data = LoadMoreData<TPage, PP>(
         pages: pages,
@@ -389,9 +442,14 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     }
   }
 
+  Future<TPage> _loadPage(F filter, PP page) {
+    final parameter = (filter: filter, page: page);
+    return _joinsSource ? source.get(parameter) : source.refresh(parameter);
+  }
+
   Future<void> _fetchNextPage(F filter, PP pageParam, int generation) async {
     try {
-      final page = await source.refresh((filter: filter, page: pageParam));
+      final page = await _loadPage(filter, pageParam);
       final latest = _controller.currentData;
       if (generation != _generation || latest == null) return;
 
@@ -439,12 +497,20 @@ final class LoadMore<TPage, F extends Parameter, PP extends Object>
     }
     if (!_sourceHadState || _isDisposed) return;
     _sourceHadState = false;
-
-    final filter = _filter;
-    if (filter != null && _controller.hasListeners) {
-      refresh(filter).ignore();
-    } else {
-      invalidate();
-    }
+    invalidate();
   }
+}
+
+/// Makes a [LoadMore] follow what happens to its source.
+final class _SourceObserver<TPage, F extends Parameter, PP extends Object>
+    implements StateObserver<TPage> {
+  const _SourceObserver(this._feed);
+
+  final LoadMore<TPage, F, PP> _feed;
+
+  @override
+  void onState(StatefulData<TPage> state) => _feed._onSourceState(state);
+
+  @override
+  void onCleared() => _feed.clear();
 }

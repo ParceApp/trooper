@@ -78,7 +78,7 @@ abstract mixin class LifecycleAware {
   /// - Snapshots such as `isDisposed`, `current()`, `currentData()` and
   ///   `currentStates` return the last known state.
   /// - `invalidate()`, [pause], [resume], [recover] and
-  ///   [didChangeDependencies] (and cleanup such as `removeKey`, `clearAll`,
+  ///   [didChangeDependencies] (and cleanup such as `removeKey`, `clear`,
   ///   `disconnect`) do nothing, so invalidation cascades never fail because
   ///   one target is already disposed.
   FutureOr<void> dispose() {}

@@ -11,12 +11,15 @@ import 'package:trooper/src/error/trooper_exception.dart';
 /// When parameters match and `forceRefresh` is false, requests are deduplicated by default
 /// without triggering a conflict.
 ///
+/// Under every policy a caller receives data for the parameter it asked for, or an
+/// error, but never data of another parameter.
+///
 /// ### Overview of Conflict Policies
 ///
 /// | Policy | Network Action | Prior Caller Future | Stream & Cache | Primary Use Case |
 /// |---|---|---|---|---|
 /// | [cancel] | Aborted via token | Throws [TrooperCancelledException] | Receives latest data | Strict cancellation, search fields |
-/// | [forward] | Aborted via token | Awaits and receives new data | Receives latest data | Reactive UI, filter changes, pagination |
+/// | [forward] | Same parameter: aborted. Other parameter: continues | Same parameter: receives new data. Other parameter: its own data | Receives latest data | Reactive UI, filter changes, pagination |
 /// | [parallel] | Continues running | Receives its own data | Protected by sequence-ID | Independent file exports, batch computations |
 ///
 /// ### Example Configuration
@@ -53,35 +56,37 @@ enum QueryConflictPolicy {
   /// ```
   cancel,
 
-  /// Aborts the previous network request, but seamlessly forwards awaiting callers to the new request.
+  /// Hands callers over to a newer request for the same data, and lets requests
+  /// for other data finish for their own callers.
   ///
   /// This is the recommended default for reactive user interfaces.
   ///
   /// ### Behavior:
-  /// - **Network**: The prior request's `TrooperCancelToken` is cancelled immediately,
-  ///   preventing redundant data transfer.
-  /// - **Prior Caller**: The [Future] of the prior caller is chained to the new request.
-  ///   It does NOT throw a [TrooperCancelledException]; instead, it awaits and resolves
-  ///   with the new request's result without error. This holds even if the superseded
-  ///   fetch ignores its token and resolves first, throws because it honors the token,
-  ///   or was waiting for a retry: its own outcome is discarded and never reaches the
-  ///   stream or cache. If the new request fails, the prior caller receives that error.
-  /// - **New Request**: Executes and fulfills all awaiting callers in the chain simultaneously.
+  /// - **Same parameter** (after `forceRefresh` or with `deduplicate: false`): the
+  ///   prior request's `TrooperCancelToken` is cancelled, and its caller receives the
+  ///   result or error of the new request. The outcome of the prior request never
+  ///   reaches the stream or cache, even if it ignores its token.
+  /// - **Another parameter**: both requests run. Every caller receives its own data,
+  ///   each result is cached for its parameter, and the stream follows only the
+  ///   parameter that was requested last. Use [cancel] to save the bandwidth of the
+  ///   request that nobody looks at any more.
   ///
   /// ### Use Cases:
   /// - Filter tabs, pagination, and dropdown selections where rapid user interactions
   ///   should smoothly update without requiring `try/catch(TrooperCancelledException)`
   ///   blocks in the UI layer.
-  /// - Multiple screens or widgets sharing the same query slot across state transitions.
   ///
   /// ```dart
-  /// // Screen 1 requests filter A; Screen 2 quickly switches to filter B:
+  /// // The user switches the filter before the first list has arrived:
   /// final f1 = query.get((filter: 'active'));
   /// final f2 = query.get((filter: 'archived'));
   ///
-  /// // Both callers seamlessly resolve with the 'archived' data:
-  /// final r1 = await f1; // 'archived' result
-  /// final r2 = await f2; // 'archived' result
+  /// await f1; // the active items
+  /// await f2; // the archived items, which the stream shows
+  ///
+  /// // Pull-to-refresh while the list is loading: one result for both callers.
+  /// final f3 = query.get((filter: 'archived'));
+  /// final f4 = query.refresh((filter: 'archived'));
   /// ```
   forward,
 

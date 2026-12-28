@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/invalidatable.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/mutation_queue.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/effects/trooper_mutation_side_effects.dart';
+import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/data_metadata.dart';
@@ -36,7 +38,7 @@ import 'package:trooper/types/parameter.dart';
 /// ```
 final class TrooperMutation<T, P extends Parameter>
     with LifecycleAware
-    implements Invalidatable {
+    implements Invalidatable, Clearable {
   /// Creates a [TrooperMutation] with a standard action function.
   factory TrooperMutation({
     required String namespace,
@@ -78,6 +80,9 @@ final class TrooperMutation<T, P extends Parameter>
   final Future<T> Function(P param, TrooperCancelToken token) action;
 
   /// Optional list of [Invalidatable] targets to invalidate on success.
+  ///
+  /// A keyed trooper is invalidated with all its keys. For a single key, call
+  /// `invalidateKey` in [TrooperMutationSideEffects.onSuccess].
   final List<Invalidatable>? invalidateOnSuccess;
 
   /// Optional side-effect callbacks for lifecycle hooks.
@@ -90,6 +95,7 @@ final class TrooperMutation<T, P extends Parameter>
   final TelemetryHub telemetry;
 
   final StatefulStreamController<T> _streamController;
+  final Set<TrooperCancelToken> _runningTokens = {};
   bool _isDisposed = false;
 
   /// Reactive stream reflecting the lifecycle state of this mutation.
@@ -115,79 +121,122 @@ final class TrooperMutation<T, P extends Parameter>
       );
     }
 
-    final key = QueryKey(namespace, parameter);
+    return _runQueued(parameter, cancelToken);
+  }
 
-    return queue.add<T>(() async {
-      _streamController.emitLoading();
-      if (telemetry.hasListeners) {
-        telemetry.emit(RequestStartedEvent(key));
-      }
-      try {
-        await sideEffects?.onStarted?.call(parameter);
-      } catch (error, stackTrace) {
-        Zone.current.handleUncaughtError(error, stackTrace);
-      }
-
-      final stopwatch = Stopwatch()..start();
-      final effectiveCancelToken = cancelToken ?? TrooperCancelToken();
-
-      try {
-        final result = await action(parameter, effectiveCancelToken);
-        // An action may ignore its token; a cancelled mutation must not
-        // apply its result, invalidate targets or report success.
-        effectiveCancelToken.throwIfCancelled();
-        stopwatch.stop();
-
-        _streamController.emitData(result);
-
-        if (telemetry.hasListeners) {
-          telemetry.emit(
-            RequestCompletedEvent(
-              key,
-              duration: stopwatch.elapsed,
-              source: DataSource.network,
-            ),
+  Future<T> _runQueued(P parameter, TrooperCancelToken? cancelToken) async {
+    final clears = _clears;
+    var hasRun = false;
+    final T result;
+    try {
+      result = await queue.add<T>(() {
+        // Both may have happened while waiting in the queue.
+        if (_isDisposed) {
+          throw TrooperCancelledException(
+            message: 'The mutation "$namespace" was disposed before it ran.',
           );
         }
+        cancelToken?.throwIfCancelled();
+        hasRun = true;
+        return _run(parameter, cancelToken, clears);
+      });
+    } catch (error, stackTrace) {
+      if (!hasRun) {
+        _show(clears, DataError(error, stackTrace: stackTrace));
+      }
+      await _runSideEffect(
+        () => sideEffects?.onError?.call(error, stackTrace, parameter),
+      );
+      rethrow;
+    }
+    // After leaving the queue, so that it may wait for another mutation.
+    await _runSideEffect(() => sideEffects?.onSuccess?.call(result, parameter));
+    return result;
+  }
 
-        // Invalidate targets declaratively
-        if (invalidateOnSuccess != null) {
-          for (final target in invalidateOnSuccess!) {
-            target.invalidate();
-          }
-        }
+  Future<T> _run(
+    P parameter,
+    TrooperCancelToken? cancelToken,
+    int clears,
+  ) async {
+    final key = QueryKey(namespace, parameter);
+    _show(clears, DataLoading<T>());
+    if (telemetry.hasListeners) telemetry.emit(RequestStartedEvent(key));
+    await _runSideEffect(() => sideEffects?.onStarted?.call(parameter));
 
+    final stopwatch = Stopwatch()..start();
+    // Also cancelled by dispose(), which must not cancel the caller's token.
+    final actionToken = TrooperCancelToken();
+    final removeListener = cancelToken?.onCancel(
+      () => actionToken.cancel(reason: cancelToken.reason),
+    );
+    _runningTokens.add(actionToken);
+
+    try {
+      // Both may have happened while onStarted was running.
+      cancelToken?.throwIfCancelled();
+      if (_isDisposed) {
+        throw TrooperCancelledException(
+          message: 'The mutation "$namespace" was disposed before it ran.',
+        );
+      }
+      final result = await action(parameter, actionToken);
+      // An action may ignore its token; a cancelled mutation must not
+      // apply its result, invalidate targets or report success.
+      cancelToken?.throwIfCancelled();
+
+      _show(clears, DataLoaded(result));
+      if (telemetry.hasListeners) {
+        telemetry.emit(
+          RequestCompletedEvent(
+            key,
+            duration: stopwatch.elapsed,
+            source: DataSource.network,
+          ),
+        );
+      }
+      for (final target in invalidateOnSuccess ?? const <Invalidatable>[]) {
         try {
-          await sideEffects?.onSuccess?.call(result, parameter);
+          target.invalidate();
         } catch (error, stackTrace) {
+          // The action succeeded; report, and invalidate the others.
           Zone.current.handleUncaughtError(error, stackTrace);
         }
-
-        return result;
-      } catch (error, stackTrace) {
-        stopwatch.stop();
-        _streamController.emitError(error, stackTrace: stackTrace);
-
-        if (telemetry.hasListeners) {
-          telemetry.emit(
-            RequestErrorEvent(
-              key,
-              error: error,
-              duration: stopwatch.elapsed,
-              stackTrace: stackTrace,
-            ),
-          );
-        }
-
-        try {
-          await sideEffects?.onError?.call(error, stackTrace, parameter);
-        } catch (callbackError, callbackStackTrace) {
-          Zone.current.handleUncaughtError(callbackError, callbackStackTrace);
-        }
-
-        rethrow;
       }
-    });
+      return result;
+    } catch (error, stackTrace) {
+      _show(clears, DataError(error, stackTrace: stackTrace));
+      if (telemetry.hasListeners) {
+        telemetry.emit(
+          RequestErrorEvent(
+            key,
+            error: error,
+            duration: stopwatch.elapsed,
+            stackTrace: stackTrace,
+          ),
+        );
+      }
+      rethrow;
+    } finally {
+      removeListener?.call();
+      _runningTokens.remove(actionToken);
+    }
+  }
+
+  int _clears = 0;
+
+  /// Shows [state], unless [clear] was called since the mutation was.
+  void _show(int clears, StatefulData<T> state) {
+    if (clears == _clears) _streamController.emit(state);
+  }
+
+  /// Runs a callback whose failure must not change the outcome.
+  Future<void> _runSideEffect(FutureOr<void> Function() callback) async {
+    try {
+      await callback();
+    } catch (error, stackTrace) {
+      Zone.current.handleUncaughtError(error, stackTrace);
+    }
   }
 
   /// Resets the mutation state back to [DataInitial].
@@ -200,6 +249,17 @@ final class TrooperMutation<T, P extends Parameter>
   @override
   void invalidate() => reset();
 
+  /// Returns to [DataInitial] and hides the outcome of mutations that were
+  /// called before, e.g. on logout.
+  ///
+  /// They still end as usual for their callers, [invalidateOnSuccess] and the
+  /// side effects.
+  @override
+  void clear() {
+    _clears++;
+    reset();
+  }
+
   /// Resets mutation state to [DataInitial] on dependency changes.
   @override
   FutureOr<void> didChangeDependencies() {
@@ -211,6 +271,9 @@ final class TrooperMutation<T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    for (final token in _runningTokens.toList()) {
+      token.cancel(reason: 'The mutation "$namespace" was disposed.');
+    }
     await _streamController.dispose();
     if (_ownsQueue) {
       await queue.dispose();

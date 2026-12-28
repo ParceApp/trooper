@@ -4,24 +4,21 @@ import 'package:trooper/trooper.dart';
 /// Minimalist counter controller managing in-memory reactive state.
 class CounterController extends TrooperController {
   // Local state container initialized to 0
-  late final count = local<int, ()>(
-    namespace: 'counter_value',
-    initialValue: 0,
-  );
+  late final count = local<int>(namespace: 'counter_value', initialValue: 0);
 
   /// Increments the counter by 1.
   void increment() {
-    count.update((val) => val + 1, const ());
+    count.update((val) => val + 1);
   }
 
   /// Decrements the counter by 1.
   void decrement() {
-    count.update((val) => val - 1, const ());
+    count.update((val) => val - 1);
   }
 
   /// Resets the counter back to its initial value (0).
   void reset() {
-    count.reset(const ());
+    count.reset();
   }
 }
 

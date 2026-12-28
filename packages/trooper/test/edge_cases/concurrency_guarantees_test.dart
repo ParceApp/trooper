@@ -194,35 +194,32 @@ void main() {
       expect(await storage.getAllKeys(), isEmpty);
       await q.dispose();
     });
-    test('controller.clearAll removes persisted QueryTrooper data', () async {
+    test('controller.clear removes persisted QueryTrooper data', () async {
       final storage = InMemoryStorageBackend();
       final c = _StorageController(storage);
       await c.profile.get(());
       await pumpEventQueue();
       expect(await storage.getAllKeys(), isNotEmpty);
-      c.clearAll();
+      c.clear();
       await pumpEventQueue();
       expect(
         await storage.getAllKeys(),
         isEmpty,
-        reason: 'e.g. logout via clearAll must not leave user data on disk',
+        reason: 'e.g. logout via clear must not leave user data on disk',
       );
       await c.dispose();
     });
-    test(
-      'controller.clearAll removes persisted KeyedQueryTrooper data',
-      () async {
-        final storage = InMemoryStorageBackend();
-        final c = _KeyedStorageController(storage);
-        await c.contacts['a'].get(());
-        await pumpEventQueue();
-        expect(await storage.getAllKeys(), isNotEmpty);
-        c.clearAll();
-        await pumpEventQueue();
-        expect(await storage.getAllKeys(), isEmpty);
-        await c.dispose();
-      },
-    );
+    test('controller.clear removes persisted KeyedQueryTrooper data', () async {
+      final storage = InMemoryStorageBackend();
+      final c = _KeyedStorageController(storage);
+      await c.contacts['a'].get(());
+      await pumpEventQueue();
+      expect(await storage.getAllKeys(), isNotEmpty);
+      c.clear();
+      await pumpEventQueue();
+      expect(await storage.getAllKeys(), isEmpty);
+      await c.dispose();
+    });
 
     test(
       'keyed invalidate purges L2 entries from an earlier session',

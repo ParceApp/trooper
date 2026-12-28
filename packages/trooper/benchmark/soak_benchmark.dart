@@ -13,7 +13,7 @@ int _mb(int bytes) => bytes ~/ (1024 * 1024);
 
 Future<void> main() async {
   final rnd = Random(42);
-  final local = KeyedLocalTrooper<int, int, ()>(
+  final local = KeyedLocalTrooper<int, int>(
     namespace: 'soak_local',
     initialValue: 0,
   );
@@ -30,7 +30,7 @@ Future<void> main() async {
       case 0:
         await local[key].get(());
       case 1:
-        local.setKey(key, i, ());
+        local.setKey(key, i);
       case 2:
         await query[key].get(());
       default:

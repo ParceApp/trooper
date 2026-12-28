@@ -17,7 +17,7 @@ least one minor release before they are removed in the next major release
   refresh and request deduplication.
 * **`KeyedQueryTrooper<K, T, P>`**: queries partitioned by an entity key `K` (ID, slug, …),
   with batch reads (`getAll`, `getMany`) and per-key invalidation.
-* **`LocalTrooper<T, P>`** and **`KeyedLocalTrooper<K, T, P>`**: reactive in-memory state with
+* **`LocalTrooper<T>`** and **`KeyedLocalTrooper<K, T>`**: reactive in-memory state with
   optional persistence and batch operations (`setAll`, `updateAll`, `resetKeys`).
 * **`StreamTrooper<T, P>`** and **`KeyedStreamTrooper<K, T, P>`**: push streams (WebSockets,
   SSE, event buses) mapped into `StatefulData`, with connection control (`connect`,
@@ -28,7 +28,9 @@ least one minor release before they are removed in the next major release
   `fetchNextPage()`, `retryNextPage()` and `hasNextPage`; `LoadMoreData.items` flattens list
   pages.
 * **Accessors**: read-only facades `Accessor<T, P>` and `KeyedAccessor<K, T, P>` for UI layers
-  and tests (`trooper.accessor`, `keyed[key]`).
+  and tests (`trooper.accessor`, `keyed[key]`). `accessor.withParams(parameter)`
+  binds the parameter.
+* **Test doubles**: `FakeAccessor` and `FakeKeyedAccessor` in `package:trooper/testing.dart`.
 
 ### Controller
 
@@ -39,8 +41,13 @@ least one minor release before they are removed in the next major release
 * **Lifecycle**: `initialize`, `pause`, `resume`, `recover`, `didChangeDependencies` and
   `dispose` propagate to all managed children; subclasses hook in through `onInit`,
   `onPause`, `onResume`, `onRecover`, `onDependenciesChanged` and `onDispose`.
-* **`clearAll()`** removes all cached and persisted data of the controller's troopers,
-  for example on logout.
+* **`resume()` and `recover()`** load watched queries again whose data has expired
+  (`refetchOnResume`, `refetchOnReconnect`); `recover()` also retries failed ones.
+* **`clear()`** deletes cached and persisted data without loading it again, for example on
+  logout. It exists on the controller and on every trooper; own classes implement `Clearable`.
+* **`invalidate()`** marks data as out of date and loads it again if it is watched. Local
+  troopers ignore it, because their value cannot be loaded again; `clear()` returns them to
+  their initial value.
 
 ### State model
 
@@ -58,10 +65,14 @@ least one minor release before they are removed in the next major release
   `main()`, before the first trooper is created; `TrooperConfig.defaultConfig` reads it and
   `TrooperConfig.resetDefault()` restores it in tests. A trooper uses its own `config`, then
   the controller's `defaultConfig`, then the global default, then `const TrooperConfig()`.
-* **`QueryConflictPolicy`**: `forward` (default; superseded callers receive the newer result),
+* **`QueryConflictPolicy`**: `forward` (default; a newer request for the same
+  parameter takes over the callers of the older one, requests for other parameters finish for
+  their own callers),
   `cancel` (superseded callers receive a `TrooperCancelledException`) and `parallel`
   (requests run side by side; only the newest response reaches stream, cache and storage).
-* **`StalePolicy`**: `keepStaleWhileRevalidate` and `discardStaleOnRefresh`.
+* **`StalePolicy`**: `keepStaleWhileRevalidate` and `discardStaleOnRefresh`. The latter does
+  not show old data while loading or next to an error. `TrooperConfig.noCache()` stores nothing,
+  but keeps visible data on screen.
 * **`RetryPolicy`**: `none()`, `immediate()`, `linear()` and `exponential()` with `maxDelay`,
   `retryWhen` and `jitter` (default `0.5`, so failing clients do not retry in lockstep).
 
@@ -80,8 +91,9 @@ least one minor release before they are removed in the next major release
   (`trooper:1:<namespace>:<parameter>[:<key>]`). Entries in an unknown format are discarded
   and fetched again; parameters without a stable `toString()` are not persisted
   (`QueryKey.hasStableStorageKey`).
-* **Invalidation**: `invalidate()`, `invalidateKey()`, `removeKey()` and `clearAll()` remove
-  cached and persisted entries, including entries written in earlier sessions.
+* **Invalidation**: `invalidate()`, `invalidateKey()`, `removeKey()` and `clear()` remove
+  cached and persisted entries, including entries written in earlier sessions. Watched queries
+  and streams load again after `invalidate()` and keep the old data visible until then.
 * **Sensitive data**: the README section "Persistence & Sensitive Data" shows how to encrypt
   persisted values with a `StorageBackend` decorator.
 
@@ -89,7 +101,8 @@ least one minor release before they are removed in the next major release
 
 * **`TrooperQueryQueue`**: coalesces identical in-flight reads into one request and applies
   the conflict policy.
-* **`TrooperMutationQueue`**: sequential FIFO execution of write operations.
+* **`TrooperMutationQueue`**: sequential FIFO execution of write operations. A mutation may
+  await another one of the same queue.
 * **`TrooperCancelToken`**: cooperative cancellation for fetches and mutations; a cancelled
   mutation never reports success.
 * **Timeouts and retries** per trooper through `TrooperConfig`.

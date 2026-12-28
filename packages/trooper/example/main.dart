@@ -76,7 +76,7 @@ class BlogController extends TrooperController {
   );
 
   // 3. In-memory local state tracking selected post ID
-  late final selectedPostId = local<int?, ()>(
+  late final selectedPostId = local<int?>(
     namespace: 'selected_post_id',
     initialValue: null,
   );
@@ -150,7 +150,7 @@ void main() async {
 
   // Step 5: Update local state
   print('5. Setting selected post ID in local state...');
-  controller.selectedPostId.set(2, const ());
+  controller.selectedPostId.set(2);
   print('   Selected Post ID: ${controller.selectedPostId.currentData()}\n');
 
   // Step 6: Execute a Mutation with automatic cache invalidation

@@ -79,8 +79,8 @@ void main() {
   group('LocalTrooper hydration race', () {
     final storageKey = QueryKey('filter', const ()).storageKey;
 
-    LocalTrooper<_Filter, ()> build({void Function(_Filter value)? onData}) {
-      final trooper = LocalTrooper<_Filter, ()>(
+    LocalTrooper<_Filter> build({void Function(_Filter value)? onData}) {
+      final trooper = LocalTrooper<_Filter>(
         namespace: 'filter',
         initialValue: _initial,
         codec: _codec,
@@ -107,7 +107,7 @@ void main() {
       addTearDown(sub.cancel);
 
       final read = trooper.get(const ());
-      trooper.set(_next, const ());
+      trooper.set(_next);
       await storage.releaseReads();
 
       expect(await read, _next);
@@ -121,7 +121,7 @@ void main() {
       () async {
         final trooper = build();
 
-        trooper.set(_next, const ());
+        trooper.set(_next);
         final read = trooper.get(const ());
         await storage.releaseReads();
 
@@ -133,7 +133,7 @@ void main() {
     test('set() ends hydration, so an eager watch starts no read', () {
       final trooper = build();
 
-      trooper.set(_next, const ());
+      trooper.set(_next);
       trooper.watch(initialParameter: const (), eager: true);
 
       expect(trooper.isHydrated, isTrue);
@@ -162,7 +162,7 @@ void main() {
         final trooper = build();
 
         final read = trooper.get(const ());
-        trooper.set(_next, const ());
+        trooper.set(_next);
         await storage.releaseReads();
 
         expect(await read, _next);
@@ -175,7 +175,7 @@ void main() {
       final trooper = build();
 
       final read = trooper.get(const ());
-      trooper.reset(const ());
+      trooper.reset();
       await storage.releaseReads();
 
       expect(await read, _initial);
@@ -183,35 +183,33 @@ void main() {
       expect(storage.entries, isEmpty);
     });
 
-    test('a read already running does not undo invalidate()', () async {
+    test('a read already running does not undo clear()', () async {
       await seedSaved();
       final seen = <_Filter>[];
       final trooper = build(onData: seen.add);
 
       final read = trooper.get(const ());
-      trooper.invalidate();
+      trooper.clear();
       await storage.releaseReads();
 
       expect(await read, _initial);
-      expect(trooper.current(), isA<DataInitial<_Filter>>());
+      expect(trooper.current(), isA<DataLoaded<_Filter>>());
+      expect(trooper.currentData(), _initial);
       expect(trooper.isHydrated, isFalse);
       expect(seen, isEmpty);
     });
 
-    test(
-      'a failing read does not mark hydration done after invalidate()',
-      () async {
-        storage.failOnRead = true;
-        final trooper = build();
+    test('a failing read does not mark hydration done after clear()', () async {
+      storage.failOnRead = true;
+      final trooper = build();
 
-        final read = trooper.get(const ());
-        trooper.invalidate();
-        await storage.releaseReads();
+      final read = trooper.get(const ());
+      trooper.clear();
+      await storage.releaseReads();
 
-        expect(await read, _initial);
-        expect(trooper.isHydrated, isFalse);
-      },
-    );
+      expect(await read, _initial);
+      expect(trooper.isHydrated, isFalse);
+    });
   });
 
   group('KeyedLocalTrooper hydration race', () {
@@ -221,10 +219,10 @@ void main() {
       parameter: const (),
     ).storageKey;
 
-    KeyedLocalTrooper<String, _Filter, ()> build({
+    KeyedLocalTrooper<String, _Filter> build({
       void Function(String key, _Filter value)? onData,
     }) {
-      final trooper = KeyedLocalTrooper<String, _Filter, ()>(
+      final trooper = KeyedLocalTrooper<String, _Filter>(
         namespace: 'filters',
         initialValue: _initial,
         codec: _codec,
@@ -249,8 +247,8 @@ void main() {
       final seen = <_Filter>[];
       final trooper = build(onData: (_, value) => seen.add(value));
 
-      final read = trooper.getKey('a', const ());
-      trooper.setKey('a', _next, const ());
+      final read = trooper.getKey('a');
+      trooper.setKey('a', _next);
       await storage.releaseReads();
 
       expect(await read, _next);
@@ -263,9 +261,9 @@ void main() {
       () async {
         final trooper = build();
 
-        trooper.setKey('a', _next, const ());
+        trooper.setKey('a', _next);
         // A fresh L1 entry would answer getKey, so force it down to hydration.
-        final read = trooper.refreshKey('a', const ());
+        final read = trooper.refreshKey('a');
         await storage.releaseReads();
 
         expect(await read, _next);
@@ -277,8 +275,8 @@ void main() {
       await seedSaved();
       final trooper = build();
 
-      final read = trooper.getKey('a', const ());
-      trooper.setKey('b', _next, const ());
+      final read = trooper.getKey('a');
+      trooper.setKey('b', _next);
       await storage.releaseReads();
 
       expect(await read, _saved);
@@ -293,8 +291,8 @@ void main() {
       final seen = <_Filter>[];
       final trooper = build(onData: (_, value) => seen.add(value));
 
-      final first = trooper.refreshKey('a', const ());
-      final second = trooper.refreshKey('a', const ());
+      final first = trooper.refreshKey('a');
+      final second = trooper.refreshKey('a');
       await storage.releaseReads();
 
       expect(await first, _saved);
@@ -310,8 +308,8 @@ void main() {
           await prepare(storage, storageKey);
           final trooper = build();
 
-          final read = trooper.getKey('a', const ());
-          trooper.setKey('a', _next, const ());
+          final read = trooper.getKey('a');
+          trooper.setKey('a', _next);
           await storage.releaseReads();
 
           expect(await read, _next);
@@ -320,23 +318,20 @@ void main() {
       );
     }
 
-    final invalidations =
-        <String, void Function(KeyedLocalTrooper<String, _Filter, ()>)>{
-          'invalidateKey()': (trooper) => trooper.invalidateKey('a'),
-          'invalidate()': (trooper) => trooper.invalidate(),
+    final clearings =
+        <String, void Function(KeyedLocalTrooper<String, _Filter>)>{
           'removeKey()': (trooper) => unawaited(trooper.removeKey('a')),
-          'clearAll()': (trooper) => unawaited(trooper.clearAll()),
+          'clear()': (trooper) => unawaited(trooper.clear()),
         };
 
-    for (final MapEntry(key: name, value: invalidateA)
-        in invalidations.entries) {
+    for (final MapEntry(key: name, value: clearA) in clearings.entries) {
       test('a read already running does not undo $name', () async {
         await seedSaved();
         final seen = <_Filter>[];
         final trooper = build(onData: (_, value) => seen.add(value));
 
-        final read = trooper.getKey('a', const ());
-        invalidateA(trooper);
+        final read = trooper.getKey('a');
+        clearA(trooper);
         await storage.releaseReads();
 
         expect(await read, _initial);
@@ -349,8 +344,8 @@ void main() {
         storage.failOnRead = true;
         final trooper = build();
 
-        final read = trooper.getKey('a', const ());
-        invalidateA(trooper);
+        final read = trooper.getKey('a');
+        clearA(trooper);
         await storage.releaseReads();
 
         expect(await read, _initial);
@@ -361,9 +356,9 @@ void main() {
         await seedSaved();
         final trooper = build();
 
-        final read = trooper.getKey('a', const ());
-        trooper.setKey('a', _next, const ());
-        invalidateA(trooper);
+        final read = trooper.getKey('a');
+        trooper.setKey('a', _next);
+        clearA(trooper);
         await storage.releaseReads();
 
         expect(await read, _initial);
@@ -372,12 +367,12 @@ void main() {
       });
     }
 
-    test('invalidateKey() leaves a read of another key alone', () async {
+    test('removeKey() leaves a read of another key alone', () async {
       await seedSaved();
       final trooper = build();
 
-      final read = trooper.getKey('a', const ());
-      trooper.invalidateKey('b');
+      final read = trooper.getKey('a');
+      trooper.removeKey('b');
       await storage.releaseReads();
 
       expect(await read, _saved);
@@ -385,19 +380,19 @@ void main() {
       expect(trooper.isHydratedKey('a'), isTrue);
     });
 
-    test('a read started after invalidateKey() still hydrates', () async {
+    test('a read started after removeKey() still hydrates', () async {
       await seedSaved();
       final seen = <_Filter>[];
       final trooper = build(onData: (_, value) => seen.add(value));
 
-      final stale = trooper.getKey('a', const ());
-      trooper.invalidateKey('a');
+      final stale = trooper.getKey('a');
+      trooper.removeKey('a');
       await pumpEventQueue();
       await storage.write(
         storageKey,
         StorageEnvelope(payload: 'fresh', createdAt: DateTime.now()).encode(),
       );
-      final fresh = trooper.getKey('a', const ());
+      final fresh = trooper.getKey('a');
       await storage.releaseReads();
 
       expect(await stale, _initial);

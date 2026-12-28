@@ -17,19 +17,26 @@ final class TrooperConfig {
     this.deduplicate = true,
     this.storage,
     this.refreshAfterChangeDependencies = true,
+    this.refetchOnResume = true,
+    this.refetchOnReconnect = true,
     this.timeout,
     this.retryPolicy,
   });
 
   /// Ephemeral configuration without caching (TTL = 0).
+  ///
+  /// Every read fetches. What is visible stays visible while it loads again and
+  /// if that fails; use [StalePolicy.discardStaleOnRefresh] to hide it.
   const TrooperConfig.noCache({
     this.conflictPolicy = QueryConflictPolicy.forward,
     this.deduplicate = true,
     this.refreshAfterChangeDependencies = true,
+    this.refetchOnResume = true,
+    this.refetchOnReconnect = true,
     this.timeout,
     this.retryPolicy,
   }) : timeToLive = Duration.zero,
-       stalePolicy = StalePolicy.discardStaleOnRefresh,
+       stalePolicy = StalePolicy.keepStaleWhileRevalidate,
        storage = null;
 
   /// How long cached data remains fresh before becoming stale.
@@ -58,6 +65,17 @@ final class TrooperConfig {
 
   /// Whether `didChangeDependencies()` should trigger a refresh directly after invalidating.
   final bool refreshAfterChangeDependencies;
+
+  /// Whether `resume()` loads watched queries again whose data expired, e.g.
+  /// while the app was in the background.
+  ///
+  /// Failed queries wait for `recover()` or the user, and values written with
+  /// `set()` stay.
+  final bool refetchOnResume;
+
+  /// Whether `recover()` loads watched queries again whose data expired, in
+  /// addition to the failed ones.
+  final bool refetchOnReconnect;
 
   /// Optional maximum duration allowed for in-flight operations before throwing a [TrooperTimeoutException].
   final Duration? timeout;
@@ -138,6 +156,8 @@ final class TrooperConfig {
     bool? deduplicate,
     StorageBackend? storage,
     bool? refreshAfterChangeDependencies,
+    bool? refetchOnResume,
+    bool? refetchOnReconnect,
     Duration? timeout,
     RetryPolicy? retryPolicy,
   }) => TrooperConfig(
@@ -148,6 +168,8 @@ final class TrooperConfig {
     storage: storage ?? this.storage,
     refreshAfterChangeDependencies:
         refreshAfterChangeDependencies ?? this.refreshAfterChangeDependencies,
+    refetchOnResume: refetchOnResume ?? this.refetchOnResume,
+    refetchOnReconnect: refetchOnReconnect ?? this.refetchOnReconnect,
     timeout: timeout ?? this.timeout,
     retryPolicy: retryPolicy ?? this.retryPolicy,
   );

@@ -77,8 +77,8 @@ final statusText = switch (state) {
 |---|---|---|
 | `QueryTrooper<T, P>` | Asynchronous data fetching | L1 memory cache, L2 disk cache, SWR, request coalescing |
 | `KeyedQueryTrooper<K, T, P>` | Dynamic collection of queries by key `K` | Per-key state, batch operations (`getAll`, `getMany`), subscript operator `[key]` |
-| `LocalTrooper<T, P>` | In-memory mutable state | Synchronous updates (`set`, `update`, `reset`), optional L2 persistence |
-| `KeyedLocalTrooper<K, T, P>` | Keyed collection of local state | Per-key state, batch operations (`setAll`, `updateAll`, `resetKeys`, `getAll`) |
+| `LocalTrooper<T>` | In-memory mutable state | Synchronous updates (`set`, `update`, `reset`), optional L2 persistence |
+| `KeyedLocalTrooper<K, T>` | Keyed collection of local state | Per-key state, batch operations (`setAll`, `updateAll`, `resetKeys`, `getAll`) |
 | `StreamTrooper<T, P>` | Push streams (WebSockets, SSE) | Lifecycle hooks (`onConnect`, `onDisconnect`, `onRefresh`), auto-disconnect |
 | `KeyedStreamTrooper<K, T, P>` | Multi-channel push streams | Keyed channels, batch connections (`connectKeys`, `disconnectKeys`) |
 | `TrooperMutation<T, P>` | Write operations / Commands | Strict FIFO queue, declarative invalidation (`invalidateOnSuccess`) |
@@ -90,8 +90,13 @@ final statusText = switch (state) {
 
 In Trooper, `Parameter` is a typedef for `Record`.
 
+### Key or Parameter?
+- A key says *which* object (user 1, user 2). Each key has its own state: `user[1]`.
+- A parameter says *how* the API is asked (search term, language, page). All parameters share one state; the new value replaces the old one.
+- Can two values be on screen at the same time? Use a key. IDs are practically always keys; never write `query<User, ({int id})>`.
+
 ### Parameterized Troopers (`P != ()`)
-For queries that require arguments (e.g. `({int id})` or `({String query, int page})`):
+For queries that require arguments (e.g. `({String query, int page})`):
 - `get(P parameter, {bool forceRefresh = false})` requires the parameter.
 - `refresh(P parameter)` requires the parameter.
 - `trigger(P parameter, {bool forceRefresh = false})` requires the parameter.
@@ -104,6 +109,7 @@ When no arguments are required, declare `P` as `()` and pass the empty record ex
 - `query.trigger(())`
 - `query.watch(initialParameter: (), eager: true)`
 - `await keyed.getKey(42, ())`, `keyed.setKey(42, value, ())`
+- Local state takes no parameter: `local.set(value)`, `drafts.setKey(42, value)`
 - `await mutation(())`
 
 ### Synchronous Inspection (`current()` and `currentData()`)
@@ -118,9 +124,9 @@ When no arguments are required, declare `P` as `()` and pass the empty record ex
 
 ### Creating a QueryTrooper
 ```dart
-final userQuery = QueryTrooper<User, ({int id})>(
-  namespace: 'users',
-  fetch: (param) => api.fetchUser(param.id),
+final search = QueryTrooper<List<User>, ({String term})>(
+  namespace: 'user_search',
+  fetch: (param) => api.searchUsers(param.term),
   config: const TrooperConfig(
     timeToLive: Duration(minutes: 15),
     stalePolicy: StalePolicy.keepStaleWhileRevalidate,
@@ -168,7 +174,7 @@ Trooper supports two pagination styles: classic numbered pages and load more (in
 
 ### Classic Pages
 
-Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh, and its default `forward` conflict policy drops the stale result when users tap through pages quickly:
+Use a regular `query` with the page number in its parameter. `TrooperConfig.noCache()` fetches every page fresh. When users tap through pages quickly, the stream shows only the page they asked for last:
 
 ```dart
 class ArticleController extends TrooperController {
@@ -223,20 +229,20 @@ controller.articleFeed.fetchNextPage();
 Used for local state that changes immediately upon user interaction:
 
 ```dart
-final counter = LocalTrooper<int, ()>(
+final counter = LocalTrooper<int>(
   namespace: 'counter',
   initialValue: 0,
 );
 
-counter.update((current) => current + 1, ());
-counter.set(10, ());
-counter.reset(());
+counter.update((current) => current + 1);
+counter.set(10);
+counter.reset();
 ```
 
 ### Persistent Storage Support
 Provide a `TrooperCodec` and `storage` backend to persist state across app restarts:
 ```dart
-final themeSetting = LocalTrooper<String, ()>(
+final themeSetting = LocalTrooper<String>(
   namespace: 'theme_mode',
   initialValue: 'system',
   codec: TrooperCodec.string,
@@ -244,7 +250,7 @@ final themeSetting = LocalTrooper<String, ()>(
 );
 ```
 
-L2 data is stored as **plain text** (JSON envelope; keys contain `namespace` and the parameter's `toString()`). Never persist tokens or personal data unencrypted: skip `codec`/`storage` for such queries, or wrap the backend in an encrypting `StorageBackend` decorator (values only, keys stay plain for prefix purges). Call `controller.clearAll()` on logout to delete persisted entries.
+L2 data is stored as **plain text** (JSON envelope; keys contain `namespace` and the parameter's `toString()`). Never persist tokens or personal data unencrypted: skip `codec`/`storage` for such queries, or wrap the backend in an encrypting `StorageBackend` decorator (values only, keys stay plain for prefix purges). Call `controller.clear()` on logout to delete persisted entries.
 
 ---
 
@@ -277,7 +283,7 @@ Use `TrooperMutation` for actions that mutate server-side state (POST, PUT, DELE
 final updateProfile = TrooperMutation<User, ({String name, String email})>(
   namespace: 'update_profile',
   action: (param) => api.updateProfile(name: param.name, email: param.email),
-  invalidateOnSuccess: [userQuery],
+  invalidateOnSuccess: [profile],
 );
 
 // Execute directly:
@@ -299,20 +305,22 @@ Extend `TrooperController`; never `implements` it. The lifecycle drivers are `@n
 ```dart
 class UserFeatureController extends TrooperController {
   UserFeatureController({required ApiClient api}) {
-    userProfile = query<UserProfile, ({int id})>(
+    userProfile = keyedQuery<int, UserProfile, ()>(
       namespace: 'user_profile',
-      fetch: (param) => api.getUser(param.id),
+      fetch: (id, _) => api.getUser(id),
       config: const TrooperConfig(timeToLive: Duration(minutes: 10)),
     );
 
     editBio = mutation<void, ({int id, String bio})>(
       namespace: 'edit_bio',
       action: (param) => api.updateBio(param.id, param.bio),
-      invalidateOnSuccess: [userProfile],
+      sideEffects: TrooperMutationSideEffects(
+        onSuccess: (_, param) => userProfile.invalidateKey(param.id),
+      ),
     );
   }
 
-  late final QueryTrooper<UserProfile, ({int id})> userProfile;
+  late final KeyedQueryTrooper<int, UserProfile, ()> userProfile;
   late final TrooperMutation<void, ({int id, String bio})> editBio;
 }
 ```
@@ -326,10 +334,10 @@ class UserFeatureController extends TrooperController {
    - Keyed troopers use `query.currentKey(key)` and `query.currentKeyData(key)` to inspect an individual key.
 2. **`eager` Defaults to `false`**:
    - `trooper.watch()` does not trigger a network call. Pass both `initialParameter` and `eager: true` (for `P == ()`: `watch(initialParameter: (), eager: true)`); without `initialParameter`, `eager` has no effect.
-3. **Invalidation Scope**:
-   - `trooper.invalidate()` clears all cache entries for that namespace across all parameters.
-   - `keyedTrooper.invalidate()` clears all keys and parameters in that namespace.
-   - `keyedTrooper.invalidateKey(key)` clears that specific key across all parameters.
+3. **Invalidate or clear**:
+   - `invalidate()` means "the server has newer data": it drops cache and storage of the namespace for all parameters and loads again if someone watches. The old data stays visible as `DataRefreshing`. `keyed.invalidateKey(key)` does this for one key.
+   - `clear()` means "delete", on controllers and on every trooper, e.g. on logout: nothing is loaded again. Own classes in `extraInvalidatables` implement `Clearable`. Do not use `invalidateOnSuccess: [this]` for a logout.
+   - `controller.invalidate()` and `didChangeDependencies()` leave local troopers alone, and so does `invalidate()` on a local trooper itself. `clear()` returns it to its initial value.
 4. **Named Parameters for Optionals**:
    - Always use named parameters for optional arguments (e.g. `cancel({String? reason})`, `watch({P? initialParameter, bool eager = false})`).
 5. **Class Naming Consistency**:
@@ -337,12 +345,13 @@ class UserFeatureController extends TrooperController {
    - Always use `KeyedQueryTrooper` (not `KeyedTrooperQuery`).
 6. **Keyed access**:
    - Read a single key through the subscript operator: `keyed[id].get(())` returns via an `Accessor<T, P>`. There is no `key(id)` alias.
+   - `accessor.withParams(parameter)` binds the parameter and returns an `Accessor<T, ()>` for widgets and blocs. A query without a key still has one state: make the value a key to show several at once.
 7. **After `dispose()`**:
    - Loading, writing, emitting, connecting, executing and watching throw a `StateError`; `current()`/`currentData()` return the last state; `invalidate()` and lifecycle calls are no-ops.
 8. **Open-ended catalogues**:
    - `TrooperEvent` and `TrooperException` can gain subtypes in minor releases: give every `switch` over them a default case. Codec failures are `TrooperCodecException`, backend failures `TrooperStorageException`.
 9. **Testing**:
-   - Concrete troopers are `final` and cannot be mocked with `implements`. Depend on `Accessor`/`KeyedAccessor` and use `FakeAccessor` (`package:trooper_bloc/testing.dart`), or use a real controller with a fake API.
+   - Concrete troopers are `final` and cannot be mocked with `implements`. Depend on `Accessor`/`KeyedAccessor` and use `FakeAccessor` or `FakeKeyedAccessor` (`package:trooper/testing.dart`), or use a real controller with a fake API.
 10. **`StorageBackend`** has exactly `read`, `write`, `delete` (returns `Future<void>`) and `getAllKeys`. Methods may throw; Trooper reports and continues without L2.
 
 ---

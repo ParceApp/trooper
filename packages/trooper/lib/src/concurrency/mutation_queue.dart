@@ -15,82 +15,95 @@ import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 /// queue.add(() => updateProfile(name: 'Alice'));
 /// queue.add(() => updateProfile(name: 'Bob'));
 /// ```
+///
+/// A task may wait for another task of the same queue, e.g. a checkout that
+/// saves the address first: the inner task runs at once, as part of the outer
+/// one. Two tasks that wait for each other over two queues still block forever.
 final class TrooperMutationQueue with LifecycleAware {
-  Future<void> _tail = Future<void>.value();
-  int _pending = 0;
-  bool _isDisposed = false;
-  final Set<Completer<dynamic>> _pendingCompleters = {};
+  late final _Lane _lane = _Lane(this);
 
   /// Whether this queue has been disposed.
-  bool get isDisposed => _isDisposed;
+  bool get isDisposed => _lane.isClosed;
 
   /// The number of tasks currently executing or waiting in the queue.
-  int get pendingCount => _pending;
+  ///
+  /// Tasks inside another task count as part of it.
+  int get pendingCount => _lane.pending;
 
   /// Returns `true` if a mutation is actively running or queued.
-  bool get isProcessing => _pending > 0;
+  bool get isProcessing => pendingCount > 0;
 
   /// Enqueues an asynchronous [task] and returns a [Future] completing with its result.
   ///
   /// Tasks execute sequentially. If a prior task throws an error, subsequent tasks
   /// in the queue still execute normally.
   Future<T> add<T>(Future<T> Function() task) {
-    if (_isDisposed) {
+    // Set while a task of this queue runs; closed once that task is done.
+    final inner = Zone.current[this];
+    final lane = inner is _Lane && (isDisposed || !inner.isClosed)
+        ? inner
+        : _lane;
+    return lane.add(task);
+  }
+
+  @override
+  Future<void> dispose() async => _lane.close();
+}
+
+/// Runs tasks one after another. Every running task has a lane of its own for
+/// the tasks it adds.
+final class _Lane {
+  _Lane(this._queue);
+
+  final TrooperMutationQueue _queue;
+  final Set<Completer<dynamic>> _waiting = {};
+  Future<void> _tail = Future.value();
+  _Lane? _inner;
+  int pending = 0;
+  bool isClosed = false;
+
+  Future<T> add<T>(Future<T> Function() task) {
+    if (isClosed) {
       return Future.error(
         StateError('Cannot enqueue task to a disposed TrooperMutationQueue'),
       );
     }
-
-    _pending++;
-    final completer = Completer<T>();
-    _pendingCompleters.add(completer);
-
-    _tail = _tail.catchError((_) {}).then((_) async {
-      final wasPending = _pendingCompleters.remove(completer);
-
-      if (_isDisposed || completer.isCompleted) {
-        if (wasPending && !completer.isCompleted) {
-          _pending--;
-          completer.completeError(
-            const TrooperCancelledException(
-              message: 'MutationQueue was disposed',
-            ),
-          );
-        }
-        return;
-      }
-
-      try {
-        final result = await task();
-        if (!completer.isCompleted) {
-          completer.complete(result);
-        }
-      } catch (error, stackTrace) {
-        if (!completer.isCompleted) {
-          completer.completeError(error, stackTrace);
-        }
-      } finally {
-        _pending--;
-      }
+    pending++;
+    final result = Completer<T>();
+    _waiting.add(result);
+    _tail = _tail.then((_) async {
+      // Otherwise it was cancelled by close().
+      if (_waiting.remove(result)) await _run(task, result);
     });
-
-    return completer.future;
+    return result.future;
   }
 
-  @override
-  Future<void> dispose() async {
-    _isDisposed = true;
-    final toCancel = _pendingCompleters.toList();
-    _pendingCompleters.clear();
-    for (final completer in toCancel) {
-      if (!completer.isCompleted) {
-        _pending--;
-        completer.completeError(
-          const TrooperCancelledException(
-            message: 'MutationQueue was disposed',
-          ),
-        );
-      }
+  Future<void> _run<T>(Future<T> Function() task, Completer<T> result) async {
+    final inner = _inner = _Lane(_queue);
+    try {
+      result.complete(await runZoned(task, zoneValues: {_queue: inner}));
+    } catch (error, stackTrace) {
+      result.completeError(error, stackTrace);
     }
+    // Tasks that were added but not awaited belong to this one, too.
+    while (inner.pending > 0) {
+      await inner._tail;
+    }
+    inner.isClosed = true;
+    _inner = null;
+    pending--;
+  }
+
+  /// Cancels all tasks that did not start yet.
+  void close() {
+    isClosed = true;
+    _inner?.close();
+    for (final result in _waiting) {
+      pending--;
+      result.completeError(
+        const TrooperCancelledException(message: 'MutationQueue was disposed'),
+      );
+    }
+    _waiting.clear();
   }
 }

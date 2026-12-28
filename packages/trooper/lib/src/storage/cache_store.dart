@@ -23,7 +23,7 @@ import 'package:trooper/src/stream/keyed_stateful_stream.dart';
 /// does not notify [invalidationStream], and the next read fetches again.
 ///
 /// Keyed troopers also keep each key's latest state in their
-/// [KeyedStatefulStream] until `removeKey`, `clearAll` or `dispose`, independent
+/// [KeyedStatefulStream] until `removeKey`, `clear` or `dispose`, independent
 /// of this store. With an unbounded key space, create `KeyedQueryTrooper` and
 /// `KeyedStreamTrooper` with `releaseUnwatchedKeys: true` (drops a key's
 /// in-memory state once nobody watches it) or remove keys you no longer need.
