@@ -7,4 +7,9 @@ extension VisibleData<T> on StatefulData<T> {
     DataError<T>(:final staleData) => staleData,
     _ => dataOrNull,
   };
+
+  /// Whether a screen shows data for this state, which may be `null`.
+  ///
+  /// A `null` next to an error counts as no data.
+  bool get hasVisibleData => this is DataLoaded<T> || visibleData != null;
 }

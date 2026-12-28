@@ -443,7 +443,8 @@ const customConfig = TrooperConfig(
   stalePolicy: StalePolicy.keepStaleWhileRevalidate,
 );
 
-// Ephemeral (TTL = 0, always fetches fresh data)
+// Ephemeral (TTL = 0, always fetches fresh data). Visible data stays on screen
+// while it loads again and if that fails.
 const noCache = TrooperConfig.noCache();
 ```
 
