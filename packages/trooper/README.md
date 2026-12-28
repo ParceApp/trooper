@@ -312,7 +312,8 @@ exist on controllers, queries, streams, feeds and local state.
 | `clear()`, `removeKey(key)` | deleted | empty (`DataInitial`) | no |
 
 - Use `invalidate()` when the server has newer data. Several calls in the same moment load
-  once. If loading fails, the old data stays available as `DataError.staleData`.
+  once. If loading fails, the old data stays available as `DataError.staleData`,
+  unless `stalePolicy` is `StalePolicy.discardStaleOnRefresh`.
 - Use `controller.clear()` on logout. A `late final` trooper that was not used since the app started
   is unknown to its controller. If it persists private data, create it in the constructor:
   `manageAll([orders, messages])`.

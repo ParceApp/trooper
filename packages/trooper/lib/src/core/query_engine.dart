@@ -477,7 +477,9 @@ final class QueryEngine<T> {
                 error,
                 stackTrace: stackTrace,
                 // Newer data may have arrived since this request started.
-                staleData: request.state.visibleData ?? staleData,
+                staleData:
+                    request.state.visibleData ??
+                    (_keepsStaleData ? staleData : null),
               ),
             );
           }

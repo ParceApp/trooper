@@ -70,7 +70,8 @@ least one minor release before they are removed in the next major release
   their own callers),
   `cancel` (superseded callers receive a `TrooperCancelledException`) and `parallel`
   (requests run side by side; only the newest response reaches stream, cache and storage).
-* **`StalePolicy`**: `keepStaleWhileRevalidate` and `discardStaleOnRefresh`.
+* **`StalePolicy`**: `keepStaleWhileRevalidate` and `discardStaleOnRefresh`. The latter does
+  not show old data while loading or next to an error.
 * **`RetryPolicy`**: `none()`, `immediate()`, `linear()` and `exponential()` with `maxDelay`,
   `retryWhen` and `jitter` (default `0.5`, so failing clients do not retry in lockstep).
 

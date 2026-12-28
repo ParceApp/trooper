@@ -7,5 +7,8 @@ enum StalePolicy {
   keepStaleWhileRevalidate,
 
   /// Discard stale data and emit a hard [DataLoading] state before fetching.
+  ///
+  /// If the fetch fails, [DataError.staleData] is `null`, so old data does not
+  /// come back next to the error.
   discardStaleOnRefresh,
 }
