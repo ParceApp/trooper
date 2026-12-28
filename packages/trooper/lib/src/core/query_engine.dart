@@ -172,11 +172,13 @@ final class QueryEngine<T> {
 
   /// Shows that the visible data is about to be loaded again.
   void showReloading(QueryRequest<T> request) {
-    final data = request.state.visibleData;
-    if (data == null) return;
+    if (!request.state.hasVisibleData) return;
     _show(
       request,
-      DataRefreshing(data, metadata: request.state.metadataOrNull),
+      DataRefreshing(
+        request.state.visibleData as T,
+        metadata: request.state.metadataOrNull,
+      ),
     );
   }
 
@@ -319,18 +321,17 @@ final class QueryEngine<T> {
     final entry = _cache.getEntry<T>(key);
     // Data of another parameter must not appear under this one.
     final shown = parameterChanged || !request.isActive ? null : request.state;
-    final staleData = entry?.data ?? shown?.visibleData;
+    final hasStaleData = entry != null || (shown?.hasVisibleData ?? false);
+    final staleData = entry != null ? entry.data : shown?.visibleData;
 
     final joinsRefresh =
         !forceRefresh && _joinableFetch(key) != null && request.state.isLoading;
     if (!joinsRefresh || parameterChanged) {
       _show(
         request,
-        staleData != null &&
-                _keepsStaleData &&
-                (forceRefresh || _config.hasCache)
+        hasStaleData && _keepsStaleData
             ? DataRefreshing(
-                staleData,
+                staleData as T,
                 metadata: entry?.metadata ?? shown?.metadataOrNull,
               )
             : DataLoading<T>(),
