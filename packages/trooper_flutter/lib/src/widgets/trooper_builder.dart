@@ -17,8 +17,9 @@ import 'package:trooper_flutter/src/widgets/trooper_defaults.dart';
 ///
 /// That is a complete screen. The builder loads the source when it appears and
 /// shows the loading and error widgets of [TrooperDefaults] while there is no
-/// data. Once there is data, it stays: a reload or a failed refresh never
-/// replaces it with a spinner or an error page.
+/// data. Once there is data, it stays: a reload or a failed refresh does not
+/// replace it with a spinner or an error page. If old data must not be shown,
+/// set [StalePolicy.discardStaleOnRefresh] in the controller.
 ///
 /// It takes every source that needs no further parameter:
 ///
@@ -59,9 +60,9 @@ class TrooperBuilder<T> extends StatefulWidget {
   /// )
   /// ```
   ///
-  /// Loads like the default constructor. The state never loses data either: a
-  /// reload is always [DataRefreshing], and a failed refresh is a [DataError]
-  /// with `staleData`. Match that case first, as above.
+  /// Loads like the default constructor. The state keeps old data as well: a
+  /// reload is [DataRefreshing], and a failed refresh is a [DataError] with
+  /// `staleData`. Match that case first, as above.
   const TrooperBuilder.state(
     this.source, {
     required Widget Function(BuildContext context, StatefulData<T> state)

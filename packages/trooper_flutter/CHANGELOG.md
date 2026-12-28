@@ -9,9 +9,9 @@ All notable changes to this package are documented in this file. The format is b
 First release. Requires `trooper: ^1.0.0`.
 
 * **`TrooperBuilder`**: loads a source when it appears and shows its data. Data that was
-  shown once stays visible during reloads and failures. `switching` decides what to show
-  while another key or parameter loads. `TrooperBuilder.state` passes the complete
-  `StatefulData`.
+  shown once stays visible during reloads and failures, unless the source discards old data
+  (`StalePolicy.discardStaleOnRefresh`). `switching` decides what to show while another key
+  or parameter loads. `TrooperBuilder.state` passes the complete `StatefulData`.
 * **`TrooperDefaults`**: loading view, error view and the reaction to a failed refresh,
   declared once for the app.
 * **`TrooperScope`**, **`MultiTrooperScope`** and **`context.trooper()`**: create, provide

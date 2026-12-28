@@ -6,32 +6,23 @@ final class Snapshot<T> {
 
   /// The next moment of a source that was at [previous] and is now in [state].
   ///
-  /// Data stays until it is replaced or cleared: a reload or a failure never
-  /// takes away what is on the screen, even without a cache.
-  factory Snapshot.after(Snapshot<T>? previous, StatefulData<T> state) {
-    final value = switch (state) {
-      // Invalidated or cleared, for example on logout: must not stay visible.
-      DataInitial() => null,
-      DataLoaded(:final data) || DataError(staleData: final data?) => (data,),
-      DataLoading() || DataError() => previous?.value,
-    };
-    return Snapshot._(
-      switch ((state, value)) {
-        (DataLoading(:final progress), (final data,)) => DataRefreshing<T>(
-          data,
-          progress: progress,
-        ),
-        (DataError(:final error, :final stackTrace), (final data,)) =>
-          DataError<T>(error, stackTrace: stackTrace, staleData: data),
-        _ => state,
-      },
-      value,
-      [if (state case final DataError<T> failure) failure],
-    );
-  }
+  /// Old data is shown exactly as long as the source still has it. That is
+  /// decided by the `stalePolicy` in the controller, never by the widget.
+  factory Snapshot.after(Snapshot<T>? previous, StatefulData<T> state) =>
+      Snapshot._(
+        state,
+        switch ((state, previous?.value)) {
+          (DataLoaded(:final data) || DataError(staleData: final data?), _) => (
+            data,
+          ),
+          // An error cannot say that the old data was `null`.
+          (DataError(), (null,) && final value) => value,
+          _ => null,
+        },
+        [if (state case final DataError<T> failure) failure],
+      );
 
-  /// The state of the source. Once there was data, a reload is always
-  /// [DataRefreshing] and a failure always carries stale data.
+  /// The state of the source.
   final StatefulData<T> state;
 
   /// The data to show, if any. A record, because the data may be `null`.

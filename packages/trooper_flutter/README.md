@@ -82,7 +82,7 @@ later refresh keeps the old text on the screen until the new one is there, even 
 
 This is the controller of the [example app](example), with every kind of data an app needs.
 The first type is what you get, the last one is the parameter you have to pass. `()` means
-none.
+none. Local state never has one.
 
 <!-- snippet: packages/trooper_flutter/example/lib/data/library_controller.dart#controller -->
 ```dart
@@ -411,6 +411,14 @@ Every widget here takes a source, wherever its controller comes from.
 
 `timeToLive` and the two switches for returning (`refetchOnResume`, `refetchOnReconnect`) are
 part of `TrooperConfig`. They live in the controller, next to the data they are about.
+
+### If old data must not be shown
+
+Old data stays on the screen while it loads again, and also if that fails. For most apps this
+is right. Where it is not, for example for an account balance, say so in the controller with
+`TrooperConfig(stalePolicy: StalePolicy.discardStaleOnRefresh)`. Then a reload shows the
+loading widget, and a failure shows the error widget. `TrooperConfig.noCache()` does the same.
+An endless list keeps its pages in any case.
 
 ## With BLoC
 
