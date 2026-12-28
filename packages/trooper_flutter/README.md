@@ -417,8 +417,8 @@ part of `TrooperConfig`. They live in the controller, next to the data they are 
 Old data stays on the screen while it loads again, and also if that fails. For most apps this
 is right. Where it is not, for example for an account balance, say so in the controller with
 `TrooperConfig(stalePolicy: StalePolicy.discardStaleOnRefresh)`. Then a reload shows the
-loading widget, and a failure shows the error widget. `TrooperConfig.noCache()` does the same.
-An endless list keeps its pages in any case.
+loading widget, and a failure shows the error widget. An endless list keeps its pages in any
+case.
 
 ## With BLoC
 

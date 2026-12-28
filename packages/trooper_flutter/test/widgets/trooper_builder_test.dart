@@ -162,20 +162,58 @@ void main() {
   });
 
   group('data stays visible', () {
-    testWidgets('through two failed refreshes', (tester) async {
-      await tester.show(TrooperBuilder(c.feed, data: text));
-      await tester.pumpAndSettle();
-      api.failure = 'offline';
-      for (var i = 0; i < 2; i++) {
-        c.feed.reload().ignore();
+    for (final (name, config) in [
+      ('with a cache', const TrooperConfig()),
+      ('without a cache', const TrooperConfig.noCache()),
+    ]) {
+      testWidgets('$name, through two failed refreshes', (tester) async {
+        c = ShopController(api, config: config);
+        await tester.show(TrooperBuilder(c.feed, data: text));
+        await tester.pumpAndSettle();
+        api.failure = 'offline';
+        for (var i = 0; i < 2; i++) {
+          c.feed.reload().ignore();
+          await tester.pump();
+          expect(find.text('feed'), findsOneWidget, reason: 'refreshing');
+          await tester.pump(const Duration(minutes: 1));
+          expect(c.feed.current().isError, isTrue);
+          expect(find.text('feed'), findsOneWidget, reason: 'failed');
+        }
+        await tester.finish(c);
+      });
+
+      testWidgets('$name, also if the data is null', (tester) async {
+        Object? failure;
+        final user = QueryTrooper<String?, ()>(
+          namespace: 'user',
+          fetch: (_) async {
+            await Future<void>.delayed(const Duration(seconds: 1));
+            if (failure != null) throw failure;
+            return null;
+          },
+          config: config,
+        );
+        await tester.show(TrooperBuilder(user, data: text));
+        await tester.pump(const Duration(seconds: 2));
         await tester.pump();
-        expect(find.text('feed'), findsOneWidget, reason: 'refreshing');
-        await tester.pump(const Duration(minutes: 1));
-        expect(c.feed.current().isError, isTrue);
-        expect(find.text('feed'), findsOneWidget, reason: 'failed');
-      }
-      await tester.finish(c);
-    });
+        expect(find.text('null'), findsOneWidget);
+        failure = 'offline';
+        // An error cannot say that the old data was `null`. After it, only the
+        // cache knows.
+        for (var i = 0; i < (config.hasCache ? 2 : 1); i++) {
+          user.reload().ignore();
+          await tester.pump();
+          await tester.pump();
+          expect(find.text('null'), findsOneWidget, reason: 'refreshing');
+          await tester.pump(const Duration(minutes: 1));
+          expect(user.current().isError, isTrue);
+          expect(find.text('null'), findsOneWidget, reason: 'failed');
+        }
+        await tester.pumpWidget(const SizedBox());
+        user.dispose().ignore();
+        await tester.pump(const Duration(minutes: 10));
+      });
+    }
 
     testWidgets('while an invalidated query loads again', (tester) async {
       await tester.show(TrooperBuilder(c.feed, data: text));
@@ -232,70 +270,67 @@ void main() {
   });
 
   group('old data is not wanted', () {
-    for (final (name, config) in [
-      ('without a cache', const TrooperConfig.noCache()),
-      (
-        'with discardStaleOnRefresh',
-        const TrooperConfig(stalePolicy: StalePolicy.discardStaleOnRefresh),
-      ),
-    ]) {
-      testWidgets('$name, so a reload and its failure hide it', (tester) async {
-        final c = ShopController(api, config: config);
-        final states = <StatefulData<String>>[];
-        final refreshErrors = <Object>[];
-        await tester.show(
-          TrooperDefaults(
-            onRefreshError: (_, error, _) => refreshErrors.add(error),
-            child: Column(
-              children: [
-                TrooperBuilder(c.feed, data: text),
-                TrooperBuilder(
-                  c.feed.select((feed) => 'part of $feed'),
-                  data: text,
-                ),
-                TrooperBuilder(
-                  c.feed.and(c.session),
-                  data: (_, both) => Text('${both.$1} and ${both.$2}'),
-                ),
-                TrooperBuilder.state(
-                  c.feed,
-                  builder: (_, state) {
-                    states.add(state);
-                    return const SizedBox();
-                  },
-                ),
-              ],
-            ),
+    testWidgets('so a reload and its failure hide it', (tester) async {
+      final c = ShopController(
+        api,
+        config: const TrooperConfig(
+          stalePolicy: StalePolicy.discardStaleOnRefresh,
+        ),
+      );
+      final states = <StatefulData<String>>[];
+      final refreshErrors = <Object>[];
+      await tester.show(
+        TrooperDefaults(
+          onRefreshError: (_, error, _) => refreshErrors.add(error),
+          child: Column(
+            children: [
+              TrooperBuilder(c.feed, data: text),
+              TrooperBuilder(
+                c.feed.select((feed) => 'part of $feed'),
+                data: text,
+              ),
+              TrooperBuilder(
+                c.feed.and(c.session),
+                data: (_, both) => Text('${both.$1} and ${both.$2}'),
+              ),
+              TrooperBuilder.state(
+                c.feed,
+                builder: (_, state) {
+                  states.add(state);
+                  return const SizedBox();
+                },
+              ),
+            ],
           ),
-        );
-        await tester.pumpAndSettle();
-        expect(find.textContaining('feed'), findsNWidgets(3));
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.textContaining('feed'), findsNWidgets(3));
 
-        api
-          ..failure = 'offline'
-          ..gate = Completer();
-        c.feed.reload().ignore();
-        await tester.pump();
-        await tester.pump();
-        expect(find.textContaining('feed'), findsNothing);
-        expect(spinner, findsNWidgets(3));
-        expect(states.last, isA<DataLoading<String>>());
+      api
+        ..failure = 'offline'
+        ..gate = Completer();
+      c.feed.reload().ignore();
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('feed'), findsNothing);
+      expect(spinner, findsNWidgets(3));
+      expect(states.last, isA<DataLoading<String>>());
 
-        api.gate!.complete();
-        await tester.pump(const Duration(minutes: 1));
-        expect(find.textContaining('feed'), findsNothing);
-        expect(retry, findsNWidgets(3));
-        expect(states.last.errorOrNull, 'offline');
-        expect(states.last.dataOrNull, isNull);
-        expect(refreshErrors, isEmpty, reason: 'the page shows the error');
+      api.gate!.complete();
+      await tester.pump(const Duration(minutes: 1));
+      expect(find.textContaining('feed'), findsNothing);
+      expect(retry, findsNWidgets(3));
+      expect(states.last.errorOrNull, 'offline');
+      expect(states.last.dataOrNull, isNull);
+      expect(refreshErrors, isEmpty, reason: 'the page shows the error');
 
-        api.failure = null;
-        await tester.tap(retry.first);
-        await tester.pumpAndSettle();
-        expect(find.textContaining('feed'), findsNWidgets(3));
-        await tester.finish(c);
-      });
-    }
+      api.failure = null;
+      await tester.tap(retry.first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('feed'), findsNWidgets(3));
+      await tester.finish(c);
+    });
   });
 
   group('errors', () {
