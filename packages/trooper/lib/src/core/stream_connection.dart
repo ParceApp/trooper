@@ -87,7 +87,9 @@ final class StreamConnection<T, P extends Parameter> {
 
   /// The parameter that the visible data belongs to.
   P? _shownParameter;
-  T? _lastData;
+
+  /// A record, because the data itself may be `null`.
+  (T,)? _lastData;
 
   int _watchers = 0;
   int _pendingReads = 0;
@@ -179,8 +181,8 @@ final class StreamConnection<T, P extends Parameter> {
     _shownParameter = parameter;
 
     final shown = _source.state;
-    final data = isShown ? shown.dataOrNull ?? _lastData : null;
-    if (data != null) {
+    final known = shown is DataLoaded<T> ? (shown.data,) : _lastData;
+    if (known case (final data,) when isShown) {
       _source.state = _keepsStaleData
           ? DataRefreshing(data, metadata: shown.metadataOrNull)
           : DataLoading<T>();
@@ -230,7 +232,7 @@ final class StreamConnection<T, P extends Parameter> {
   }
 
   void _handleData(T data, QueryKey key, P parameter) {
-    _lastData = data;
+    _lastData = (data,);
     _shownParameter = parameter;
     _source.state = DataLoaded(
       data,
@@ -265,7 +267,8 @@ final class StreamConnection<T, P extends Parameter> {
       stackTrace: stackTrace,
       // After a reconnect that discards old data, only new data is visible.
       staleData: isShown
-          ? _source.state.visibleData ?? (_keepsStaleData ? _lastData : null)
+          ? _source.state.visibleData ??
+                (_keepsStaleData ? _lastData?.$1 : null)
           : null,
     );
     if (_source.telemetry.hasListeners) {
@@ -511,7 +514,7 @@ final class StreamConnection<T, P extends Parameter> {
   void writeState(T data, P parameter) {
     final key = _source.keyOf(parameter);
     _written++;
-    _lastData = data;
+    _lastData = (data,);
     _shownParameter = parameter;
     _source.state = DataLoaded(
       data,

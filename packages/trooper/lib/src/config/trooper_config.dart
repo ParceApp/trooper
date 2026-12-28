@@ -24,6 +24,9 @@ final class TrooperConfig {
   });
 
   /// Ephemeral configuration without caching (TTL = 0).
+  ///
+  /// Every read fetches. What is visible stays visible while it loads again and
+  /// if that fails; use [StalePolicy.discardStaleOnRefresh] to hide it.
   const TrooperConfig.noCache({
     this.conflictPolicy = QueryConflictPolicy.forward,
     this.deduplicate = true,
@@ -33,7 +36,7 @@ final class TrooperConfig {
     this.timeout,
     this.retryPolicy,
   }) : timeToLive = Duration.zero,
-       stalePolicy = StalePolicy.discardStaleOnRefresh,
+       stalePolicy = StalePolicy.keepStaleWhileRevalidate,
        storage = null;
 
   /// How long cached data remains fresh before becoming stale.
