@@ -8,7 +8,7 @@ import '../fixtures/mock_storage_backend.dart';
 
 /// Holds every read open until [releaseReads], then returns what storage held
 /// when the read started, as a slow real backend can.
-class _GatedStorage extends MockStorageBackend {
+final class _GatedStorage extends MockStorageBackend {
   final List<Completer<void>> _gates = [];
 
   @override
@@ -83,8 +83,7 @@ void main() {
       final trooper = LocalTrooper<_Filter>(
         namespace: 'filter',
         initialValue: _initial,
-        codec: _codec,
-        config: TrooperConfig(storage: storage),
+        persist: .to(storage, _codec),
         sideEffects: onData == null
             ? null
             : TrooperSideEffects(onData: (value, _) => onData(value)),
@@ -225,8 +224,7 @@ void main() {
       final trooper = KeyedLocalTrooper<String, _Filter>(
         namespace: 'filters',
         initialValue: _initial,
-        codec: _codec,
-        config: TrooperConfig(storage: storage),
+        persist: .to(storage, _codec),
         sideEffects: onData == null
             ? null
             : KeyedTrooperSideEffects(

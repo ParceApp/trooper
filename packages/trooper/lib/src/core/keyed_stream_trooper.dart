@@ -13,6 +13,7 @@ import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/persistence.dart';
 import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -64,7 +65,7 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   KeyedStreamTrooper({
     required super.namespace,
     required this.streamFactory,
-    this.codec,
+    Persistence<T> this.persist = Persistence.none,
     this.onConnect,
     this.onRefresh,
     this.onDisconnect,
@@ -81,7 +82,7 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   static KeyedStreamTrooper<K, T, ()> fromStream<K extends Object, T>({
     required String namespace,
     required FutureOr<Stream<T>> Function(K key) stream,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     FutureOr<void> Function(K key, TrooperCancelToken cancelToken)? onConnect,
     FutureOr<void> Function(K key)? onRefresh,
     FutureOr<void> Function(K key)? onDisconnect,
@@ -95,7 +96,7 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   }) => KeyedStreamTrooper<K, T, ()>(
     namespace: namespace,
     streamFactory: (key, _, _) => stream(key),
-    codec: codec,
+    persist: persist,
     onConnect: onConnect != null
         ? (key, _, token) => onConnect(key, token)
         : null,
@@ -113,8 +114,13 @@ final class KeyedStreamTrooper<K extends Object, T, P extends Parameter>
   /// Factory creating the upstream [Stream] for a given key.
   final KeyedStreamFactory<K, T, P> streamFactory;
 
-  /// Optional codec for L2 storage serialization and hydration.
-  final TrooperCodec<T>? codec;
+  @internal
+  @override
+  final PersistenceOf<Function> persist;
+
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
 
   /// Optional hook invoked when connecting to the upstream stream for an entity key.
   final FutureOr<void> Function(

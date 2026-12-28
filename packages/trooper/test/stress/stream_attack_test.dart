@@ -133,8 +133,7 @@ void main() {
       final t = StreamTrooper<int, ()>(
         namespace: 'ticker',
         streamFactory: (_, _) => source.stream,
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(storage: storage),
+        persist: storage.integer,
       );
       // Open a screen, leave it before storage answered, open it again.
       await t.watch(initialParameter: ()).listen((_) {}).cancel();
@@ -159,8 +158,7 @@ void main() {
           opened++;
           return const Stream<int>.empty();
         },
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(storage: storage),
+        persist: storage.integer,
       );
       t.connect(()).ignore();
       await settle();

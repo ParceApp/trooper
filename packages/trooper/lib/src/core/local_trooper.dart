@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
-import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
@@ -10,16 +9,15 @@ import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
-import 'package:trooper/src/storage/cache_entry.dart';
-import 'package:trooper/src/storage/storage_envelope.dart';
+import 'package:trooper/src/storage/persistence.dart';
+import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/telemetry/trooper_event.dart';
 
 /// A [Trooper] managing in-memory mutable local application or UI state.
 ///
 /// Unlike query troopers that fetch from external networks, a [LocalTrooper] holds
 /// an authoritative in-memory state that can be synchronously updated via [set],
-/// [update], and [reset], with optional persistent backing via [TrooperConfig.storage]
-/// and [codec].
+/// [update], and [reset], with optional persistent backing via [persist].
 ///
 /// Implements [Accessor], so widgets can consume and watch it identically to remote queries.
 ///
@@ -28,7 +26,7 @@ import 'package:trooper/src/telemetry/trooper_event.dart';
 /// final themeTrooper = LocalTrooper<String>(
 ///   namespace: 'app_theme',
 ///   initialValue: 'system',
-///   codec: TrooperCodec.string,
+///   persist: storage.string,
 /// );
 ///
 /// // Read or watch:
@@ -48,13 +46,18 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
   LocalTrooper({
     required super.namespace,
     required this.initialValue,
-    this.codec,
+    Persistence<T> this.persist = Persistence.none,
     super.config,
     super.sideEffects,
     super.cache,
     super.queryQueue,
     super.telemetry,
-  }) : super(initialState: _initialState(initialValue)) {
+  }) : super(
+         initialState: DataLoaded(
+           initialValue,
+           metadata: DataMetadata.now(source: DataSource.local),
+         ),
+       ) {
     cache.put(
       _key,
       initialValue,
@@ -67,14 +70,22 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
   static const _none = ();
   late final QueryKey _key = buildQueryKey(_none);
 
-  static StatefulData<T> _initialState<T>(T value) =>
-      DataLoaded(value, metadata: DataMetadata.now(source: DataSource.local));
-
   /// The default baseline value restored when [reset] is called.
   final T initialValue;
 
-  /// Optional codec used for persistent L2 storage synchronization.
-  final TrooperCodec<T>? codec;
+  @internal
+  @override
+  final PersistenceOf<Function> persist;
+
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
+
+  late final StoredValues<T> _stored = StoredValues<T>(
+    this,
+    codec,
+    keepUnreadable: true,
+  );
 
   bool _isHydrated = false;
   int _clears = 0;
@@ -82,6 +93,10 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
   /// Whether hydration from L2 storage is over, because a read finished or
   /// because [set] replaced the state first.
   bool get isHydrated => _isHydrated;
+
+  // Local state is never loading and never fails. Unlike currentData(), this
+  // tells a value of null from no value.
+  T get _value => (streamController.currentState as DataLoaded<T>).data;
 
   /// Sets the in-memory value directly, updates the cache, emits on the stream,
   /// and returns the newly set [value].
@@ -91,58 +106,9 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
   /// [value] from persisted state, await [get] first; otherwise the persisted
   /// state is replaced without having been seen.
   T set(T value) {
-    ensureNotDisposed('set');
-    _isHydrated = true;
-    final key = _key;
-
-    cache.put(
-      key,
-      value,
-      timeToLive: config.timeToLive,
-      source: DataSource.local,
-    );
-
-    final entry = cache.getEntry<T>(key);
-    streamController.emitData(value, metadata: entry?.metadata);
-
-    if (telemetry.hasListeners) {
-      telemetry.emit(
-        RequestCompletedEvent(
-          key,
-          duration: Duration.zero,
-          source: DataSource.local,
-        ),
-      );
-    }
-
-    runSideEffect(() => sideEffects?.onData?.call(value, _none));
-
-    // Persist to L2 storage asynchronously if configured
-    final storage = storageFor(key);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(value);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        writeStored(storage, key, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(key, error, stackTrace);
-        if (error is TrooperCodecException) rethrow;
-        throw TrooperStorageException(
-          'Failed to serialize state for ${key.name}',
-          error: error,
-        );
-      }
-    }
-
+    _apply(value);
+    final entry = encodeLocalState(_key, codec, value);
+    if (entry != null) writeStored(storageFor(_key)!, _key, entry);
     return value;
   }
 
@@ -150,33 +116,36 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
   /// throwing a [TrooperStorageException] if writing to persistent storage fails
   /// or a [TrooperCodecException] if the codec cannot encode [value].
   Future<T> setAsync(T value) async {
-    set(value);
-    final key = _key;
-    final storage = storageFor(key);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(value);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        await storage.write(key.storageKey, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(key, error, stackTrace);
-        if (error is TrooperCodecException) rethrow;
-        throw TrooperStorageException(
-          'Failed to persist state for ${key.name} to storage backend',
-          error: error,
-        );
-      }
-    }
+    _apply(value);
+    final entry = encodeLocalState(_key, codec, value);
+    if (entry != null) await writeStoredAsync(storageFor(_key)!, _key, entry);
     return value;
+  }
+
+  void _apply(T value) {
+    ensureNotDisposed('set');
+    _isHydrated = true;
+    cache.put(
+      _key,
+      value,
+      timeToLive: config.timeToLive,
+      source: DataSource.local,
+    );
+
+    final entry = cache.getEntry<T>(_key);
+    streamController.emitData(value, metadata: entry?.metadata);
+
+    if (telemetry.hasListeners) {
+      telemetry.emit(
+        RequestCompletedEvent(
+          _key,
+          duration: Duration.zero,
+          source: DataSource.local,
+        ),
+      );
+    }
+
+    runSideEffect(() => sideEffects?.onData?.call(value, _none));
   }
 
   /// Updates the local state by applying [transform] to the current value
@@ -185,46 +154,25 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
   /// Before hydration the current value is not yet the persisted one, and the
   /// result replaces it as described on [set]. Await [get] first to transform
   /// persisted state.
-  T update(T Function(T current) transform) {
-    final current = currentData() ?? initialValue;
-    final updated = transform(current);
-    set(updated);
-    return updated;
-  }
+  T update(T Function(T current) transform) => set(transform(_value));
 
   /// Resets the state back to [initialValue], deletes persisted storage,
   /// and returns [initialValue].
   T reset() {
     ensureNotDisposed('reset');
-    final key = _key;
-
-    set(initialValue);
-
-    final storage = storageFor(key);
-    if (storage != null) {
-      deleteStored(storage, key);
-    }
-
+    _apply(initialValue);
+    final storage = storageFor(_key);
+    if (storage != null) deleteStored(storage, _key);
     return initialValue;
   }
 
   /// Resets state back to [initialValue] and awaits deletion from persistent storage,
   /// throwing a [TrooperStorageException] if storage deletion fails.
   Future<T> resetAsync() async {
-    reset();
-    final key = _key;
-    final storage = storageFor(key);
-    if (storage != null) {
-      try {
-        await storage.delete(key.storageKey);
-      } catch (error, stackTrace) {
-        reportPersistenceError(key, error, stackTrace);
-        throw TrooperStorageException(
-          'Failed to delete persisted state for ${key.name} from storage backend',
-          error: error,
-        );
-      }
-    }
+    ensureNotDisposed('reset');
+    _apply(initialValue);
+    final storage = storageFor(_key);
+    if (storage != null) await deleteStoredAsync(storage, _key);
     return initialValue;
   }
 
@@ -236,69 +184,40 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
   @override
   Future<T> get(() parameter, {bool forceRefresh = false}) async {
     ensureNotDisposed('get');
-    final key = _key;
+    if (_isHydrated || codec == null) return _value;
 
-    // Hydrate from L2 storage if configured and not yet hydrated
-    if (!_isHydrated && storageFor(key) != null && codec != null) {
-      final storage = storageFor(key)!;
-      final currentCodec = codec!;
-      final clears = _clears;
-      // Whatever this read would apply or delete is out of date once the state
-      // has moved on while it ran.
-      bool superseded() => _isHydrated || clears != _clears;
+    // Whatever this read would apply or delete is out of date once the value has
+    // moved on while it ran.
+    final clears = _clears;
+    bool isCurrent() => !_isHydrated && clears == _clears && !isDisposed;
 
-      try {
-        final serialized = await storage.read(key.storageKey);
-        if (superseded()) return currentData() ?? initialValue;
-        if (serialized != null) {
-          final envelope = StorageEnvelope.tryDecode(serialized);
-          if (envelope == null) {
-            discardStored(storage, key);
-          } else if (envelope.isExpired) {
-            deleteStored(storage, key);
-          } else {
-            final decoded = currentCodec.decode(envelope.payload);
-            final entry = CacheEntry<T>(
-              decoded,
-              createdAt: envelope.createdAt,
-              expiresAt: envelope.expiresAt,
-              timeToLive: envelope.timeToLive,
-              source: DataSource.storage,
-            );
-            cache.putEntry(key, entry);
-            streamController.emitData(decoded, metadata: entry.metadata);
-            runSideEffect(() => sideEffects?.onData?.call(decoded, parameter));
-            _isHydrated = true;
-            return decoded;
-          }
-        }
-      } catch (error, stackTrace) {
-        if (superseded()) return currentData() ?? initialValue;
-        discardStored(storage, key, error, stackTrace);
-      }
+    final stored = await _stored.restore(
+      _key,
+      isCurrent: isCurrent,
+      allowExpired: true,
+    );
+    if (!isCurrent()) return _value;
 
-      _isHydrated = true;
-    }
+    _isHydrated = true;
+    if (stored == null) return _value;
 
-    return currentData() ?? initialValue;
+    cache.putEntry(_key, stored);
+    streamController.emitData(stored.data, metadata: stored.metadata);
+    runSideEffect(() => sideEffects?.onData?.call(stored.data, _none));
+    return stored.data;
   }
 
   @override
   StatefulStream<T> watch({()? initialParameter, bool eager = false}) {
     ensureNotDisposed('watch');
-    if (eager && !_isHydrated && config.storage != null && codec != null) {
-      get(_none).ignore();
-    }
+    if (eager) get(_none).ignore();
     return streamController.stream;
   }
 
   /// Hydrates the local state from persistent L2 storage if configured and not yet hydrated.
   @override
   Future<void> initialize() async {
-    if (isDisposed) return;
-    if (!_isHydrated && config.storage != null && codec != null) {
-      await get(_none);
-    }
+    if (!isDisposed) await get(_none);
   }
 
   /// No-op for local in-memory troopers.
@@ -317,11 +236,6 @@ final class LocalTrooper<T> extends Trooper<T, ()> {
     _clears++;
     super.clear();
   }
-
-  // Nothing loads local state again, so DataInitial would stay forever.
-  @internal
-  @override
-  void showCleared() => streamController.emit(_initialState(initialValue));
 
   /// Does nothing: local state has no source that could give another answer,
   /// and a token refresh must not wipe what the user entered.

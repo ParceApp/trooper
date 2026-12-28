@@ -2,7 +2,7 @@ import 'package:trooper/trooper.dart';
 
 /// [StorageBackend] delegating to an [InMemoryStorageBackend]; extend it to
 /// inject faults in single methods.
-abstract class DelegatingStorageBackend implements StorageBackend {
+abstract base class DelegatingStorageBackend extends StorageBackend {
   /// The wrapped in-memory backend.
   final InMemoryStorageBackend inner = InMemoryStorageBackend();
 

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:test/test.dart';
 import 'package:trooper/trooper.dart';
 
+import '../stress/stress_support.dart';
+
 /// No state without data may appear between two loaded states (zero flicker).
 void expectNoFlicker<T>(List<StatefulData<T>> states) {
   var seenData = false;
@@ -140,8 +142,7 @@ void main() {
       final first = QueryTrooper<String, ()>(
         namespace: 'f05',
         fetch: (_) async => 'network',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       await first.get(());
       await pumpEventQueue();
@@ -154,8 +155,7 @@ void main() {
           calls++;
           return 'network-2';
         },
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       expect(await second.get(()), 'network');
       expect(calls, 0);
@@ -167,17 +167,21 @@ void main() {
       QueryTrooper<String, ({_Filter f})> make() => QueryTrooper(
         namespace: 'f05k',
         fetch: (p) async => 'data-for-${p.f.id}',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
-      final writer = make();
-      await writer.get((f: const _Filter('B')));
-      await pumpEventQueue();
-      await writer.dispose();
+      String? read;
+      final uncaught = await uncaughtErrorsOf(() async {
+        final writer = make();
+        await writer.get((f: const _Filter('B')));
+        await pumpEventQueue();
+        await writer.dispose();
 
-      final reader = make(); // cold start
-      expect(await reader.get((f: const _Filter('A'))), 'data-for-A');
-      await reader.dispose();
+        final reader = make(); // cold start
+        read = await reader.get((f: const _Filter('A')));
+        await reader.dispose();
+      });
+      expect(read, 'data-for-A');
+      expect(uncaught, everyElement(isA<TrooperStorageException>()));
     });
 
     test('fetch result is written through to L2', () async {
@@ -185,8 +189,7 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'f05w',
         fetch: (_) async => 'network',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       await q.get(());
       await pumpEventQueue();

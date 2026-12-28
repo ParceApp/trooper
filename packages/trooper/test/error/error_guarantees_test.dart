@@ -111,8 +111,7 @@ void main() {
             calls++;
             return 42;
           },
-          codec: TrooperCodec.integer,
-          config: TrooperConfig(storage: storage),
+          persist: storage.integer,
         );
         final errors = <Object>[];
         int? result;
@@ -158,8 +157,7 @@ void main() {
     final q = QueryTrooper<int, ()>(
       namespace: 'e02',
       fetch: (_) async => 1,
-      codec: TrooperCodec.integer,
-      config: TrooperConfig(storage: storage),
+      persist: storage.integer,
       telemetry: hub,
     );
     await q.get(());

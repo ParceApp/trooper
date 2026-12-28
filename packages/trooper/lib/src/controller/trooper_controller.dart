@@ -3,8 +3,10 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/invalidatable.dart';
+import 'package:trooper/src/storage/persistence.dart';
+import 'package:trooper/src/storage/shared_storage.dart';
+import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/storage/storage_backend.dart';
-import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/mutation_queue.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
@@ -51,7 +53,7 @@ import 'package:trooper/src/effects/trooper_mutation_side_effects.dart';
 /// ### Example:
 /// ```dart
 /// class CourseController extends TrooperController {
-///   CourseController({super.defaultStorage});
+///   CourseController({super.defaultConfig});
 ///
 ///   // Directly declared as attributes with `late final` (lazy, zero-boilerplate):
 ///   late final courses = query<List<String>, ()>(
@@ -76,18 +78,23 @@ abstract class TrooperController
   /// Creates a [TrooperController] with optional shared default configuration.
   TrooperController({
     this.defaultConfig,
-    this.defaultStorage,
     this.defaultCache,
     this.defaultTelemetry,
     this.defaultQueryQueue,
     this.defaultMutationQueue,
-  });
+    this.clearWith,
+  }) {
+    if (clearWith case final storage?) {
+      final shared = SharedStorage.of(storage)
+        ..attach(this, (controller) => controller._clearUnpersisted());
+      if (defaultCache case final cache?) {
+        shared.attach(cache, (cache) => cache.clear());
+      }
+    }
+  }
 
   /// Default configuration used by child troopers unless explicitly overridden.
   final TrooperConfig? defaultConfig;
-
-  /// Default persistent storage backend passed to child troopers.
-  final StorageBackend? defaultStorage;
 
   /// Default cache store shared by child troopers, not disposed with this
   /// controller.
@@ -101,6 +108,23 @@ abstract class TrooperController
 
   /// Default mutation queue shared by child mutations.
   final TrooperMutationQueue? defaultMutationQueue;
+
+  /// The storage whose `clear()` also clears the troopers of this controller
+  /// that have no `persist:`.
+  ///
+  /// Those have no storage, so without this they keep their data in memory when
+  /// `storage.clear()` deletes everything on logout. Troopers with `persist:`
+  /// always follow their own storage. Applies to nested controllers as well,
+  /// unless they set their own.
+  ///
+  /// ```dart
+  /// class ShopController extends TrooperController {
+  ///   ShopController(this.storage) : super(clearWith: storage);
+  ///
+  ///   final StorageBackend storage;
+  /// }
+  /// ```
+  final StorageBackend? clearWith;
 
   final Set<LifecycleAware> _managedChildren = {};
   final Set<Invalidatable> _managedInvalidatables = {};
@@ -244,13 +268,8 @@ abstract class TrooperController
     return removed;
   }
 
-  TrooperConfig _resolveConfig(TrooperConfig? config) {
-    var resolved = config ?? defaultConfig ?? TrooperConfig.defaultConfig;
-    if (resolved.storage == null && defaultStorage != null) {
-      resolved = resolved.copyWith(storage: defaultStorage);
-    }
-    return resolved;
-  }
+  TrooperConfig _resolveConfig(TrooperConfig? config) =>
+      config ?? defaultConfig ?? TrooperConfig.defaultConfig;
 
   /// Creates and registers a new [QueryTrooper] managed by this controller.
   ///
@@ -269,7 +288,7 @@ abstract class TrooperController
   QueryTrooper<T, P> query<T, P extends Record>({
     required String namespace,
     required Future<T> Function(P param) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -279,7 +298,7 @@ abstract class TrooperController
     QueryTrooper<T, P>(
       namespace: namespace,
       fetch: fetch,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -302,7 +321,7 @@ abstract class TrooperController
   QueryTrooper<T, P> cancellableQuery<T, P extends Record>({
     required String namespace,
     required Future<T> Function(P param, TrooperCancelToken token) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -312,7 +331,7 @@ abstract class TrooperController
     QueryTrooper<T, P>.cancellable(
       namespace: namespace,
       fetch: fetch,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -338,7 +357,7 @@ abstract class TrooperController
   KeyedQueryTrooper<K, T, P> keyedQuery<K extends Object, T, P extends Record>({
     required String namespace,
     required Future<T> Function(K key, P param) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     CacheStore? cache,
@@ -349,7 +368,7 @@ abstract class TrooperController
     KeyedQueryTrooper<K, T, P>(
       namespace: namespace,
       fetch: fetch,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -365,7 +384,7 @@ abstract class TrooperController
   cancellableKeyedQuery<K extends Object, T, P extends Record>({
     required String namespace,
     required Future<T> Function(K key, P param, TrooperCancelToken token) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     CacheStore? cache,
@@ -376,7 +395,7 @@ abstract class TrooperController
     KeyedQueryTrooper<K, T, P>.cancellable(
       namespace: namespace,
       fetch: fetch,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -434,7 +453,7 @@ abstract class TrooperController
   LocalTrooper<T> local<T>({
     required String namespace,
     required T initialValue,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, ()>? sideEffects,
     CacheStore? cache,
@@ -444,7 +463,7 @@ abstract class TrooperController
     final trooper = LocalTrooper<T>(
       namespace: namespace,
       initialValue: initialValue,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -469,7 +488,7 @@ abstract class TrooperController
   KeyedLocalTrooper<K, T> keyedLocal<K extends Object, T>({
     required String namespace,
     required T initialValue,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, ()>? sideEffects,
     CacheStore? cache,
@@ -479,7 +498,7 @@ abstract class TrooperController
     KeyedLocalTrooper<K, T>(
       namespace: namespace,
       initialValue: initialValue,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -502,7 +521,7 @@ abstract class TrooperController
   KeyedLocalTrooper<K, T> keyedLocalBuilder<K extends Object, T>({
     required String namespace,
     required T Function(K key) initialValueFactory,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, ()>? sideEffects,
     CacheStore? cache,
@@ -512,7 +531,7 @@ abstract class TrooperController
     KeyedLocalTrooper<K, T>.builder(
       namespace: namespace,
       initialValueFactory: initialValueFactory,
-      codec: codec,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -543,6 +562,7 @@ abstract class TrooperController
     onConnect,
     FutureOr<void> Function(P parameter)? onRefresh,
     FutureOr<void> Function()? onDisconnect,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -558,6 +578,7 @@ abstract class TrooperController
       onConnect: onConnect,
       onRefresh: onRefresh,
       onDisconnect: onDisconnect,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       cache: cache ?? defaultCache,
@@ -590,6 +611,7 @@ abstract class TrooperController
     onConnect,
     FutureOr<void> Function(K key, P parameter)? onRefresh,
     FutureOr<void> Function(K key)? onDisconnect,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     KeyedTrooperSideEffects<K, T, P>? sideEffects,
     bool keepAlive = false,
@@ -604,6 +626,7 @@ abstract class TrooperController
       onConnect: onConnect,
       onRefresh: onRefresh,
       onDisconnect: onDisconnect,
+      persist: persist,
       config: _resolveConfig(config),
       sideEffects: sideEffects,
       keepAlive: keepAlive,
@@ -689,21 +712,40 @@ abstract class TrooperController
   /// cleared if they are [Clearable], else invalidated.
   ///
   /// A `late final` trooper that was not used yet is unknown to this
-  /// controller. Pass troopers that persist private data to [manageAll] in the
-  /// constructor, so that their data is removed as well.
+  /// controller. On logout, clear the storage as well: `storage.clear()` deletes
+  /// what every trooper persisted, also in earlier sessions.
   @override
   void clear() {
     defaultCache?.clear();
-    _forEachInvalidatable((target) {
-      switch (target) {
-        case KeyedTrooper():
-          target.clear().ignore();
-        case Clearable(:final clear):
-          clear();
-        default:
-          target.invalidate();
-      }
-    });
+    _forEachInvalidatable(_clearTarget);
+  }
+
+  /// Clears what does not follow a storage by itself, see [clearWith].
+  void _clearUnpersisted() => _forEachInvalidatable((target) {
+    if (_followsStorage(target)) return;
+    if (target is TrooperController) {
+      target._clearUnpersisted();
+    } else {
+      _clearTarget(target);
+    }
+  });
+
+  static bool _followsStorage(Object target) => switch (target) {
+    StorageAccess(:final persist) => persist.storage != null,
+    LoadMore(:final source) => _followsStorage(source),
+    TrooperController(:final clearWith) => clearWith != null,
+    _ => false,
+  };
+
+  static void _clearTarget(Invalidatable target) {
+    switch (target) {
+      case KeyedTrooper():
+        target.clear().ignore();
+      case Clearable(:final clear):
+        clear();
+      default:
+        target.invalidate();
+    }
   }
 
   /// Runs [action] for every target, even if one of them throws.
@@ -842,6 +884,7 @@ abstract class TrooperController
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    if (clearWith case final storage?) SharedStorage.of(storage).detach(this);
     // Others may use it and must not depend on this controller to resume it.
     if (_isPaused) defaultCache?.resume();
 

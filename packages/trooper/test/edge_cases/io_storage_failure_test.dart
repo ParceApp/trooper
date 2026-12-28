@@ -17,12 +17,9 @@ void main() {
         final query = QueryTrooper<String, ({int id})>(
           namespace: 'safe_items',
           fetch: (param) async => 'Data ${param.id}',
-          codec: TrooperCodec.string,
+          persist: storage.string,
           telemetry: hub,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(minutes: 5),
-          ),
+          config: const TrooperConfig(timeToLive: Duration(minutes: 5)),
         );
 
         // Fetch should succeed in-memory even if persistent disk write throws FileSystemException
@@ -48,11 +45,8 @@ void main() {
         final query = QueryTrooper<String, ()>(
           namespace: 'resilient_read',
           fetch: (_) async => 'Fresh from network',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(minutes: 5),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(minutes: 5)),
         );
 
         final result = await query.get(const ());
@@ -74,12 +68,9 @@ void main() {
         final local = LocalTrooper<String>(
           namespace: 'local_storage_fail',
           initialValue: 'Default',
-          codec: TrooperCodec.string,
+          persist: storage.string,
           telemetry: hub,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(minutes: 5),
-          ),
+          config: const TrooperConfig(timeToLive: Duration(minutes: 5)),
         );
 
         final updated = local.set('New Value');
@@ -106,12 +97,9 @@ void main() {
         final keyedLocal = KeyedLocalTrooper<int, String>(
           namespace: 'keyed_local_storage_fail',
           initialValue: 'Default',
-          codec: TrooperCodec.string,
+          persist: storage.string,
           telemetry: hub,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(minutes: 5),
-          ),
+          config: const TrooperConfig(timeToLive: Duration(minutes: 5)),
         );
 
         final updated = keyedLocal.setKey(10, 'Updated 10');
@@ -143,11 +131,8 @@ void main() {
         final query = QueryTrooper<int, ()>(
           namespace: 'corrupt_codec',
           fetch: (_) async => 999,
-          codec: TrooperCodec.integer,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(minutes: 5),
-          ),
+          persist: storage.integer,
+          config: const TrooperConfig(timeToLive: Duration(minutes: 5)),
         );
 
         // Decoding 'not_an_int' as int fails gracefully in hydrate, falling back to fetch

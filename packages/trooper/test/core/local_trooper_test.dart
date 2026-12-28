@@ -48,8 +48,7 @@ void main() {
         final trooper = LocalTrooper<String>(
           namespace: 'theme',
           initialValue: 'light',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
         );
 
         trooper.set('dark');
@@ -71,8 +70,7 @@ void main() {
         final restored = LocalTrooper<String>(
           namespace: 'theme',
           initialValue: 'light',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
         );
 
         final loaded = await restored.get(const ());

@@ -3,6 +3,26 @@ import 'package:trooper/trooper.dart';
 
 void main() {
   group('StorageEnvelope', () {
+    test('stores timestamps in UTC and reads those without an offset', () {
+      final createdAt = DateTime(2026, 7, 1, 12);
+      final json = StorageEnvelope(
+        payload: 'p',
+        createdAt: createdAt,
+        expiresAt: createdAt.add(const Duration(hours: 1)),
+      ).toJson();
+
+      expect(json['createdAt'], createdAt.toUtc().toIso8601String());
+      expect(json['expiresAt'], endsWith('Z'));
+      expect(StorageEnvelope.fromJson(json).createdAt, createdAt);
+      expect(
+        StorageEnvelope.fromJson({
+          'payload': 'p',
+          'createdAt': '2026-07-01T12:00:00.000',
+        }).createdAt,
+        createdAt,
+      );
+    });
+
     test('encodes to JSON and decodes back with identical metadata', () {
       final now = DateTime.now();
       final expires = now.add(const Duration(minutes: 30));

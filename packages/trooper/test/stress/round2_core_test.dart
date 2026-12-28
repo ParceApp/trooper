@@ -64,8 +64,7 @@ void main() {
       final q = QueryTrooper<int, ()>(
         namespace: 'orders',
         fetch: (_) async => ++fetches,
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(storage: _LockedStorage()),
+        persist: _LockedStorage().integer,
       );
       final sub = q.watch(initialParameter: (), eager: true).listen((_) {});
       await settle();
@@ -137,8 +136,7 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'user',
         fetch: (_) async => 'new',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       q.get(()).ignore();
       await settle();
@@ -157,11 +155,8 @@ void main() {
         namespace: 'search',
         fetch: (p) =>
             Future.delayed(const Duration(milliseconds: 5), () => p.id),
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(
-          storage: storage,
-          conflictPolicy: QueryConflictPolicy.cancel,
-        ),
+        persist: storage.integer,
+        config: const TrooperConfig(conflictPolicy: QueryConflictPolicy.cancel),
       );
       q.get((id: 1)).ignore();
       await settle();
@@ -266,8 +261,7 @@ void main() {
       final q = QueryTrooper<int, _Id>(
         namespace: 'user',
         fetch: (_) => gate.future,
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(storage: storage),
+        persist: storage.integer,
       );
       q.get((id: 1)).ignore();
       await settle();
@@ -368,8 +362,7 @@ void main() {
       final t = StreamTrooper<int, _Id>(
         namespace: 'price',
         streamFactory: (p, _) => Stream.value(p.id),
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(storage: storage),
+        persist: storage.integer,
         keepAlive: true,
       );
       await t.connect((id: 1));
@@ -408,8 +401,7 @@ void main() {
       final t = StreamTrooper<int, ()>(
         namespace: 'price',
         streamFactory: (_, _) => Stream.value(2),
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(storage: storage),
+        persist: storage.integer,
       );
       final value = await t.refresh(());
       await t.dispose();
@@ -711,13 +703,13 @@ StreamTrooper<int, ()> _chat({bool keepAlive = false}) => StreamTrooper(
 );
 
 /// Storage that can write but not delete, e.g. a full or read-only disk.
-class _LockedStorage extends GatedStorage {
+final class _LockedStorage extends GatedStorage {
   @override
   Future<String?> delete(String key) async => throw StateError('locked');
 }
 
 /// Storage with a random latency that runs its calls one after another.
-class _SlowStorage implements StorageBackend {
+final class _SlowStorage extends StorageBackend {
   _SlowStorage(this._random);
 
   final Random _random;
@@ -816,7 +808,6 @@ Future<void> _runQuery(Random random, _Log log) async {
     timeToLive: hasCache ? const Duration(hours: 1) : Duration.zero,
     conflictPolicy: policy,
     deduplicate: deduplicates,
-    storage: storage,
     // A retry is newer than its request, which only confuses parallel ones.
     retryPolicy:
         policy != QueryConflictPolicy.parallel && random.nextInt(3) == 0
@@ -826,13 +817,13 @@ Future<void> _runQuery(Random random, _Log log) async {
   final single = QueryTrooper<int, _Id>(
     namespace: 'single',
     fetch: (p) => fetch(p.id),
-    codec: TrooperCodec.integer,
+    persist: storage?.integer ?? .none,
     config: config,
   );
   final keyed = KeyedQueryTrooper<String, int, _Id>(
     namespace: 'keyed',
     fetch: (_, p) => fetch(p.id),
-    codec: TrooperCodec.integer,
+    persist: storage?.integer ?? .none,
     config: config,
   );
   final query = isKeyed ? keyed['k'] : single;
@@ -906,7 +897,12 @@ Future<void> _runQuery(Random random, _Log log) async {
         log.add('clear');
         outdated = version;
         isCleared = true;
-        isKeyed ? keyed.clear().ignore() : single.clear();
+        if (storage != null && random.nextBool()) {
+          log.add('(storage)');
+          storage.clear().ignore();
+        } else {
+          isKeyed ? keyed.clear().ignore() : single.clear();
+        }
         log.check(query.current().isInitial, 'clear() leaves data');
       case 8:
         log.add('watch $id');
@@ -979,10 +975,9 @@ Future<void> _runStream(Random random, _Log log) async {
   final failed = <TrooperCancelToken>[];
   final t = StreamTrooper<int, _Id>(
     namespace: 'fuzz',
-    codec: TrooperCodec.integer,
+    persist: storage?.integer ?? .none,
     config: TrooperConfig(
       timeToLive: hasCache ? const Duration(hours: 1) : Duration.zero,
-      storage: storage,
     ),
     keepAlive: keepAlive,
     streamFactory: (p, token) {
@@ -1104,7 +1099,12 @@ Future<void> _runStream(Random random, _Log log) async {
       case 12:
         log.add('clear');
         isWanted = isConnected = isPaused = false;
-        t.clear();
+        if (storage != null && random.nextBool()) {
+          log.add('(storage)');
+          storage.clear().ignore();
+        } else {
+          t.clear();
+        }
         log.check(t.current().isInitial, 'clear() leaves data');
         log.check(!t.isConnected, 'clear() leaves a connection');
       case 13:

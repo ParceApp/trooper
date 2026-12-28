@@ -2,12 +2,10 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/config/query_conflict_policy.dart';
 import 'package:trooper/src/config/retry_policy.dart';
 import 'package:trooper/src/config/stale_policy.dart';
-import 'package:trooper/src/key/query_key.dart';
-import 'package:trooper/src/storage/storage_backend.dart';
 
 /// Configuration specifying caching, staleness, deduplication, conflict, timeout, and retry policies for a Trooper query.
 final class TrooperConfig {
-  /// Creates a [TrooperConfig] with customizable TTL, stale policy, conflict policy, deduplication, timeout, and optional storage.
+  /// Creates a [TrooperConfig] with customizable TTL, stale policy, conflict policy, deduplication and timeout.
   ///
   /// Defaults to standard Stale-While-Revalidate caching with 1 minute TTL, [QueryConflictPolicy.forward], and `deduplicate: true`.
   const TrooperConfig({
@@ -15,7 +13,6 @@ final class TrooperConfig {
     this.stalePolicy = StalePolicy.keepStaleWhileRevalidate,
     this.conflictPolicy = QueryConflictPolicy.forward,
     this.deduplicate = true,
-    this.storage,
     this.refreshAfterChangeDependencies = true,
     this.refetchOnResume = true,
     this.refetchOnReconnect = true,
@@ -23,7 +20,8 @@ final class TrooperConfig {
     this.retryPolicy,
   });
 
-  /// Ephemeral configuration without caching (TTL = 0).
+  /// Ephemeral configuration without caching (TTL = 0). Fetched data is not
+  /// persisted either.
   ///
   /// Every read fetches. What is visible stays visible while it loads again and
   /// if that fails; use [StalePolicy.discardStaleOnRefresh] to hide it.
@@ -36,10 +34,13 @@ final class TrooperConfig {
     this.timeout,
     this.retryPolicy,
   }) : timeToLive = Duration.zero,
-       stalePolicy = StalePolicy.keepStaleWhileRevalidate,
-       storage = null;
+       stalePolicy = StalePolicy.keepStaleWhileRevalidate;
 
   /// How long cached data remains fresh before becoming stale.
+  ///
+  /// Limits fetched and streamed data only. Local state ([LocalTrooper],
+  /// [KeyedLocalTrooper]) has no source to load it from again, so its persisted
+  /// value stays until it is replaced, reset or invalidated.
   final Duration timeToLive;
 
   /// Strategy used when refreshing data.
@@ -55,13 +56,6 @@ final class TrooperConfig {
   /// When `true` (the default), subsequent callers requesting the same parameter while
   /// a request is in-flight share the ongoing [Future] instead of triggering redundant network calls.
   final bool deduplicate;
-
-  /// Optional persistent storage backend for L2 persistence.
-  ///
-  /// Entries are stored under [QueryKey.storageKey], which is built from the
-  /// `toString()` of the parameter (and entity key). Parameters without a
-  /// stable `toString()` are not persisted (see [QueryKey.hasStableStorageKey]).
-  final StorageBackend? storage;
 
   /// Whether `didChangeDependencies()` should trigger a refresh directly after invalidating.
   final bool refreshAfterChangeDependencies;
@@ -154,7 +148,6 @@ final class TrooperConfig {
     StalePolicy? stalePolicy,
     QueryConflictPolicy? conflictPolicy,
     bool? deduplicate,
-    StorageBackend? storage,
     bool? refreshAfterChangeDependencies,
     bool? refetchOnResume,
     bool? refetchOnReconnect,
@@ -165,7 +158,6 @@ final class TrooperConfig {
     stalePolicy: stalePolicy ?? this.stalePolicy,
     conflictPolicy: conflictPolicy ?? this.conflictPolicy,
     deduplicate: deduplicate ?? this.deduplicate,
-    storage: storage ?? this.storage,
     refreshAfterChangeDependencies:
         refreshAfterChangeDependencies ?? this.refreshAfterChangeDependencies,
     refetchOnResume: refetchOnResume ?? this.refetchOnResume,

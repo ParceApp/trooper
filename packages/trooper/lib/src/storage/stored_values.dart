@@ -12,12 +12,19 @@ import 'package:trooper/src/storage/storage_envelope.dart';
 /// `PersistenceErrorEvent` and the trooper continues without L2.
 final class StoredValues<T> {
   /// Creates the L2 access of [_owner]. Without a [_codec] nothing is stored.
-  StoredValues(this._owner, this._codec);
+  ///
+  /// An entry that cannot be read is deleted, because the source delivers the
+  /// value again. With [keepUnreadable] it stays: local state has no source, and
+  /// the next app version may be able to read it.
+  StoredValues(this._owner, this._codec, {this.keepUnreadable = false});
 
   static const Duration _maxReadTime = Duration(seconds: 5);
 
   final StorageAccess _owner;
   final TrooperCodec<T>? _codec;
+
+  /// Whether an entry that cannot be read stays in storage.
+  final bool keepUnreadable;
 
   /// Whether values of [key] are persisted at all.
   bool isEnabledFor(QueryKey key) =>
@@ -57,8 +64,10 @@ final class StoredValues<T> {
 
       final envelope = StorageEnvelope.tryDecode(serialized);
       if (envelope == null) {
-        _owner.discardStored(storage, key);
-        return null;
+        throw TrooperStorageException(
+          'The L2 entry for ${key.describe()} is not a readable envelope of '
+          'version ${StorageEnvelope.currentVersion}.',
+        );
       }
       if (envelope.isExpired && !allowExpired) {
         _owner.deleteStored(storage, key);
@@ -76,32 +85,33 @@ final class StoredValues<T> {
       _owner.reportPersistenceError(key, error, stackTrace, timeout);
       return null;
     } catch (error, stackTrace) {
-      if (isCurrent()) _owner.discardStored(storage, key, error, stackTrace);
+      if (!isCurrent()) return null;
+      _owner.reportPersistenceError(key, error, stackTrace);
+      if (!keepUnreadable) _owner.deleteStored(storage, key);
       return null;
     }
   }
 
-  /// Persists [value] in the background.
+  /// Persists fetched [value] in the background, unless caching is off, because
+  /// it would never be read.
   void save(QueryKey key, T value, {Stopwatch? stopwatch}) {
     final storage = _owner.storageFor(key);
     final codec = _codec;
-    if (storage == null || codec == null) return;
-
     final config = _owner.config;
+    if (storage == null || codec == null || !config.hasCache) return;
+
     try {
       final payload = codec.encode(value);
       final now = DateTime.now();
       final envelope = StorageEnvelope(
         payload: payload,
         createdAt: now,
-        expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-        timeToLiveMillis: config.hasCache
-            ? config.timeToLive.inMilliseconds
-            : null,
+        expiresAt: now.add(config.timeToLive),
+        timeToLiveMillis: config.timeToLive.inMilliseconds,
       );
       _owner.writeStored(storage, key, envelope.encode(), stopwatch: stopwatch);
     } catch (error, stackTrace) {
-      _owner.reportPersistenceError(
+      _owner.reportMistake(
         key,
         error,
         stackTrace,

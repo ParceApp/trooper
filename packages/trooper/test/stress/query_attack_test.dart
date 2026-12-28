@@ -87,8 +87,7 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'user',
         fetch: (_) async => 'network',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       final pending = q.get(()).then<void>((_) {}, onError: (_) {});
       await settle();
@@ -107,8 +106,7 @@ void main() {
       final q = QueryTrooper<String, ({int id})>(
         namespace: 'user',
         fetch: (p) async => 'network-${p.id}',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       final first = q.get((id: 1));
       q.set('newer-2', (id: 2));
@@ -129,8 +127,7 @@ void main() {
         final q = QueryTrooper<String, ()>(
           namespace: 'user',
           fetch: (_) async => 'network',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
         );
         final pending = q.get(());
         await settle();
@@ -152,8 +149,7 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'user',
         fetch: (_) async => 'network',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       final pending = q.get(());
       await settle();
@@ -171,11 +167,8 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'user',
         fetch: (_) async => 'network',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(
-          storage: storage,
-          timeout: const Duration(milliseconds: 20),
-        ),
+        persist: storage.string,
+        config: TrooperConfig(timeout: const Duration(milliseconds: 20)),
       );
       await mustFinish(
         q.get(()).then<void>((_) {}, onError: (_) {}),
@@ -210,8 +203,7 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'user',
         fetch: (_) async => 'secret',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       await q.get(()); // starts the L2 write
       q.invalidate(); // logout
@@ -220,15 +212,14 @@ void main() {
       await settle();
       await q.dispose();
       expect(storage.data, isEmpty, reason: 'user data is back after logout');
-    }, skip: 'Needs the storage changes of the codec work');
+    });
 
     test('P-02 the last set() wins in storage with a slow backend', () async {
       final storage = _ReorderingStorage();
       final t = LocalTrooper<String>(
         namespace: 'theme',
         initialValue: 'system',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       t
         ..set('light') // slow write
@@ -237,7 +228,7 @@ void main() {
       final stored = StorageEnvelope.decode(storage.data.values.single).payload;
       await t.dispose();
       expect(stored, 'dark');
-    }, skip: 'Needs the storage changes of the codec work');
+    });
 
     test('P-03 100 coalesced callers write to L2 once', () async {
       final storage = GatedStorage();
@@ -245,8 +236,7 @@ void main() {
       final q = QueryTrooper<int, ()>(
         namespace: 'user',
         fetch: (_) async => 1,
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(storage: storage),
+        persist: storage.integer,
         sideEffects: TrooperSideEffects(onData: (_, _) => onData++),
       );
       await Future.wait([for (var i = 0; i < 100; i++) q.get(())]);
@@ -260,7 +250,7 @@ void main() {
       const b = QueryKey('search', ('a', 'b, c'));
       expect(a == b, isFalse);
       expect(a.storageKey, isNot(b.storageKey));
-    }, skip: 'Needs the storage changes of the codec work');
+    });
   });
 
   group('cancellation and dispose', () {
@@ -349,8 +339,7 @@ void main() {
       final q = KeyedQueryTrooper<int, String, ()>(
         namespace: 'orders',
         fetch: (_, _) => gate.future,
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       q.getKey(1, ()).ignore();
       await settle();
@@ -577,7 +566,7 @@ class _Session extends TrooperController {
 }
 
 /// Holds back reads of storage keys that contain [slow].
-class _SlowKey extends GatedStorage {
+final class _SlowKey extends GatedStorage {
   _SlowKey({required this.slow});
   final String slow;
   final Completer<void> gate = Completer<void>();
@@ -591,7 +580,7 @@ class _SlowKey extends GatedStorage {
 }
 
 /// Finishes the first write last, like a file backend without a write lock.
-class _ReorderingStorage extends GatedStorage {
+final class _ReorderingStorage extends GatedStorage {
   @override
   Future<void> write(String key, String value) async {
     final delay = writes++ == 0 ? 30 : 1;

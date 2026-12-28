@@ -48,8 +48,7 @@ void main() {
         final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'async_batch_local',
           initialValue: 'init',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
         );
 
         final entries = {'user1': 'Alice', 'user2': 'Bob'};

@@ -309,14 +309,13 @@ exist on controllers, queries, streams, feeds and local state.
 | Call | Cache and storage | On screen | Loads again |
 | :--- | :--- | :--- | :--- |
 | `invalidate()`, `invalidateKey(key)`, `invalidateOnSuccess` | deleted | old data as `DataRefreshing` | if someone watches |
-| `clear()`, `removeKey(key)` | deleted | empty (`DataInitial`) | no |
+| `clear()`, `removeKey(key)` | deleted | empty (`DataInitial`), local state its initial value | no |
 
 - Use `invalidate()` when the server has newer data. Several calls in the same moment load
   once. If loading fails, the old data stays available as `DataError.staleData`,
   unless `stalePolicy` is `StalePolicy.discardStaleOnRefresh`.
-- Use `controller.clear()` on logout. A `late final` trooper that was not used since the app started
-  is unknown to its controller. If it persists private data, create it in the constructor:
-  `manageAll([orders, messages])`.
+- On logout, call `clear()` on the storage instead of single controllers, see
+  [Logout](#logout). Without persisted data, `controller.clear()` is enough.
 - `invalidate()` does nothing on local troopers, because what the user entered cannot be loaded
   again. `clear()` deletes the value and its stored copy and shows the initial value.
 - `clear()` on a mutation also hides the outcome of a run that has not finished, so data of the
@@ -471,8 +470,233 @@ class ChatController extends TrooperController {
 
 ## Persistence & Sensitive Data
 
-With a `codec` and `TrooperConfig(storage: ...)`, troopers persist their data (L2) so it
-survives app restarts. Trooper itself does **not** encrypt anything:
+Data lives in memory by default. With `persist:`, a trooper also stores it on the device
+(L2), so that it is there right after an app restart, even without a connection. Most
+troopers do not need it. It takes two steps:
+
+**1. The model says that it can be persisted.** It implements `Persistable` and has a
+`fromJson` constructor. With `json_serializable` or `freezed`, only
+`implements Persistable<User>` is new; both generate the rest.
+
+<!-- snippet: packages/trooper/example/persistence/main.dart#model -->
+```dart
+class User implements Persistable<User> {
+  const User({required this.id, required this.name});
+
+  factory User.fromJson(Map<String, dynamic> json) =>
+      User(id: json['id'] as int, name: json['name'] as String);
+
+  final int id;
+  final String name;
+
+  @override
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+}
+```
+
+**2. The trooper says where.** Pass the storage to the controller and use it in `persist:`.
+
+<!-- snippet: packages/trooper/example/persistence/main.dart#controller -->
+```dart
+class SettingsController extends TrooperController {
+  SettingsController(this._api, this._storage);
+
+  final Api _api;
+  final StorageBackend _storage;
+
+  // Shown at once after a restart, even without a connection.
+  late final profile = query<User, ()>(
+    namespace: 'profile',
+    fetch: (_) => _api.getProfile(),
+    persist: _storage.json(User.fromJson),
+  );
+
+  late final theme = local<AppTheme>(
+    namespace: 'theme',
+    initialValue: .light,
+    persist: _storage.enumeration(AppTheme.values),
+  );
+
+  // Most troopers need no storage: leave persist out.
+  late final selectedTab = local<int>(
+    namespace: 'selected_tab',
+    initialValue: 0,
+  );
+}
+```
+
+If something is missing, the editor and the compiler report it. These messages are common:
+
+| Message | What to do |
+| :--- | :--- |
+| `Missing concrete implementation of 'PersistableModel.toJson'` | Add `toJson()` to the class. |
+| `'User Function(…)' can't be assigned to the parameter type 'Persistable<User> Function(…)'` | Write `implements Persistable<User>` on the class. `<User>` must be there. |
+| `'User Function(…)' can't be assigned to the parameter type 'Persistable<List<User>> Function(…)'` | The trooper holds a list. Use `jsonList` instead of `json`. |
+| `'StoredAs<String>' can't be assigned to the parameter type 'Persistence<User>'` | This stores a `String`, but the trooper holds a `User`. Pick the matching line of the next table. |
+
+The compiler cannot see whether `fromJson` reads everything that `toJson` writes. Debug builds
+try it with every value they store, and throw a `TrooperCodecException` that names the field.
+
+| Data | `persist:` |
+| :--- | :--- |
+| `User` | `storage.json(User.fromJson)` |
+| `List<User>` | `storage.jsonList(User.fromJson)` |
+| `Map<String, User>` | `storage.jsonMap(User.fromJson)` |
+| An enum | `storage.enumeration(AppTheme.values)` |
+| `String`, `int`, `double`, `bool`, `DateTime` | `storage.string`, `.integer`, `.doublePrecision`, `.boolean`, `.dateTime` |
+| A generic type or one from another package | `storage.jsonWith(fromJson: …, toJson: …)` |
+| Anything else, for example `List<int>` | `.to(storage, .list(.integer))` with a `TrooperCodec` |
+
+Each of them also stores `null` if the type of the trooper is nullable. A sealed class
+implements `Persistable` on its base type, so that every case can be stored. Queries and
+streams with `TrooperConfig.noCache()` store nothing.
+
+What happens after a restart:
+
+- **Queries** show the stored value first. If it is older than `timeToLive`, they load a new
+  one in the background. **Streams** show it until the first event arrives.
+- **Local state** never expires, because it cannot be loaded again. `controller.initialize()`
+  restores it. A key of a `keyedLocal` is restored by `getKey` or `watchKey(key, eager: true)`.
+- An entry that cannot be read, for example after a change of the model, is reported as a
+  `PersistenceErrorEvent`. Queries load it again. Local state starts with its initial value.
+- If a trooper gets another data type, also change its `namespace`. An `int` stored as `5` would
+  otherwise come back as the `String` `'5'`.
+
+Parameters and entity keys are part of the storage key. Use simple values or records of them,
+such as `(category: 'shoes', page: 1)`. A class needs a `toString()` that contains all its
+fields. With `package:equatable`, override `stringify` to return `true`, because release builds
+otherwise print only the class name. Trooper does not store data for a parameter it cannot tell
+apart, and debug builds report that.
+
+### Logout
+
+One line deletes the data of the user:
+
+```dart
+await storage.clear();
+```
+
+It empties the troopers that use this storage at once, cancels their requests and loads
+nothing again. Then it deletes what they stored, also in screens that nobody opened since the
+app started. Two things are up to you: what should stay, and data that is only in memory.
+
+<!-- snippet: packages/trooper/example/logout/main.dart#simple -->
+```dart
+class ShopController extends TrooperController {
+  ShopController(this._api, this._storage) : super(clearWith: _storage);
+
+  final Api _api;
+  final StorageBackend _storage;
+
+  // Deleted on logout.
+  late final orders = query<List<Order>, ()>(
+    namespace: 'orders',
+    fetch: (_) => _api.getOrders(),
+    persist: _storage.jsonList(Order.fromJson),
+  );
+
+  // Stays on the device.
+  late final theme = local<AppTheme>(
+    namespace: 'theme',
+    initialValue: .light,
+    persist: _storage.scope('device').enumeration(AppTheme.values),
+  );
+
+  // Only in memory. Emptied on logout because of clearWith.
+  late final search = query<List<String>, ({String term})>(
+    namespace: 'search',
+    fetch: (param) => _api.findProducts(param.term),
+  );
+}
+```
+
+- **`storage.scope('device')`** is a part of the storage that `storage.clear()` leaves alone.
+  Whatever has no scope is deleted, so forgetting a scope never leaks data to the next user.
+- **`clearWith: storage`** also empties the troopers of this controller that have no
+  `persist:`. They know no storage, so without it they keep showing the data of the previous
+  user until they load again. You do not need it if you dispose the controller on logout.
+
+If your app has several lifetimes, you can name each of them. Every scope is a storage of its
+own, with the same `json`, `string` and `clear()`:
+
+<!-- snippet: packages/trooper/example/logout/main.dart#scopes -->
+```dart
+class ScopedShopController extends TrooperController {
+  ScopedShopController(this._api, {required this.session, required this.device})
+    : super(clearWith: session);
+
+  final Api _api;
+  final StorageBackend session;
+  final StorageBackend device;
+
+  late final orders = query<List<Order>, ()>(
+    namespace: 'orders',
+    fetch: (_) => _api.getOrders(),
+    persist: session.jsonList(Order.fromJson),
+  );
+
+  late final theme = local<AppTheme>(
+    namespace: 'theme',
+    initialValue: .light,
+    persist: device.enumeration(AppTheme.values),
+  );
+}
+```
+
+```dart
+final session = storage.scope('session');
+final device = storage.scope('device');
+
+await session.clear(); // Deletes the orders, keeps the theme.
+```
+
+`session.clear()` deletes nothing else. Call `storage.clear()` as well if some troopers have no
+scope.
+
+Good to know:
+
+- Sign out first, then clear. A request that starts after `clear()` stores its data again.
+- `clear()` throws a `TrooperStorageException` if something could not be deleted. Call it again
+  in that case, because private data may still be there.
+- A query that a widget still watches stays empty until the next `get` or `trigger`. Screens that
+  are built after the next login load with `watch(initialParameter: ..., eager: true)`.
+- `controller.clear()` deletes everything in one controller, whatever its scope.
+- Create the storage object once. Two objects over the same store do not know each other's
+  troopers. This also applies to an [encrypting wrapper](#sensitive-data): clear both.
+
+### Choosing a storage
+
+A `StorageBackend` is a small adapter for a key-value store. On Flutter, this one uses
+[`shared_preferences`](https://pub.dev/packages/shared_preferences):
+
+```dart
+final class PreferencesStorage extends StorageBackend {
+  final _preferences = SharedPreferencesAsync();
+
+  @override
+  Future<String?> read(String key) => _preferences.getString(key);
+
+  @override
+  Future<void> write(String key, String value) =>
+      _preferences.setString(key, value);
+
+  @override
+  Future<String?> delete(String key) async {
+    final stored = await read(key);
+    await _preferences.remove(key);
+    return stored;
+  }
+
+  @override
+  Future<Set<String>> getAllKeys() => _preferences.getKeys();
+}
+```
+
+Create it once and share it between controllers. Tests use `InMemoryStorageBackend`.
+
+### Sensitive data
+
+Trooper itself does **not** encrypt anything:
 
 - The value is stored as **plain text**: the codec output (usually JSON) inside a JSON
   envelope with `version`, `payload`, `createdAt` and optional expiry fields. Envelope
@@ -480,18 +704,18 @@ survives app restarts. Trooper itself does **not** encrypt anything:
   again.
 - Storage keys have the layout `trooper:1:<namespace>:<parameter>[:<key>]`, built from
   `toString()` of parameter and entity key. Keys stay readable, because `invalidate()` and
-  `clear()` find the entries of a namespace by this prefix. Do not put secrets into the
-  parameters or entity keys of persisted queries.
-- `controller.clear()` (e.g. on logout) and `invalidate()` delete the persisted entries of
-  their namespaces, including entries from earlier sessions.
+  `clear()` find the entries of a namespace by this prefix. In a scope, `trooper@<scope>/`
+  comes first. Do not put secrets into the parameters or entity keys of persisted queries.
+- Release builds with `--obfuscate` rename the fields of named records in every build, so
+  after an app update the entry of `(page: 3)` is no longer found and the data is fetched
+  again. Give persisted queries of such apps a positional parameter: `(3,)`.
 
-For tokens, personal or health data, either do not persist the query (no codec / no storage)
-or wrap your backend so values are encrypted at rest. `StorageBackend` is a small interface,
-so a decorator is enough:
+For tokens, personal or health data, either leave out `persist:` or wrap your backend so
+values are encrypted at rest. A `StorageBackend` is small, so a decorator is enough:
 
 ```dart
 /// Encrypts values (not keys) before they reach [inner].
-class EncryptedStorageBackend implements StorageBackend {
+final class EncryptedStorageBackend extends StorageBackend {
   EncryptedStorageBackend(
     this.inner, {
     required this.encrypt,
@@ -515,7 +739,10 @@ class EncryptedStorageBackend implements StorageBackend {
       inner.write(key, await encrypt(value));
 
   @override
-  Future<void> delete(String key) => inner.delete(key);
+  Future<String?> delete(String key) async {
+    final stored = await inner.delete(key);
+    return stored == null ? null : decrypt(stored);
+  }
 
   @override
   Future<Set<String>> getAllKeys() => inner.getAllKeys();
@@ -523,7 +750,7 @@ class EncryptedStorageBackend implements StorageBackend {
 ```
 
 If `decrypt` throws (wrong key after a reinstall, tampered data), the trooper reports a
-`PersistenceErrorEvent`, deletes the entry and fetches again.
+`PersistenceErrorEvent`. A query deletes the entry and fetches again.
 
 On Flutter, a backend over the platform keystore
 ([`flutter_secure_storage`](https://pub.dev/packages/flutter_secure_storage)) is a ready-made
@@ -532,7 +759,7 @@ alternative for small values:
 ```dart
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-class SecureStorageBackend implements StorageBackend {
+final class SecureStorageBackend extends StorageBackend {
   SecureStorageBackend([this._storage = const FlutterSecureStorage()]);
 
   final FlutterSecureStorage _storage;
@@ -545,7 +772,11 @@ class SecureStorageBackend implements StorageBackend {
       _storage.write(key: key, value: value);
 
   @override
-  Future<void> delete(String key) => _storage.delete(key: key);
+  Future<String?> delete(String key) async {
+    final stored = await _storage.read(key: key);
+    await _storage.delete(key: key);
+    return stored;
+  }
 
   @override
   Future<Set<String>> getAllKeys() async =>
@@ -555,16 +786,20 @@ class SecureStorageBackend implements StorageBackend {
 
 ### The `StorageBackend` contract
 
-`StorageBackend` has four methods: `read`, `write`, `delete` and `getAllKeys`.
+Your class extends `StorageBackend` and writes four methods: `read`, `write`, `delete` (which
+returns the removed value, or `null`) and `getAllKeys`. `scope()` and `clear()` come from
+Trooper. If your class has a `clear()` of its own, the editor warns about it: rename it, because
+it would replace the one that empties the troopers.
 
 - Every method may throw. Trooper reports the failure as a `PersistenceErrorEvent` and
   continues without L2; a failing backend never fails a read.
-- A read of a query or stream that takes longer than `TrooperConfig.timeout` (5 seconds
-  without one) counts as a miss.
-- Calls can overlap, also for the same key. Trooper only waits for its own purges: after
-  `invalidate()` or `clear()`, later calls start once the purge's deletes are done.
-- The backend may be shared with app data. Trooper only touches keys with its
-  `trooper:1:<namespace>:` prefix and never clears the backend as a whole.
+- A read that takes longer than `TrooperConfig.timeout` (5 seconds without one) counts as a
+  miss.
+- Calls can overlap, but Trooper runs its writes and deletes of one key one after the other, so
+  the last one wins. `invalidate()` and `clear()` wait for running writes, and later writes
+  wait for them. A call that hangs holds up the others for 5 seconds at most.
+- The backend may be shared with app data. Trooper only touches keys that start with
+  `trooper:`, or `trooper@<scope>/` in a scope, and never clears the backend as a whole.
 
 ## Observability & Logging
 
@@ -601,7 +836,7 @@ Fetch and action errors reach the caller unchanged. Errors raised by Trooper its
 | `TrooperCancelledException` | A request was cancelled (token, newer request, `invalidate()`). |
 | `TrooperTimeoutException` | A request exceeded `TrooperConfig.timeout`. |
 | `TrooperStorageException` | The storage backend failed, or Trooper discarded an unreadable entry. |
-| `TrooperCodecException` | A codec failed to encode a value or decode a persisted string. |
+| `TrooperCodecException` | A value could not be converted to or from its persisted form. |
 
 Persistence failures never fail a read; they are reported as `PersistenceErrorEvent` with
 one of the last two types. Like the events, the set of exception types can grow in minor
@@ -647,8 +882,7 @@ void main() {
 After the first trooper, mutation or controller field exists, `setDefault` throws a
 `StateError`, so no trooper silently keeps an older default. Read the value with
 `TrooperConfig.defaultConfig`; in tests, call `TrooperConfig.resetDefault()` in `tearDown`.
-Defaults for one feature go on its controller:
-`TrooperController(defaultConfig: ..., defaultStorage: ...)`.
+Defaults for one feature go on its controller: `TrooperController(defaultConfig: ...)`.
 
 ## Testing
 
@@ -685,11 +919,11 @@ From 1.0 on, `trooper` follows semantic versioning:
 
 - Concrete troopers, configuration classes, `CacheStore` and the queues are `final`. New
   members can be added in minor releases.
-- `TrooperController` is meant to be extended, not implemented. New members can be added
-  in minor releases.
-- `StorageBackend`, `TrooperLogger`, `Accessor`, `KeyedAccessor`, `Invalidatable` and `Clearable` are
-  interfaces to implement. They stay unchanged within a major version; new capabilities
-  come as separate interfaces.
+- `TrooperController` and `StorageBackend` are meant to be extended, not implemented. New
+  members can be added in minor releases, but no new method that a storage has to write.
+- `TrooperLogger`, `Accessor`, `KeyedAccessor`, `Invalidatable` and `Clearable` are interfaces to
+  implement. They stay unchanged within a major version; new capabilities come as separate
+  interfaces.
 - `TrooperEvent` and `TrooperException` can gain subtypes in minor releases.
 - `trooper_bloc` re-exports `trooper` and always shares its major version.
 - Public symbols are removed only in a major release, after being marked `@Deprecated` for

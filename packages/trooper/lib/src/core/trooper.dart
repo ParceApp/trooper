@@ -49,7 +49,9 @@ abstract base class Trooper<T, P extends Parameter>
        telemetry = telemetry ?? TelemetryHub.global,
        streamController = StatefulStreamController<T>(
          initialState: initialState,
-       );
+       ) {
+    joinStorage(sharedCache: cache);
+  }
 
   final bool _ownsCache;
   final bool _ownsQueryQueue;
@@ -58,7 +60,7 @@ abstract base class Trooper<T, P extends Parameter>
   @override
   final String namespace;
 
-  /// Configuration defining TTL, stale policy, and persistence.
+  /// Configuration defining TTL, stale policy, conflicts, retries and timeout.
   @override
   final TrooperConfig config;
 
@@ -188,16 +190,12 @@ abstract base class Trooper<T, P extends Parameter>
       streamController.notifyInvalidated();
     } else {
       _lastParam = null;
-      showCleared();
+      streamController.emitInitial();
     }
     if (telemetry.hasListeners) {
       telemetry.emit(CacheInvalidatedEvent(QueryKey(namespace, const ())));
     }
   }
-
-  /// Shows that there is no data after a [purge].
-  @internal
-  void showCleared() => streamController.emitInitial();
 
   @override
   Future<T> refresh(P parameter) => get(parameter, forceRefresh: true);
@@ -256,6 +254,7 @@ abstract base class Trooper<T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    leaveStorage();
     await streamController.dispose();
     if (_ownsQueryQueue) {
       await queryQueue.dispose();

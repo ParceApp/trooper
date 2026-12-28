@@ -14,7 +14,7 @@ final failingCodec = TrooperCodec.custom<String>(
   from: (serialized) => serialized,
 );
 
-class ThrowingStorageBackend extends DelegatingStorageBackend {
+final class ThrowingStorageBackend extends DelegatingStorageBackend {
   ThrowingStorageBackend({this.failWrite = false, this.failDelete = false});
 
   bool failWrite;
@@ -106,8 +106,7 @@ void main() {
         final trooper = LocalTrooper<String>(
           namespace: 'failing_codec_local',
           initialValue: 'init',
-          codec: failingCodec,
-          config: TrooperConfig(storage: InMemoryStorageBackend()),
+          persist: .to(InMemoryStorageBackend(), failingCodec),
         );
 
         expect(
@@ -132,8 +131,7 @@ void main() {
         final trooper = LocalTrooper<String>(
           namespace: 'async_write_local',
           initialValue: 'init',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
         );
 
         await expectLater(
@@ -164,8 +162,7 @@ void main() {
         final trooper = LocalTrooper<String>(
           namespace: 'async_delete_local',
           initialValue: 'init',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
         );
 
         await expectLater(
@@ -197,8 +194,7 @@ void main() {
         final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'failing_codec_keyed',
           initialValue: 'init',
-          codec: failingCodec,
-          config: TrooperConfig(storage: InMemoryStorageBackend()),
+          persist: .to(InMemoryStorageBackend(), failingCodec),
         );
 
         expect(
@@ -223,8 +219,7 @@ void main() {
         final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'async_write_keyed',
           initialValue: 'init',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
         );
 
         await expectLater(
@@ -255,8 +250,7 @@ void main() {
         final trooper = KeyedLocalTrooper<String, String>(
           namespace: 'async_delete_keyed',
           initialValue: 'init',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
         );
 
         await expectLater(

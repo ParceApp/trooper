@@ -49,6 +49,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
        queryQueue = queryQueue ?? TrooperQueryQueue(),
        telemetry = telemetry ?? TelemetryHub.global,
        stream = KeyedStatefulStream<K, T>() {
+    joinStorage(sharedCache: cache);
     if (releaseUnwatchedKeys) stream.onKeyUnwatched = releaseIfUnused;
   }
 
@@ -59,7 +60,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   @override
   final String namespace;
 
-  /// Configuration defining TTL, stale policy, and persistence.
+  /// Configuration defining TTL, stale policy, conflicts, retries and timeout.
   @override
   final TrooperConfig config;
 
@@ -269,13 +270,15 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
 
   /// Cancels the requests of [keys] and removes them from cache and storage,
   /// for every parameter and including entries of earlier sessions.
-  void _dropStored(Set<K> keys, {required String reason}) {
+  ///
+  /// Completes when the persisted entries are deleted.
+  Future<void> _dropStored(Set<K> keys, {required String reason}) {
     for (final key in keys) {
       queryQueue.cancelSlot(namespace, key, reason: reason);
     }
     cache.removeWhere((k) => k.matchesName(namespace) && keys.contains(k.key));
     final entities = {for (final key in keys) QueryKey.encodeEntity(key)};
-    purgeStorage(
+    return purgeStorage(
       where: (storageKey) => entities.contains(
         QueryKey.storageEntity(storageKey, namespace: namespace),
       ),
@@ -331,16 +334,17 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// Removes [key] from the stream, cache, and optional persistent storage.
   ///
   /// Persisted entries of [key] are removed for every parameter, including
-  /// those written in earlier sessions.
+  /// those written in earlier sessions. Completes when they are deleted.
   Future<void> removeKey(K key) => removeKeys([key]);
 
   /// Removes multiple [keys] like [removeKey], in one pass.
   Future<void> removeKeys(Iterable<K> keys) async {
     if (isDisposed) return;
     final toRemove = keys.toSet();
-    _dropStored(toRemove, reason: 'Key was removed');
+    final purged = _dropStored(toRemove, reason: 'Key was removed');
     toRemove.forEach(lastParams.remove);
     await stream.removeKeys(toRemove);
+    await purged;
   }
 
   /// Drops the state of [key] soon if nothing needs it, see
@@ -390,14 +394,17 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
 
   /// Deletes all keys with their cached and persisted data, including entries of
   /// earlier sessions, without loading them again.
+  ///
+  /// Completes when the persisted entries are deleted.
   @override
   Future<void> clear() async {
     if (isDisposed) return;
     queryQueue.cancelNamespace(namespace);
     lastParams.clear();
     cache.removeName(namespace);
-    purgeStorage();
+    final purged = purgeStorage();
     await stream.clear();
+    await purged;
   }
 
   @override
@@ -405,6 +412,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    leaveStorage();
     lastParams.clear();
     await stream.dispose();
     if (_ownsQueryQueue) {

@@ -61,10 +61,9 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
   @internal
   void Function(K key)? onKeyUnwatched;
 
-  /// The state a key returns to, instead of [DataInitial]. Used by keyed local
-  /// troopers, whose keys always have a value.
+  /// The state of a key before anything was emitted for it.
   @internal
-  StatefulData<T> Function(K key)? initialStateOf;
+  StatefulData<T> Function(K key) initialStateOf = (_) => const DataInitial();
 
   /// Whether [watchAll] or [watchKeys] currently has listeners.
   @internal
@@ -143,9 +142,9 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
 
   /// Returns the current state for [key] synchronously.
   ///
-  /// If the key has not been accessed or emitted yet, returns [DataInitial].
+  /// If nothing was emitted for the key yet, returns its initial state.
   StatefulData<T> stateOf(K key) =>
-      _controllers[key]?.currentState ?? const DataInitial();
+      _controllers[key]?.currentState ?? initialStateOf(key);
 
   /// Returns the current data payload for [key] synchronously, or `null`.
   T? dataOf(K key) => stateOf(key).dataOrNull;
@@ -266,9 +265,8 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
         DataError<T>(error, stackTrace: stackTrace, staleData: staleData),
       );
 
-  /// Convenience method to emit a [DataInitial] state for [key].
-  void emitInitial(K key) =>
-      emit(key, initialStateOf?.call(key) ?? DataInitial<T>());
+  /// Returns [key] to its initial state, by default [DataInitial].
+  void emitInitial(K key) => emit(key, initialStateOf(key));
 
   /// See [StatefulStreamController.notifyInvalidated].
   @internal
@@ -276,7 +274,8 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
 
   /// Removes [key] from tracking, closes its isolated stream, and notifies aggregate listeners.
   ///
-  /// While someone listens to [key], it stays and returns to [DataInitial].
+  /// While someone listens to [key], it stays and returns to its
+  /// initial state.
   Future<void> removeKey(K key) => removeKeys([key]);
 
   /// Removes [keys] like [removeKey], but notifies aggregate listeners once.
@@ -300,7 +299,8 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
 
   /// Removes all keys and closes their streams.
   ///
-  /// Keys that someone listens to stay and return to [DataInitial].
+  /// Keys that someone listens to stay and return to their
+  /// initial state.
   Future<void> clear() async {
     if (_isClosed) return;
     for (final controller in _controllers.values.toList()) {
@@ -346,6 +346,7 @@ final class KeyedStatefulStream<K, T> with LifecycleAware {
       _controllers.putIfAbsent(
         key,
         () => StatefulStreamController<T>(
+          initialState: initialStateOf(key),
           distinct: _distinct,
           onCancel: () => onKeyUnwatched?.call(key),
         ),

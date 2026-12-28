@@ -8,8 +8,7 @@ void main() {
   LocalTrooper<String> theme(GatedStorage storage) => LocalTrooper(
     namespace: 'theme',
     initialValue: 'system',
-    codec: TrooperCodec.string,
-    config: TrooperConfig(storage: storage),
+    persist: storage.string,
   );
 
   test('L-01 initialize() restores the persisted value', () async {
@@ -28,7 +27,7 @@ void main() {
     final envelope = StorageEnvelope.decode(storage.data.values.single);
     await t.dispose();
     expect(envelope.expiresAt, isNull, reason: 'lost after one minute');
-  }, skip: 'Needs the storage changes of the codec work');
+  });
 
   test('L-03 a setting stored two minutes ago is still there', () async {
     final storage = GatedStorage()
@@ -44,7 +43,7 @@ void main() {
     await t.dispose();
     expect(value, 'dark');
     expect(storage.data, isNotEmpty);
-  }, skip: 'Needs the storage changes of the codec work');
+  });
 
   test('L-04 null is a value: get() returns it after set(null)', () async {
     final t = LocalTrooper<int?>(namespace: 'selected', initialValue: 1);
@@ -52,7 +51,7 @@ void main() {
     final value = await t.get(());
     await t.dispose();
     expect(value, isNull);
-  }, skip: 'Needs the storage changes of the codec work');
+  });
 
   test('L-05 null is a value: update() passes it to transform', () async {
     final t = LocalTrooper<int?>(namespace: 'selected', initialValue: 1);
@@ -61,7 +60,7 @@ void main() {
     t.update((c) => seen = c);
     await t.dispose();
     expect(seen, isNull);
-  }, skip: 'Needs the storage changes of the codec work');
+  });
 
   test('L-06 didChangeDependencies keeps local state', () async {
     final t = LocalTrooper<String>(namespace: 't', initialValue: 'a');
@@ -100,8 +99,7 @@ void main() {
     final t = KeyedLocalTrooper<int, String>(
       namespace: 'drafts',
       initialValue: '',
-      codec: TrooperCodec.string,
-      config: TrooperConfig(storage: storage),
+      persist: storage.string,
     );
     t.setKey(1, 'draft');
     await settle();
@@ -113,12 +111,14 @@ void main() {
 }
 
 class _Editor extends TrooperController {
-  _Editor(StorageBackend storage) : super(defaultStorage: storage);
+  _Editor(this.storage);
+
+  final StorageBackend storage;
 
   late final draft = local<String>(
     namespace: 'draft',
     initialValue: '',
-    codec: TrooperCodec.string,
+    persist: storage.string,
   );
 
   late final save = mutation<void, ()>(

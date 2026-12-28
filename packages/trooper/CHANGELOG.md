@@ -34,8 +34,8 @@ least one minor release before they are removed in the next major release
 
 ### Controller
 
-* **`TrooperController`**: groups the troopers of a feature and shares cache, queues, storage
-  and telemetry between them. Factories: `query`, `cancellableQuery`, `keyedQuery`,
+* **`TrooperController`**: groups the troopers of a feature and shares cache, queues and
+  telemetry between them. Factories: `query`, `cancellableQuery`, `keyedQuery`,
   `cancellableKeyedQuery`, `local`, `keyedLocal`, `keyedLocalBuilder`, `stream`,
   `keyedStream`, `mutation`, `cancellableMutation`, `loadMore`.
 * **Lifecycle**: `initialize`, `pause`, `resume`, `recover`, `didChangeDependencies` and
@@ -59,7 +59,7 @@ least one minor release before they are removed in the next major release
 ### Configuration
 
 * **`TrooperConfig`**: `timeToLive`, `stalePolicy`, `conflictPolicy`, `deduplicate`,
-  `storage`, `refreshAfterChangeDependencies`, `timeout` and `retryPolicy`;
+  `refreshAfterChangeDependencies`, `timeout` and `retryPolicy`;
   `TrooperConfig.noCache()` for uncached reads.
 * **Global default**: `TrooperConfig.setDefault(config)` sets an app-wide default once in
   `main()`, before the first trooper is created; `TrooperConfig.defaultConfig` reads it and
@@ -83,14 +83,28 @@ least one minor release before they are removed in the next major release
   (`maxEntries`).
 * **`releaseUnwatchedKeys`** on keyed queries and streams drops the in-memory state of keys
   without listeners, while cache and storage are kept.
-* **`StorageBackend`**: interface for L2 persistence (`read`, `write`, `delete`,
+* **`StorageBackend`**: base class for L2 persistence (`read`, `write`, `delete`,
   `getAllKeys`), with `InMemoryStorageBackend` for tests.
-* **`TrooperCodec`**: serialization for L2 with built-in codecs (`string`, `integer`,
-  `doublePrecision`, `boolean`, `dateTime`, `json`, `list`, `map`) and `custom`.
+* **`persist:`** on every trooper stores its data across restarts:
+  `persist: storage.json(User.fromJson)`. It bundles storage and conversion, so neither can be
+  forgotten. The model implements **`Persistable<User>`**; a missing `toJson`, `fromJson` or
+  storage and a wrong type are errors in the editor and at compile time. Debug builds also check
+  that `fromJson` restores what `toJson` stores. Also `jsonList`, `jsonMap`,
+  `jsonWith`, `enumeration`, `string`, `integer`, `doublePrecision`, `boolean` and `dateTime`.
+* **`TrooperCodec`**: for any other format, with `Persistence.to(storage, codec)`. Built-in
+  codecs (`string`, `integer`, `doublePrecision`, `boolean`, `dateTime`, `model`, `json`,
+  `enumeration`, `list`, `map`) and `custom`.
+* **Persisted local state** never expires, stores `null`, is restored by `initialize()` and
+  survives failed or unreadable reads.
+* **`storage.clear()`** for a logout: empties the troopers on this storage at once, cancels their
+  requests and deletes everything they persisted, also in earlier sessions.
+  **`storage.scope('device')`** is a part of the storage that stays, with a `clear()` of its own.
+  **`TrooperController(clearWith: storage)`** includes troopers without `persist:`.
 * **Stable storage format**: entries are stored in `StorageEnvelope` v1 under versioned keys
   (`trooper:1:<namespace>:<parameter>[:<key>]`). Entries in an unknown format are discarded
   and fetched again; parameters without a stable `toString()` are not persisted
-  (`QueryKey.hasStableStorageKey`).
+  (`QueryKey.hasStableStorageKey`). Timestamps are in UTC, so entries survive a change of the
+  time zone.
 * **Invalidation**: `invalidate()`, `invalidateKey()`, `removeKey()` and `clear()` remove
   cached and persisted entries, including entries written in earlier sessions. Watched queries
   and streams load again after `invalidate()` and keep the old data visible until then.

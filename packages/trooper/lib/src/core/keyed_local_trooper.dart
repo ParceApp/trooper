@@ -1,13 +1,15 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/core/accessor.dart';
 import 'package:trooper/src/core/keyed_trooper.dart';
 import 'package:trooper/src/error/trooper_exception.dart';
+import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
-import 'package:trooper/src/storage/cache_entry.dart';
-import 'package:trooper/src/storage/storage_envelope.dart';
+import 'package:trooper/src/storage/persistence.dart';
+import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/telemetry/trooper_event.dart';
 
 /// A [KeyedTrooper] managing in-memory mutable local application or UI state per key.
@@ -15,7 +17,7 @@ import 'package:trooper/src/telemetry/trooper_event.dart';
 /// Designed for keyed collections of client-side state, drafts, input forms, or dynamic filters.
 /// Provides:
 /// - In-memory state tracking per entity [K].
-/// - Optional asynchronous persistence and hydration via [codec] and [StorageBackend].
+/// - Optional asynchronous persistence and hydration via [persist].
 /// - Fine-grained reactive streams per key as well as aggregate collection watching.
 ///
 /// ### Example:
@@ -23,7 +25,7 @@ import 'package:trooper/src/telemetry/trooper_event.dart';
 /// final drafts = KeyedLocalTrooper<String, String>(
 ///   namespace: 'chat_drafts',
 ///   initialValue: '',
-///   codec: TrooperCodec.string,
+///   persist: storage.string,
 /// );
 ///
 /// // Access single chat draft via subscript operator:
@@ -49,7 +51,7 @@ final class KeyedLocalTrooper<K extends Object, T>
     super.config,
     super.cache,
     super.sideEffects,
-    this.codec,
+    Persistence<T> this.persist = Persistence.none,
     super.queryQueue,
     super.telemetry,
   }) : initialValueFactory = ((_) => initialValue) {
@@ -63,7 +65,7 @@ final class KeyedLocalTrooper<K extends Object, T>
     super.config,
     super.cache,
     super.sideEffects,
-    this.codec,
+    Persistence<T> this.persist = Persistence.none,
     super.queryQueue,
     super.telemetry,
   }) {
@@ -82,19 +84,31 @@ final class KeyedLocalTrooper<K extends Object, T>
   /// Function generating baseline initial value for any given key.
   final T Function(K key) initialValueFactory;
 
-  /// Optional codec for persistent L2 storage synchronization.
-  final TrooperCodec<T>? codec;
+  @internal
+  @override
+  final PersistenceOf<Function> persist;
 
-  final Set<K> _hydratedKeys = {};
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
 
-  /// One token per key whose reads have not been invalidated. Invalidating drops
-  /// the token, so a read that remembers it can tell it is out of date, even if
-  /// the key was set first and [_hydratedKeys] no longer shows that.
-  final Map<K, Object> _hydrationTokens = {};
+  late final StoredValues<T> _stored = StoredValues<T>(
+    this,
+    codec,
+    keepUnreadable: true,
+  );
+
+  /// How far each key is restored from storage. Removing a key drops its entry,
+  /// so that a read still running notices it.
+  final Map<K, _Hydration> _hydrations = {};
 
   /// Whether hydration of [key] from L2 storage is over, because a read finished
   /// or because [setKey] replaced its state first.
-  bool isHydratedKey(K key) => _hydratedKeys.contains(key);
+  bool isHydratedKey(K key) => _hydrations[key]?.isOver ?? false;
+
+  // Local state is never loading and never fails. Unlike currentKeyData(), this
+  // tells a value of null from no value.
+  T _valueOf(K key) => (currentKey(key) as DataLoaded<T>).data;
 
   /// Returns the baseline initial value for [key].
   T initialValueOf(K key) => initialValueFactory(key);
@@ -114,8 +128,29 @@ final class KeyedLocalTrooper<K extends Object, T>
   /// [value] from persisted state, await [getKey] first; otherwise the persisted
   /// state is replaced without having been seen.
   T setKey(K key, T value) {
+    final qKey = _apply(key, value);
+    final entry = encodeLocalState(qKey, codec, value);
+    if (entry != null) writeStored(storageFor(qKey)!, qKey, entry);
+    return value;
+  }
+
+  /// Sets [value] for [key] in memory and awaits asynchronous persistence to [StorageBackend],
+  /// throwing a [TrooperStorageException] if writing to persistent storage fails
+  /// or is not possible for [key] (see [QueryKey.hasStableStorageKey]), or a
+  /// [TrooperCodecException] if the codec cannot encode [value].
+  Future<T> setKeyAsync(K key, T value) async {
+    final qKey = _apply(key, value);
+    ensureStorable(qKey);
+    final entry = encodeLocalState(qKey, codec, value);
+    if (entry != null) await writeStoredAsync(storageFor(qKey)!, qKey, entry);
+    return value;
+  }
+
+  /// Replaces the in-memory state of [key] and returns the key it is stored
+  /// under.
+  QueryKey _apply(K key, T value) {
     ensureNotDisposed('setKey');
-    _hydratedKeys.add(key);
+    (_hydrations[key] ??= _Hydration()).isOver = true;
     recordParam(key, _none);
     final qKey = buildQueryKey(key, _none);
 
@@ -134,65 +169,7 @@ final class KeyedLocalTrooper<K extends Object, T>
     }
 
     runSideEffect(() => sideEffects?.onData?.call(key, value, _none));
-
-    final storage = storageFor(qKey);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(value);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        writeStored(storage, qKey, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(qKey, error, stackTrace);
-        if (error is TrooperCodecException) rethrow;
-        throw TrooperStorageException(
-          'Failed to serialize state for ${qKey.name}',
-          error: error,
-        );
-      }
-    }
-    return value;
-  }
-
-  /// Sets [value] for [key] in memory and awaits asynchronous persistence to [StorageBackend],
-  /// throwing a [TrooperStorageException] if writing to persistent storage fails
-  /// or a [TrooperCodecException] if the codec cannot encode [value].
-  Future<T> setKeyAsync(K key, T value) async {
-    setKey(key, value);
-    final qKey = buildQueryKey(key, _none);
-    final storage = storageFor(qKey);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(value);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        await storage.write(qKey.storageKey, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(qKey, error, stackTrace);
-        if (error is TrooperCodecException) rethrow;
-        throw TrooperStorageException(
-          'Failed to persist state for ${qKey.name} to storage backend',
-          error: error,
-        );
-      }
-    }
-    return value;
+    return qKey;
   }
 
   /// Updates the state for [key] by applying [transform] to its current value
@@ -201,46 +178,29 @@ final class KeyedLocalTrooper<K extends Object, T>
   /// Before hydration the current value is not yet the persisted one, and the
   /// result replaces it as described on [setKey]. Await [getKey] first to
   /// transform persisted state.
-  T updateKey(K key, T Function(T current) transform) {
-    final current = currentKeyData(key) ?? initialValueFactory(key);
-    final updated = transform(current);
-    setKey(key, updated);
-    return updated;
-  }
+  T updateKey(K key, T Function(T current) transform) =>
+      setKey(key, transform(_valueOf(key)));
 
   /// Resets the state for [key] back to its initial value, deletes persistent storage,
   /// and returns the initial value.
   T resetKey(K key) {
     ensureNotDisposed('resetKey');
     final initial = initialValueFactory(key);
-    setKey(key, initial);
-
-    final qKey = buildQueryKey(key, _none);
+    final qKey = _apply(key, initial);
     final storage = storageFor(qKey);
-    if (storage != null) {
-      deleteStored(storage, qKey);
-    }
+    if (storage != null) deleteStored(storage, qKey);
     return initial;
   }
 
   /// Resets state for [key] back to its initial value and awaits deletion from persistent storage,
   /// throwing a [TrooperStorageException] if storage deletion fails.
   Future<T> resetKeyAsync(K key) async {
-    resetKey(key);
-    final qKey = buildQueryKey(key, _none);
+    ensureNotDisposed('resetKey');
+    final initial = initialValueFactory(key);
+    final qKey = _apply(key, initial);
     final storage = storageFor(qKey);
-    if (storage != null) {
-      try {
-        await storage.delete(qKey.storageKey);
-      } catch (error, stackTrace) {
-        reportPersistenceError(qKey, error, stackTrace);
-        throw TrooperStorageException(
-          'Failed to delete persisted state for ${qKey.name} from storage backend',
-          error: error,
-        );
-      }
-    }
-    return initialValueFactory(key);
+    if (storage != null) await deleteStoredAsync(storage, qKey);
+    return initial;
   }
 
   /// Resets all currently tracked keys back to their initial values.
@@ -313,8 +273,12 @@ final class KeyedLocalTrooper<K extends Object, T>
     recordParam(key, _none);
     final qKey = buildQueryKey(key, _none);
 
+    // Until the key is hydrated, L1 can hold the initial value [watchKey]
+    // showed, which must not hide the persisted one.
+    final awaitsHydration = !isHydratedKey(key) && _stored.isEnabledFor(qKey);
+
     // 1. Check L1 Memory Cache (local state is always kept in memory)
-    if (!forceRefresh) {
+    if (!forceRefresh && !awaitsHydration) {
       final entry = cache.getEntry<T>(qKey);
       if (entry != null && entry.isFresh) {
         if (telemetry.hasListeners) {
@@ -328,58 +292,31 @@ final class KeyedLocalTrooper<K extends Object, T>
     }
 
     // 2. Hydrate from L2 Storage if configured and not yet hydrated
-    if (!_hydratedKeys.contains(key) &&
-        storageFor(qKey) != null &&
-        codec != null) {
-      final storage = storageFor(qKey)!;
-      final currentCodec = codec!;
-      final token = _hydrationTokens.putIfAbsent(key, Object.new);
-      // Whatever this read would apply or delete is out of date once the key
+    if (awaitsHydration) {
+      final hydration = _hydrations[key] ??= _Hydration();
+      // Whatever this read would apply or delete is out of date once the value
       // has moved on while it ran.
-      bool superseded() =>
-          _hydratedKeys.contains(key) ||
-          !identical(_hydrationTokens[key], token);
+      bool isCurrent() =>
+          identical(hydration, _hydrations[key]) && !hydration.isOver;
 
-      try {
-        final serialized = await storage.read(qKey.storageKey);
-        if (superseded()) {
-          return currentKeyData(key) ?? initialValueFactory(key);
+      final stored = await _stored.restore(
+        qKey,
+        isCurrent: isCurrent,
+        allowExpired: true,
+      );
+      if (!isCurrent()) return _valueOf(key);
+      hydration.isOver = true;
+      if (stored != null) {
+        cache.putEntry(qKey, stored);
+        if (telemetry.hasListeners) {
+          telemetry.emit(
+            CacheHitEvent(qKey, isFresh: true, metadata: stored.metadata),
+          );
         }
-        if (serialized != null) {
-          final envelope = StorageEnvelope.tryDecode(serialized);
-          if (envelope == null) {
-            discardStored(storage, qKey);
-          } else if (envelope.isExpired) {
-            deleteStored(storage, qKey);
-          } else {
-            final decoded = currentCodec.decode(envelope.payload);
-            final entry = CacheEntry<T>(
-              decoded,
-              createdAt: envelope.createdAt,
-              expiresAt: envelope.expiresAt,
-              timeToLive: envelope.timeToLive,
-              source: DataSource.storage,
-            );
-            cache.putEntry(qKey, entry);
-            if (telemetry.hasListeners) {
-              telemetry.emit(
-                CacheHitEvent(qKey, isFresh: true, metadata: entry.metadata),
-              );
-            }
-            stream.emitData(key, decoded, metadata: entry.metadata);
-            runSideEffect(() => sideEffects?.onData?.call(key, decoded, _none));
-            _hydratedKeys.add(key);
-            return decoded;
-          }
-        }
-      } catch (error, stackTrace) {
-        if (superseded()) {
-          return currentKeyData(key) ?? initialValueFactory(key);
-        }
-        discardStored(storage, qKey, error, stackTrace);
+        stream.emitData(key, stored.data, metadata: stored.metadata);
+        runSideEffect(() => sideEffects?.onData?.call(key, stored.data, _none));
+        return stored.data;
       }
-
-      _hydratedKeys.add(key);
     }
 
     // 3. Fallback to stream value or initial baseline
@@ -396,7 +333,7 @@ final class KeyedLocalTrooper<K extends Object, T>
       return initial;
     }
 
-    return currentKeyData(key) ?? initialValueFactory(key);
+    return _valueOf(key);
   }
 
   /// Refreshes the value for [key] by re-reading from storage.
@@ -425,31 +362,10 @@ final class KeyedLocalTrooper<K extends Object, T>
       stream.emit(key, _initialStateOf(key));
     }
 
-    if (eager &&
-        !_hydratedKeys.contains(key) &&
-        config.storage != null &&
-        codec != null) {
-      getKey(key).ignore();
-    }
+    if (eager && codec != null && !isHydratedKey(key)) getKey(key).ignore();
 
     return stream.streamOf(key);
   }
-
-  /// Returns the current state for [key] synchronously.
-  ///
-  /// A key that was never set reports [initialValueOf] as [DataLoaded].
-  @override
-  StatefulData<T> currentKey(K key) {
-    if (stream.containsKey(key)) {
-      return stream.stateOf(key);
-    }
-    return _initialStateOf(key);
-  }
-
-  @override
-  T? currentKeyData(K key) => stream.containsKey(key)
-      ? stream.stateOf(key).dataOrNull
-      : initialValueFactory(key);
 
   /// Does nothing: local state is never out of date. Use [removeKeys] or
   /// [clear] to delete it.
@@ -464,16 +380,14 @@ final class KeyedLocalTrooper<K extends Object, T>
   Future<void> removeKeys(Iterable<K> keys) async {
     if (isDisposed) return;
     final all = keys.toSet();
-    _hydratedKeys.removeAll(all);
-    all.forEach(_hydrationTokens.remove);
+    all.forEach(_hydrations.remove);
     await super.removeKeys(all);
   }
 
   @override
   Future<void> clear() async {
     if (isDisposed) return;
-    _hydratedKeys.clear();
-    _hydrationTokens.clear();
+    _hydrations.clear();
     await super.clear();
   }
 
@@ -484,9 +398,14 @@ final class KeyedLocalTrooper<K extends Object, T>
 
   @override
   Future<void> dispose() async {
-    _hydratedKeys.clear();
+    _hydrations.clear();
     await super.dispose();
   }
+}
+
+class _Hydration {
+  /// Whether a read finished, or a value was set first.
+  bool isOver = false;
 }
 
 class _KeyedLocalBoundAccessor<K extends Object, T> implements Accessor<T, ()> {

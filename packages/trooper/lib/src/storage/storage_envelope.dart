@@ -10,8 +10,8 @@ import 'package:trooper/src/key/query_key.dart';
 /// ### Stable format
 /// Version [currentVersion] is a JSON object with the fields `version`, `payload`
 /// (the codec output), `createdAt` and the optional `expiresAt` and
-/// `timeToLiveMillis` (ISO 8601 timestamps, milliseconds). Any change to these
-/// fields increments [currentVersion].
+/// `timeToLiveMillis` (ISO 8601 timestamps in UTC, milliseconds). Any change to
+/// these fields increments [currentVersion].
 ///
 /// Troopers read entries via [tryDecode], which rejects entries without a version
 /// or with a version other than [currentVersion] (for example written by a newer
@@ -64,8 +64,8 @@ final class StorageEnvelope {
   Map<String, dynamic> toJson() => {
     'version': version,
     'payload': payload,
-    'createdAt': createdAt.toIso8601String(),
-    if (expiresAt != null) 'expiresAt': expiresAt!.toIso8601String(),
+    'createdAt': createdAt.toUtc().toIso8601String(),
+    'expiresAt': ?expiresAt?.toUtc().toIso8601String(),
     if (timeToLiveMillis != null) 'timeToLiveMillis': timeToLiveMillis,
   };
 
@@ -74,10 +74,11 @@ final class StorageEnvelope {
       StorageEnvelope(
         version: json['version'] as int? ?? currentVersion,
         payload: json['payload'] as String,
-        createdAt: DateTime.parse(json['createdAt'] as String),
-        expiresAt: json['expiresAt'] != null
-            ? DateTime.parse(json['expiresAt'] as String)
-            : null,
+        createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
+        expiresAt: switch (json['expiresAt']) {
+          final String text => DateTime.parse(text).toLocal(),
+          _ => null,
+        },
         timeToLiveMillis: json['timeToLiveMillis'] as int?,
       );
 

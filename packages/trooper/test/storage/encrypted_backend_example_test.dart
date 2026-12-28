@@ -3,7 +3,7 @@ import 'package:trooper/trooper.dart';
 
 // Copy of the README example "Persistence & Sensitive Data".
 /// Encrypts values (not keys) before they reach [inner].
-class EncryptedStorageBackend implements StorageBackend {
+final class EncryptedStorageBackend extends StorageBackend {
   EncryptedStorageBackend(
     this.inner, {
     required this.encrypt,
@@ -27,7 +27,10 @@ class EncryptedStorageBackend implements StorageBackend {
       inner.write(key, await encrypt(value));
 
   @override
-  Future<String?> delete(String key) => inner.delete(key);
+  Future<String?> delete(String key) async {
+    final stored = await inner.delete(key);
+    return stored == null ? null : decrypt(stored);
+  }
 
   @override
   Future<Set<String>> getAllKeys() => inner.getAllKeys();
@@ -53,8 +56,7 @@ void main() {
       QueryTrooper<String, ()> query() => QueryTrooper<String, ()>(
         namespace: 'secret',
         fetch: (_) async => 'token-123',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: backend),
+        persist: backend.string,
         telemetry: hub,
       );
 

@@ -36,8 +36,7 @@ void main() {
         final trooper = KeyedLocalTrooper<int, int>(
           namespace: 'settings',
           initialValue: 0,
-          codec: TrooperCodec.integer,
-          config: TrooperConfig(storage: storage),
+          persist: storage.integer,
         );
 
         trooper.setKey(99, 42);
@@ -49,8 +48,7 @@ void main() {
         final restored = KeyedLocalTrooper<int, int>(
           namespace: 'settings',
           initialValue: 0,
-          codec: TrooperCodec.integer,
-          config: TrooperConfig(storage: storage),
+          persist: storage.integer,
         );
 
         final val = await restored.getKey(99);
@@ -66,8 +64,7 @@ void main() {
       final trooper = KeyedLocalTrooper<String, String>(
         namespace: 'tags',
         initialValue: 'none',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
 
       trooper.setKey('t1', 'urgent');
@@ -186,11 +183,8 @@ void main() {
       final trooper1 = KeyedLocalTrooper<String, String>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
-        ),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(timeToLive: Duration(milliseconds: 50)),
       );
 
       expect(trooper1.isHydratedKey('itemA'), isFalse);
@@ -202,32 +196,24 @@ void main() {
       final trooper2 = KeyedLocalTrooper<String, String>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
-        ),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(timeToLive: Duration(milliseconds: 50)),
       );
 
       final hydrated = await trooper2.getKey('itemA');
       expect(hydrated, 'persisted_val');
       expect(trooper2.isHydratedKey('itemA'), isTrue);
 
-      // Expired envelope handling
+      // Local state has no source to fetch it from again, so it outlives the TTL
       await Future<void>.delayed(const Duration(milliseconds: 60));
       final trooper3 = KeyedLocalTrooper<String, String>(
         namespace: 'l2_local',
         initialValue: 'fresh_init',
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
-        ),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(timeToLive: Duration(milliseconds: 50)),
       );
 
-      final afterExpiry = await trooper3.getKey('itemA');
-      // Expired L2 storage entry deleted and returns initialValue
-      expect(afterExpiry, 'fresh_init');
+      expect(await trooper3.getKey('itemA'), 'persisted_val');
 
       trooper2.dispose();
       trooper3.dispose();

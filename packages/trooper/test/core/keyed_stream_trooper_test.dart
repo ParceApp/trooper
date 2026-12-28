@@ -64,11 +64,8 @@ void main() {
         final trooper = KeyedStreamTrooper<String, String, ()>(
           namespace: 'market',
           streamFactory: (ticker, _, _) => getSource(ticker).stream,
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(hours: 1)),
         );
 
         final getFuture = trooper.getKey('AAPL', const ());
@@ -86,11 +83,8 @@ void main() {
         final restored = KeyedStreamTrooper<String, String, ()>(
           namespace: 'market',
           streamFactory: (ticker, _, _) => getSource(ticker).stream,
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(hours: 1)),
         );
 
         final instant = await restored.getKey('AAPL', const ());
@@ -106,8 +100,7 @@ void main() {
       final trooper = KeyedStreamTrooper<String, String, ()>(
         namespace: 'channels',
         streamFactory: (ch, _, _) => getSource(ch).stream,
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
 
       // setKey
@@ -262,10 +255,9 @@ void main() {
       final trooper1 = KeyedStreamTrooper<String, String, ()>(
         namespace: 'l2_stream_k',
         streamFactory: (k, _, _) => getCtrl(k).stream,
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(
+          timeToLive: Duration(milliseconds: 50),
           stalePolicy: StalePolicy.keepStaleWhileRevalidate,
         ),
       );
@@ -280,10 +272,9 @@ void main() {
       final trooper2 = KeyedStreamTrooper<String, String, ()>(
         namespace: 'l2_stream_k',
         streamFactory: (k, _, _) => getCtrl(k).stream,
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(
+          timeToLive: Duration(milliseconds: 50),
           stalePolicy: StalePolicy.keepStaleWhileRevalidate,
         ),
       );

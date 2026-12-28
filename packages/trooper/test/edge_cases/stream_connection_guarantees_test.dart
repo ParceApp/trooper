@@ -17,21 +17,20 @@ typedef _Subject = ({
 typedef _Build =
     _Subject Function(
       FutureOr<Stream<int>> Function(_Room param) source, {
-      TrooperConfig config,
+      Persistence<int> persist,
       FutureOr<void> Function()? onDisconnect,
       FutureOr<int> Function(int)? transform,
     });
 
 _Subject _single(
   FutureOr<Stream<int>> Function(_Room param) source, {
-  TrooperConfig config = const TrooperConfig(),
+  Persistence<int> persist = Persistence.none,
   FutureOr<void> Function()? onDisconnect,
   FutureOr<int> Function(int)? transform,
 }) {
   final t = StreamTrooper<int, _Room>(
     namespace: 'sg_s',
-    codec: TrooperCodec.integer,
-    config: config,
+    persist: persist,
     streamFactory: (p, _) => source(p),
     onDisconnect: onDisconnect,
     sideEffects: transform == null
@@ -49,14 +48,13 @@ _Subject _single(
 
 _Subject _keyed(
   FutureOr<Stream<int>> Function(_Room param) source, {
-  TrooperConfig config = const TrooperConfig(),
+  Persistence<int> persist = Persistence.none,
   FutureOr<void> Function()? onDisconnect,
   FutureOr<int> Function(int)? transform,
 }) {
   final t = KeyedStreamTrooper<String, int, _Room>(
     namespace: 'sg_ks',
-    codec: TrooperCodec.integer,
-    config: config,
+    persist: persist,
     streamFactory: (_, p, _) => source(p),
     onDisconnect: onDisconnect == null ? null : (_) => onDisconnect(),
     sideEffects: transform == null
@@ -74,7 +72,7 @@ _Subject _keyed(
   );
 }
 
-class _SlowStorage implements StorageBackend {
+final class _SlowStorage extends StorageBackend {
   _SlowStorage({this.fail = false});
   final bool fail;
   final gate = Completer<void>();
@@ -210,7 +208,7 @@ void main() {
         final s = build((_) {
           opened++;
           return StreamController<int>().stream;
-        }, config: TrooperConfig(storage: storage));
+        }, persist: storage.integer);
         final connecting = s.connect(a);
         await pumpEventQueue();
         await s.disconnect();
@@ -222,10 +220,7 @@ void main() {
 
       test('a failing storage read does not fail get()', () async {
         final storage = _SlowStorage(fail: true)..gate.complete();
-        final s = build(
-          (_) => Stream.value(3),
-          config: TrooperConfig(storage: storage),
-        );
+        final s = build((_) => Stream.value(3), persist: storage.integer);
         expect(await _outcome(s.accessor.get(a)), 3);
         await s.trooper.dispose();
       });

@@ -59,8 +59,7 @@ KeyedQueryTrooper<int, int, ()> _query({StorageBackend? storage}) =>
     KeyedQueryTrooper(
       namespace: 'scale',
       fetch: (k, _) => Future.delayed(const Duration(milliseconds: 1), () => k),
-      codec: TrooperCodec.integer,
-      config: TrooperConfig(storage: storage),
+      persist: storage?.integer ?? Persistence.none,
     );
 
 List<int> _keys(int n) => List.generate(n, (i) => i);

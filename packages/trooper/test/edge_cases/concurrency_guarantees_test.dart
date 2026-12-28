@@ -35,21 +35,22 @@ class ManualFetch<T> {
 }
 
 class _StorageController extends TrooperController {
-  _StorageController(StorageBackend storage) : super(defaultStorage: storage);
+  _StorageController(this._storage);
+  final StorageBackend _storage;
   late final profile = query<String, ()>(
     namespace: 'a02c_profile',
     fetch: (_) async => 'jane@example.com',
-    codec: TrooperCodec.string,
+    persist: _storage.string,
   );
 }
 
 class _KeyedStorageController extends TrooperController {
-  _KeyedStorageController(StorageBackend storage)
-    : super(defaultStorage: storage);
+  _KeyedStorageController(this._storage);
+  final StorageBackend _storage;
   late final contacts = keyedQuery<String, String, ()>(
     namespace: 'a02c_contacts',
     fetch: (k, _) async => '$k@example.com',
-    codec: TrooperCodec.string,
+    persist: _storage.string,
   );
 }
 
@@ -183,8 +184,7 @@ void main() {
       final q = QueryTrooper<String, ()>(
         namespace: 'a02s',
         fetch: (_) async => 'v',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       await q.get(());
       await pumpEventQueue();

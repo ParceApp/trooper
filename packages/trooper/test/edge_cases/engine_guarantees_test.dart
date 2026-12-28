@@ -7,7 +7,7 @@ import 'package:trooper/trooper.dart';
 const _codec = TrooperCodec.string;
 
 /// Storage whose reads wait for [gate], to run something while a read is open.
-class _GatedStorage implements StorageBackend {
+final class _GatedStorage extends StorageBackend {
   final InMemoryStorageBackend inner = InMemoryStorageBackend();
   Completer<void>? gate;
   int writes = 0;
@@ -60,6 +60,7 @@ typedef _Build =
       Future<String> Function(_IdParam param)? fetch,
       TrooperConfig config,
       TrooperQueryQueue? queue,
+      Persistence<String> persist,
       void Function()? onData,
       void Function()? onStarted,
       FutureOr<String> Function(String)? transform,
@@ -69,13 +70,14 @@ _Subject _single({
   Future<String> Function(_IdParam param)? fetch,
   TrooperConfig config = const TrooperConfig(),
   TrooperQueryQueue? queue,
+  Persistence<String> persist = Persistence.none,
   void Function()? onData,
   void Function()? onStarted,
   FutureOr<String> Function(String)? transform,
 }) {
   final t = QueryTrooper<String, _IdParam>(
     namespace: 'eg_q',
-    codec: _codec,
+    persist: persist,
     config: config,
     queryQueue: queue,
     fetch: fetch ?? (p) async => 'net-${p.id}',
@@ -97,13 +99,14 @@ _Subject _keyed({
   Future<String> Function(_IdParam param)? fetch,
   TrooperConfig config = const TrooperConfig(),
   TrooperQueryQueue? queue,
+  Persistence<String> persist = Persistence.none,
   void Function()? onData,
   void Function()? onStarted,
   FutureOr<String> Function(String)? transform,
 }) {
   final t = KeyedQueryTrooper<String, String, _IdParam>(
     namespace: 'eg_kq',
-    codec: _codec,
+    persist: persist,
     config: config,
     queryQueue: queue,
     fetch: (_, p) => fetch?.call(p) ?? Future.value('net-${p.id}'),
@@ -139,7 +142,7 @@ void main() {
 
         setUp(() async {
           storage = _GatedStorage()..gate = Completer<void>();
-          subject = build(config: TrooperConfig(storage: storage));
+          subject = build(persist: storage.string);
           await storage.seed(subject.key(one), 'stored');
           read = subject.accessor
               .get(one)
@@ -217,7 +220,7 @@ void main() {
         final gate = Completer<String>();
         final subject = build(
           fetch: (_) => gate.future,
-          config: TrooperConfig(storage: storage),
+          persist: storage.string,
           onStarted: () => started++,
           onData: () => data++,
         );
@@ -626,8 +629,7 @@ void main() {
       final t = LocalTrooper<String>(
         namespace: 'eg_l',
         initialValue: 'x',
-        codec: _codec,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
       await t.initialize();
       expect(t.currentData(), 'saved');

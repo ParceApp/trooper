@@ -9,25 +9,21 @@ import 'stress_support.dart';
 
 void main() {
   group('controller', () {
-    test(
-      'C-01 clear purges troopers not used in this session',
-      () async {
-        final storage = GatedStorage();
-        final yesterday = _Shop(storage);
-        await yesterday.orders.get(());
-        await settle();
-        await yesterday.dispose();
-        expect(storage.data, isNotEmpty);
+    test('C-01 a logout purges troopers not used in this session', () async {
+      final storage = GatedStorage();
+      final yesterday = _Shop(storage);
+      await yesterday.orders.get(());
+      await settle();
+      await yesterday.dispose();
+      expect(storage.data, isNotEmpty);
 
-        // Next app start: the user logs out before opening the orders screen.
-        final today = _Shop(storage)..clear();
-        await settle();
-        await today.dispose();
-        expect(storage.data, isEmpty, reason: 'orders survive the logout');
-      },
-      skip:
-          'Open decision: a controller does not know unused late final troopers',
-    );
+      // Next app start: the user logs out before opening the orders screen.
+      final today = _Shop(storage)..clear();
+      await storage.clear();
+      await settle();
+      await today.dispose();
+      expect(storage.data, isEmpty, reason: 'orders survive the logout');
+    });
 
     test(
       'C-02 a field first used while pausing does not break pause',
@@ -223,12 +219,14 @@ void main() {
 }
 
 class _Shop extends TrooperController {
-  _Shop(StorageBackend storage) : super(defaultStorage: storage);
+  _Shop(this.storage);
+
+  final StorageBackend storage;
 
   late final orders = query<String, ()>(
     namespace: 'orders',
     fetch: (_) async => 'private',
-    codec: TrooperCodec.string,
+    persist: storage.string,
   );
 }
 
