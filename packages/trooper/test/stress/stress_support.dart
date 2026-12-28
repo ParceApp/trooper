@@ -5,7 +5,7 @@ import 'package:trooper/trooper.dart';
 
 /// Storage whose operations wait for a gate, so a test decides exactly when
 /// each read or write finishes.
-class GatedStorage implements StorageBackend {
+base class GatedStorage extends StorageBackend {
   final Map<String, String> data = {};
   Completer<void>? readGate;
   Completer<void>? writeGate;

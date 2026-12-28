@@ -5,7 +5,7 @@ import 'package:trooper/trooper.dart';
 
 import '../fixtures/delegating_storage_backend.dart';
 
-class _FailingStorage extends DelegatingStorageBackend {
+final class _FailingStorage extends DelegatingStorageBackend {
   bool failWrite = false;
   bool failDelete = false;
 

@@ -3,7 +3,7 @@ import 'package:trooper/trooper.dart';
 
 // Copy of the README example "Persistence & Sensitive Data".
 /// Encrypts values (not keys) before they reach [inner].
-class EncryptedStorageBackend implements StorageBackend {
+final class EncryptedStorageBackend extends StorageBackend {
   EncryptedStorageBackend(
     this.inner, {
     required this.encrypt,

@@ -72,7 +72,7 @@ _Subject _keyed(
   );
 }
 
-class _SlowStorage implements StorageBackend {
+final class _SlowStorage extends StorageBackend {
   _SlowStorage({this.fail = false});
   final bool fail;
   final gate = Completer<void>();

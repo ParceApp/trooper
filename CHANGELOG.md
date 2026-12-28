@@ -27,6 +27,9 @@ Details per package:
   `persist: storage.string`. Stored entries stay readable, except for those of parameters that
   are positional records or have a named field that is `null`: they get a new key and are loaded
   again.
+- **`trooper`** (breaking): a storage extends `StorageBackend` instead of implementing it:
+  `final class MyStorage extends StorageBackend`. The analyzer now reports a storage with its own
+  `clear()`, which would replace the one for a logout.
 - **`trooper`**: `TrooperCodec.boolean` rejects any text other than `true` and `false` instead of
   reading it as `false`. The `list` and `map` codecs store models as JSON instead of JSON inside
   strings; entries in the old form stay readable.

@@ -109,7 +109,7 @@ void main() {
   });
 }
 
-class _NoKeysStorage extends DelegatingStorageBackend {
+final class _NoKeysStorage extends DelegatingStorageBackend {
   @override
   Future<Set<String>> getAllKeys() async => throw StateError('unsupported');
 }

@@ -284,7 +284,8 @@ L2 data is stored as **plain text** (JSON envelope; keys contain `namespace` and
 - Data that must stay gets a scope: `persist: storage.scope('device').enumeration(ThemeMode.values)`. Every scope is a storage with its own `clear()`. Without a scope, data is deleted.
 - Troopers without `persist:` follow only if their controller has `super(clearWith: storage)`. Set it on every controller that outlives a logout.
 - Do not use `controller.clear()` for a logout with persisted data: it misses `late final` troopers that were not used yet, and it deletes scoped data too.
-- Sign out before clearing, share one storage object, and do not give a `StorageBackend` its own `clear()` method.
+- Sign out before clearing, and share one storage object.
+- Write an adapter as `final class MyStorage extends StorageBackend` with `read`, `write`, `delete` and `getAllKeys`. `clear()` and `scope()` are inherited; never override them (the analyzer warns).
 
 ---
 

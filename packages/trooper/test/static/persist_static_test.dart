@@ -121,4 +121,34 @@ final c = state(User(1), persist: .to(.model(User.fromJson))); // error: 2 posit
 void main() {}
 '''),
   );
+
+  test(
+    'a storage with its own clear() is reported',
+    () => expectStaticErrors('''
+import 'package:trooper/trooper.dart';
+
+abstract base class Adapter extends StorageBackend {
+  @override
+  Future<String?> read(String key) async => null;
+  @override
+  Future<void> write(String key, String value) async {}
+  @override
+  Future<String?> delete(String key) async => null;
+  @override
+  Future<Set<String>> getAllKeys() async => {};
+}
+final class Complete extends Adapter {}
+final class Own extends Adapter {
+  Future<void> clear() async {} // warning: 'clear' is declared non-virtual in 'StorageBackend'
+}
+final class LikeHive extends Adapter {
+  Future<int> clear() async => 0; // warning: 'clear' is declared non-virtual in 'StorageBackend'
+}
+final class Interface implements StorageBackend { // error: can't be implemented outside of its library
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
+}
+void main() {}
+'''),
+  );
 }

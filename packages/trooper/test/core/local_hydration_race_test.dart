@@ -8,7 +8,7 @@ import '../fixtures/mock_storage_backend.dart';
 
 /// Holds every read open until [releaseReads], then returns what storage held
 /// when the read started, as a slow real backend can.
-class _GatedStorage extends MockStorageBackend {
+final class _GatedStorage extends MockStorageBackend {
   final List<Completer<void>> _gates = [];
 
   @override

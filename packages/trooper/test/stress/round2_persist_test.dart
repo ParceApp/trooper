@@ -265,7 +265,7 @@ void main() {}
 }
 
 /// Fails to read while the device is locked, like the iOS keychain.
-class _LockedStorage extends GatedStorage {
+final class _LockedStorage extends GatedStorage {
   @override
   Future<String?> read(String key) => Future.error(StateError('locked'));
 }

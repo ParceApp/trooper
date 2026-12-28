@@ -10,14 +10,11 @@ import 'package:test/test.dart';
 /// A line that must not compile ends with `// error: <text>`. Both tools have
 /// to report an error on that line, and one of the analyzer's messages must
 /// contain `<text>`, so a test also pins what the developer reads.
+///
+/// A line with `// warning: <text>` compiles, but the analyzer warns about it.
 Future<void> expectStaticErrors(String source) async {
-  final expected = <int, String>{};
-  for (final (index, line) in const LineSplitter().convert(source).indexed) {
-    final marker = line.indexOf('// error: ');
-    if (marker >= 0) {
-      expected[index + 1] = line.substring(marker + '// error: '.length).trim();
-    }
-  }
+  final expected = _marked(source, '// error: ');
+  final expectedWarnings = _marked(source, '// warning: ');
 
   final directory = Directory.systemTemp.createTempSync('trooper_static_');
   try {
@@ -29,7 +26,7 @@ Future<void> expectStaticErrors(String source) async {
 
     final analyzer = _analyze(file.path);
     final compiler = _compile(file.path);
-    final analyzerErrors = await analyzer;
+    final (errors: analyzerErrors, warnings: warnings) = await analyzer;
     final compilerErrors = await compiler;
 
     expect(
@@ -49,10 +46,20 @@ Future<void> expectStaticErrors(String source) async {
         reason: 'line $line',
       );
     }
+    for (final MapEntry(key: line, value: text) in expectedWarnings.entries) {
+      expect(warnings[line], anyElement(contains(text)), reason: 'line $line');
+    }
   } finally {
     directory.deleteSync(recursive: true);
   }
 }
+
+/// The text after [marker] on every line that has one.
+Map<int, String> _marked(String source, String marker) => {
+  for (final (index, line) in const LineSplitter().convert(source).indexed)
+    if (line.indexOf(marker) case final start when start >= 0)
+      index + 1: line.substring(start + marker.length).trim(),
+};
 
 String _absoluteConfig(Uri packageConfig) {
   final json =
@@ -67,23 +74,30 @@ String _absoluteConfig(Uri packageConfig) {
   return jsonEncode(json);
 }
 
-/// The error messages of `dart analyze` per line.
-Future<Map<int, List<String>>> _analyze(String path) async {
+/// The messages of `dart analyze` per line.
+Future<({Map<int, List<String>> errors, Map<int, List<String>> warnings})>
+_analyze(String path) async {
   final result = await Process.run(Platform.resolvedExecutable, [
     'analyze',
     '--format=machine',
     path,
   ]);
   final errors = <int, List<String>>{};
+  final warnings = <int, List<String>>{};
   for (final line in const LineSplitter().convert('${result.stdout}')) {
     // SEVERITY|TYPE|CODE|FILE|LINE|COLUMN|LENGTH|MESSAGE
     final fields = line.split('|');
-    if (fields.length < 8 || fields.first != 'ERROR') continue;
-    errors
-        .putIfAbsent(int.parse(fields[4]), () => [])
+    if (fields.length < 8) continue;
+    final messages = switch (fields.first) {
+      'ERROR' => errors,
+      'WARNING' => warnings,
+      _ => null,
+    };
+    messages
+        ?.putIfAbsent(int.parse(fields[4]), () => [])
         .add(fields.skip(7).join('|'));
   }
-  return errors;
+  return (errors: errors, warnings: warnings);
 }
 
 /// The lines on which the compiler reports an error.

@@ -604,7 +604,7 @@ final class _Api {
   }
 }
 
-final class _Disk implements StorageBackend {
+final class _Disk extends StorageBackend {
   final data = <String, String>{};
   Completer<void>? holdReads;
   Completer<void>? holdWrites;

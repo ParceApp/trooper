@@ -509,7 +509,7 @@ class _Session extends TrooperController {
 }
 
 /// Holds back reads of storage keys that contain [slow].
-class _SlowKey extends GatedStorage {
+final class _SlowKey extends GatedStorage {
   _SlowKey({required this.slow});
   final String slow;
   final Completer<void> gate = Completer<void>();
@@ -523,7 +523,7 @@ class _SlowKey extends GatedStorage {
 }
 
 /// Finishes the first write last, like a file backend without a write lock.
-class _ReorderingStorage extends GatedStorage {
+final class _ReorderingStorage extends GatedStorage {
   @override
   Future<void> write(String key, String value) async {
     final delay = writes++ == 0 ? 30 : 1;

@@ -4640,10 +4640,22 @@
                 "isRequired": false,
                 "typeParameterNames": [],
                 "superTypeNames": [
-                    "Object",
-                    "StorageBackend"
+                    "StorageBackend",
+                    "Object"
                 ],
                 "executableDeclarations": [
+                    {
+                        "returnTypeName": "Future<void>",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/storage_backend.dart"
+                    },
                     {
                         "returnTypeName": "Future<String?>",
                         "name": "delete",
@@ -4700,6 +4712,28 @@
                                 "isRequired": true,
                                 "isNamed": false,
                                 "name": "key",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "String",
+                                "relativePath": "lib/src/storage/storage_backend.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/storage_backend.dart"
+                    },
+                    {
+                        "returnTypeName": "StorageBackend",
+                        "name": "scope",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "name",
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "String",
@@ -13938,6 +13972,18 @@
                 ],
                 "executableDeclarations": [
                     {
+                        "returnTypeName": "Future<void>",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/storage_backend.dart"
+                    },
+                    {
                         "returnTypeName": "Future<String?>",
                         "name": "delete",
                         "isDeprecated": false,
@@ -13993,6 +14039,28 @@
                                 "isRequired": true,
                                 "isNamed": false,
                                 "name": "key",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "String",
+                                "relativePath": "lib/src/storage/storage_backend.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/storage_backend.dart"
+                    },
+                    {
+                        "returnTypeName": "StorageBackend",
+                        "name": "scope",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "name",
                                 "isDeprecated": false,
                                 "isExperimental": false,
                                 "typeName": "String",
@@ -14319,56 +14387,6 @@
                     "trooper.dart"
                 ],
                 "relativePath": "lib/src/storage/storage_envelope.dart"
-            },
-            {
-                "name": "StorageScopes",
-                "isDeprecated": false,
-                "isExperimental": false,
-                "isSealed": false,
-                "isRequired": false,
-                "typeParameterNames": [],
-                "superTypeNames": [],
-                "executableDeclarations": [
-                    {
-                        "returnTypeName": "Future<void>",
-                        "name": "clear",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/storage/storage_scope.dart"
-                    },
-                    {
-                        "returnTypeName": "StorageBackend",
-                        "name": "scope",
-                        "isDeprecated": false,
-                        "isExperimental": false,
-                        "parameters": [
-                            {
-                                "isRequired": true,
-                                "isNamed": false,
-                                "name": "name",
-                                "isDeprecated": false,
-                                "isExperimental": false,
-                                "typeName": "String",
-                                "relativePath": "lib/src/storage/storage_scope.dart"
-                            }
-                        ],
-                        "typeParameterNames": [],
-                        "type": "method",
-                        "isStatic": false,
-                        "entryPoints": [],
-                        "relativePath": "lib/src/storage/storage_scope.dart"
-                    }
-                ],
-                "fieldDeclarations": [],
-                "entryPoints": [
-                    "trooper.dart"
-                ],
-                "relativePath": "lib/src/storage/storage_scope.dart"
             },
             {
                 "name": "StreamTrooper",

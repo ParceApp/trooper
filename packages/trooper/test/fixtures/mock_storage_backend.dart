@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:trooper/trooper.dart';
 
 /// In-memory mock implementation of [StorageBackend] with inspection and fault-injection hooks.
-class MockStorageBackend implements StorageBackend {
+base class MockStorageBackend extends StorageBackend {
   MockStorageBackend({
     this.readDelay,
     this.writeDelay,

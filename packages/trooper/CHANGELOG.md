@@ -81,7 +81,7 @@ least one minor release before they are removed in the next major release
   (`maxEntries`).
 * **`releaseUnwatchedKeys`** on keyed queries and streams drops the in-memory state of keys
   without listeners, while cache and storage are kept.
-* **`StorageBackend`**: interface for L2 persistence (`read`, `write`, `delete`,
+* **`StorageBackend`**: base class for L2 persistence (`read`, `write`, `delete`,
   `getAllKeys`), with `InMemoryStorageBackend` for tests.
 * **`persist:`** on every trooper stores its data across restarts:
   `persist: storage.json(User.fromJson)`. It bundles storage and conversion, so neither can be

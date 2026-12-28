@@ -14,7 +14,7 @@ final failingCodec = TrooperCodec.custom<String>(
   from: (serialized) => serialized,
 );
 
-class ThrowingStorageBackend extends DelegatingStorageBackend {
+final class ThrowingStorageBackend extends DelegatingStorageBackend {
   ThrowingStorageBackend({this.failWrite = false, this.failDelete = false});
 
   bool failWrite;

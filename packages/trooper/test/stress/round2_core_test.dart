@@ -703,13 +703,13 @@ StreamTrooper<int, ()> _chat({bool keepAlive = false}) => StreamTrooper(
 );
 
 /// Storage that can write but not delete, e.g. a full or read-only disk.
-class _LockedStorage extends GatedStorage {
+final class _LockedStorage extends GatedStorage {
   @override
   Future<String?> delete(String key) async => throw StateError('locked');
 }
 
 /// Storage with a random latency that runs its calls one after another.
-class _SlowStorage implements StorageBackend {
+final class _SlowStorage extends StorageBackend {
   _SlowStorage(this._random);
 
   final Random _random;

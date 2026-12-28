@@ -269,7 +269,7 @@ void _runMutations(int seed) => _simulate(seed, (async, random) {
 
 /// Storage with a random latency per call. Calls for one key keep their order,
 /// so every failure is one of the trooper and not of the backend.
-class _SlowStorage implements StorageBackend {
+final class _SlowStorage extends StorageBackend {
   _SlowStorage(this.random);
   final Random random;
   final Map<String, String> data = {};

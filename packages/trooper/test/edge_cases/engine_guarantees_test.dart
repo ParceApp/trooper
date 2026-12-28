@@ -7,7 +7,7 @@ import 'package:trooper/trooper.dart';
 const _codec = TrooperCodec.string;
 
 /// Storage whose reads wait for [gate], to run something while a read is open.
-class _GatedStorage implements StorageBackend {
+final class _GatedStorage extends StorageBackend {
   final InMemoryStorageBackend inner = InMemoryStorageBackend();
   Completer<void>? gate;
   int writes = 0;

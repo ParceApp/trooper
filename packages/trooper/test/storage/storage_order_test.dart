@@ -7,7 +7,7 @@ import 'package:trooper/trooper.dart';
 import '../fixtures/delegating_storage_backend.dart';
 
 /// Holds every write open until its gate in [gates] completes.
-class _GatedWrites extends DelegatingStorageBackend {
+final class _GatedWrites extends DelegatingStorageBackend {
   final List<Completer<void>> gates = [];
 
   @override
@@ -19,7 +19,7 @@ class _GatedWrites extends DelegatingStorageBackend {
   }
 }
 
-class _SyncThrowingWrites extends DelegatingStorageBackend {
+final class _SyncThrowingWrites extends DelegatingStorageBackend {
   @override
   Future<void> write(String key, String value) => throw StateError('disk');
 }

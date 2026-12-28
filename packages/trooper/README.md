@@ -659,7 +659,6 @@ Good to know:
 - `controller.clear()` deletes everything in one controller, whatever its scope.
 - Create the storage object once. Two objects over the same store do not know each other's
   troopers. This also applies to an [encrypting wrapper](#sensitive-data): clear both.
-- A storage class with its own method `clear()` hides this one. Name it differently.
 
 ### Choosing a storage
 
@@ -667,7 +666,7 @@ A `StorageBackend` is a small adapter for a key-value store. On Flutter, this on
 [`shared_preferences`](https://pub.dev/packages/shared_preferences):
 
 ```dart
-class PreferencesStorage implements StorageBackend {
+final class PreferencesStorage extends StorageBackend {
   final _preferences = SharedPreferencesAsync();
 
   @override
@@ -702,19 +701,17 @@ Trooper itself does **not** encrypt anything:
 - Storage keys have the layout `trooper:1:<namespace>:<parameter>[:<key>]`, built from
   `toString()` of parameter and entity key. Keys stay readable, because `invalidate()` and
   `clear()` find the entries of a namespace by this prefix. In a scope, `trooper@<scope>/`
-  comes first. Do not put secrets into the
-  parameters or entity keys of persisted queries.
+  comes first. Do not put secrets into the parameters or entity keys of persisted queries.
 - Release builds with `--obfuscate` rename the fields of named records in every build, so
   after an app update the entry of `(page: 3)` is no longer found and the data is fetched
   again. Give persisted queries of such apps a positional parameter: `(3,)`.
 
 For tokens, personal or health data, either leave out `persist:` or wrap your backend so
-values are encrypted at rest. `StorageBackend` is a small interface, so a decorator is
-enough:
+values are encrypted at rest. A `StorageBackend` is small, so a decorator is enough:
 
 ```dart
 /// Encrypts values (not keys) before they reach [inner].
-class EncryptedStorageBackend implements StorageBackend {
+final class EncryptedStorageBackend extends StorageBackend {
   EncryptedStorageBackend(
     this.inner, {
     required this.encrypt,
@@ -758,7 +755,7 @@ alternative for small values:
 ```dart
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
-class SecureStorageBackend implements StorageBackend {
+final class SecureStorageBackend extends StorageBackend {
   SecureStorageBackend([this._storage = const FlutterSecureStorage()]);
 
   final FlutterSecureStorage _storage;
@@ -785,8 +782,10 @@ class SecureStorageBackend implements StorageBackend {
 
 ### The `StorageBackend` contract
 
-`StorageBackend` has four methods: `read`, `write`, `delete` (which returns the removed
-value, or `null`) and `getAllKeys`.
+Your class extends `StorageBackend` and writes four methods: `read`, `write`, `delete` (which
+returns the removed value, or `null`) and `getAllKeys`. `scope()` and `clear()` come from
+Trooper. If your class has a `clear()` of its own, the editor warns about it: rename it, because
+it would replace the one that empties the troopers.
 
 - Every method may throw. Trooper reports the failure as a `PersistenceErrorEvent` and
   continues without L2; a failing backend never fails a read.
@@ -916,11 +915,11 @@ From 1.0 on, `trooper` follows semantic versioning:
 
 - Concrete troopers, configuration classes, `CacheStore` and the queues are `final`. New
   members can be added in minor releases.
-- `TrooperController` is meant to be extended, not implemented. New members can be added
-  in minor releases.
-- `StorageBackend`, `TrooperLogger`, `Accessor`, `KeyedAccessor`, `Invalidatable` and `Clearable` are
-  interfaces to implement. They stay unchanged within a major version; new capabilities
-  come as separate interfaces.
+- `TrooperController` and `StorageBackend` are meant to be extended, not implemented. New
+  members can be added in minor releases, but no new method that a storage has to write.
+- `TrooperLogger`, `Accessor`, `KeyedAccessor`, `Invalidatable` and `Clearable` are interfaces to
+  implement. They stay unchanged within a major version; new capabilities come as separate
+  interfaces.
 - `TrooperEvent` and `TrooperException` can gain subtypes in minor releases.
 - `trooper_bloc` re-exports `trooper` and always shares its major version.
 - Public symbols are removed only in a major release, after being marked `@Deprecated` for

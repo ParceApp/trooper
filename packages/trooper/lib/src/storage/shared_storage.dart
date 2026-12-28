@@ -184,7 +184,7 @@ final class _WeakMember<M extends Object> implements _Member {
 }
 
 /// The part of [_backend] whose keys start with [_prefix].
-final class _StorageScope implements StorageBackend {
+final class _StorageScope extends StorageBackend {
   _StorageScope(this._backend, this._prefix);
 
   final StorageBackend _backend;
