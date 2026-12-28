@@ -17,12 +17,12 @@ void main() {
       expect(config.retryPolicy, isNull);
     });
 
-    test('TrooperConfig.noCache disables caching and sets discard policy', () {
+    test('TrooperConfig.noCache disables caching but keeps visible data', () {
       const noCache = TrooperConfig.noCache();
 
       expect(noCache.timeToLive, Duration.zero);
       expect(noCache.hasCache, isFalse);
-      expect(noCache.stalePolicy, StalePolicy.discardStaleOnRefresh);
+      expect(noCache.stalePolicy, StalePolicy.keepStaleWhileRevalidate);
       expect(noCache.storage, isNull);
       expect(noCache.timeout, isNull);
       expect(noCache.retryPolicy, isNull);

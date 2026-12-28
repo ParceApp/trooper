@@ -71,7 +71,8 @@ least one minor release before they are removed in the next major release
   `cancel` (superseded callers receive a `TrooperCancelledException`) and `parallel`
   (requests run side by side; only the newest response reaches stream, cache and storage).
 * **`StalePolicy`**: `keepStaleWhileRevalidate` and `discardStaleOnRefresh`. The latter does
-  not show old data while loading or next to an error.
+  not show old data while loading or next to an error. `TrooperConfig.noCache()` stores nothing,
+  but keeps visible data on screen.
 * **`RetryPolicy`**: `none()`, `immediate()`, `linear()` and `exponential()` with `maxDelay`,
   `retryWhen` and `jitter` (default `0.5`, so failing clients do not retry in lockstep).
 
