@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/invalidatable.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/mutation_queue.dart';
@@ -37,7 +38,7 @@ import 'package:trooper/types/parameter.dart';
 /// ```
 final class TrooperMutation<T, P extends Parameter>
     with LifecycleAware
-    implements Invalidatable {
+    implements Invalidatable, Clearable {
   /// Creates a [TrooperMutation] with a standard action function.
   factory TrooperMutation({
     required String namespace,
@@ -124,6 +125,7 @@ final class TrooperMutation<T, P extends Parameter>
   }
 
   Future<T> _runQueued(P parameter, TrooperCancelToken? cancelToken) async {
+    final clears = _clears;
     var hasRun = false;
     final T result;
     try {
@@ -136,11 +138,11 @@ final class TrooperMutation<T, P extends Parameter>
         }
         cancelToken?.throwIfCancelled();
         hasRun = true;
-        return _run(parameter, cancelToken);
+        return _run(parameter, cancelToken, clears);
       });
     } catch (error, stackTrace) {
       if (!hasRun) {
-        _streamController.emitError(error, stackTrace: stackTrace);
+        _show(clears, DataError(error, stackTrace: stackTrace));
       }
       await _runSideEffect(
         () => sideEffects?.onError?.call(error, stackTrace, parameter),
@@ -152,9 +154,13 @@ final class TrooperMutation<T, P extends Parameter>
     return result;
   }
 
-  Future<T> _run(P parameter, TrooperCancelToken? cancelToken) async {
+  Future<T> _run(
+    P parameter,
+    TrooperCancelToken? cancelToken,
+    int clears,
+  ) async {
     final key = QueryKey(namespace, parameter);
-    _streamController.emitLoading();
+    _show(clears, DataLoading<T>());
     if (telemetry.hasListeners) telemetry.emit(RequestStartedEvent(key));
     await _runSideEffect(() => sideEffects?.onStarted?.call(parameter));
 
@@ -179,7 +185,7 @@ final class TrooperMutation<T, P extends Parameter>
       // apply its result, invalidate targets or report success.
       cancelToken?.throwIfCancelled();
 
-      _streamController.emitData(result);
+      _show(clears, DataLoaded(result));
       if (telemetry.hasListeners) {
         telemetry.emit(
           RequestCompletedEvent(
@@ -199,7 +205,7 @@ final class TrooperMutation<T, P extends Parameter>
       }
       return result;
     } catch (error, stackTrace) {
-      _streamController.emitError(error, stackTrace: stackTrace);
+      _show(clears, DataError(error, stackTrace: stackTrace));
       if (telemetry.hasListeners) {
         telemetry.emit(
           RequestErrorEvent(
@@ -215,6 +221,13 @@ final class TrooperMutation<T, P extends Parameter>
       removeListener?.call();
       _runningTokens.remove(actionToken);
     }
+  }
+
+  int _clears = 0;
+
+  /// Shows [state], unless [clear] was called since the mutation was.
+  void _show(int clears, StatefulData<T> state) {
+    if (clears == _clears) _streamController.emit(state);
   }
 
   /// Runs a callback whose failure must not change the outcome.
@@ -235,6 +248,17 @@ final class TrooperMutation<T, P extends Parameter>
   /// Invalidates this mutation by resetting its state back to [DataInitial].
   @override
   void invalidate() => reset();
+
+  /// Returns to [DataInitial] and hides the outcome of mutations that were
+  /// called before, e.g. on logout.
+  ///
+  /// They still end as usual for their callers, [invalidateOnSuccess] and the
+  /// side effects.
+  @override
+  void clear() {
+    _clears++;
+    reset();
+  }
 
   /// Resets mutation state to [DataInitial] on dependency changes.
   @override

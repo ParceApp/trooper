@@ -208,6 +208,11 @@ void main() {
 
       expect(shop.orders.currentData(), isNull);
       expect(disk.data, isEmpty, reason: 'the mutation waits for clear()');
+
+      await shop.orders.get(());
+      await logout(());
+      expect(disk.data, isEmpty, reason: 'it can run again');
+      expect(logout.currentState, isA<DataInitial<void>>());
     });
 
     test('never stores a value that is not shown', () async {

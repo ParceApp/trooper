@@ -18560,6 +18560,7 @@
                 "superTypeNames": [
                     "Object",
                     "Invalidatable",
+                    "Clearable",
                     "LifecycleAware"
                 ],
                 "executableDeclarations": [
@@ -18660,6 +18661,18 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/core/trooper_mutation.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "clear",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/storage/clearable.dart"
                     },
                     {
                         "returnTypeName": "FutureOr<void>",

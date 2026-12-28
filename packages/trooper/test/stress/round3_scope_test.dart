@@ -9,6 +9,20 @@ import 'package:trooper/trooper.dart';
 import 'stress_support.dart';
 
 void main() {
+  test('O-02 a mutation that ends after the logout shows nothing', () async {
+    final storage = GatedStorage();
+    final c = _Account(storage);
+    final running = c.save(());
+    await settle();
+    await storage.clear();
+    c.gate.complete();
+    await running.then<void>((_) {}, onError: (_) {});
+    await settle();
+    final state = c.save.currentState;
+    await c.dispose();
+    expect(state.dataOrNull, isNull);
+  });
+
   test('O-03 the result of a finished mutation is cleared', () async {
     final storage = GatedStorage();
     final c = _Account(storage)..gate.complete();
