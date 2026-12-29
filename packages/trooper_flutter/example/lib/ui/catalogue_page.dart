@@ -20,14 +20,7 @@ class CataloguePage extends StatelessWidget {
         title: const Text('Library'),
         actions: [
           _OnlineSwitch(api),
-          TrooperBuilder(
-            library.wishList.select((wishes) => wishes.length),
-            data: (context, count) => Badge.count(
-              count: count,
-              isLabelVisible: count > 0,
-              child: const Icon(Icons.favorite_outline),
-            ),
-          ),
+          const _WishCount(),
           IconButton(
             tooltip: 'Search',
             icon: const Icon(Icons.search),
@@ -56,6 +49,22 @@ class CataloguePage extends StatelessWidget {
       // #endregion
     );
   }
+}
+
+class _WishCount extends StatelessWidget {
+  const _WishCount();
+
+  @override
+  // #region of
+  Widget build(BuildContext context) => TrooperBuilder.of(
+    (LibraryController c) => c.wishList.select((wishes) => wishes.length),
+    data: (context, count) => Badge.count(
+      count: count,
+      isLabelVisible: count > 0,
+      child: const Icon(Icons.favorite_outline),
+    ),
+  );
+  // #endregion
 }
 
 class _OnlineSwitch extends StatefulWidget {

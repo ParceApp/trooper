@@ -1,9 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:trooper/trooper.dart';
-import 'package:trooper_flutter/src/source/previous_data.dart';
-import 'package:trooper_flutter/src/source/snapshot.dart';
-import 'package:trooper_flutter/src/source/source_watcher.dart';
-import 'package:trooper_flutter/src/widgets/fallback_views.dart';
+import 'package:trooper_flutter/src/scope/trooper_scope.dart';
+import 'package:trooper_flutter/src/widgets/source_builder.dart';
 import 'package:trooper_flutter/src/widgets/trooper_defaults.dart';
 
 /// Shows the data of a query, a stream or any other [Accessor].
@@ -33,18 +31,72 @@ import 'package:trooper_flutter/src/widgets/trooper_defaults.dart';
 ///
 /// Passing `c.search` without its parameter does not compile.
 ///
+/// Like `BlocBuilder`, [TrooperBuilder.of] finds the controller on its own:
+///
+/// ```dart
+/// TrooperBuilder.of(
+///   (ArticleController c) => c.feed,
+///   data: (context, feed) => FeedList(feed),
+/// )
+/// ```
+///
 /// The widget rebuilds when what it shows changes. A refresh that returns
 /// equal data causes no rebuild, so give your models a `==`.
-class TrooperBuilder<T> extends StatefulWidget {
+///
+/// Dart infers both types. [T] is the type of the data. [C] is the type of the
+/// controller and matters only for [TrooperBuilder.of] and
+/// [TrooperBuilder.stateOf].
+class TrooperBuilder<C extends TrooperController, T> extends StatelessWidget {
   /// Shows [data], or a loading or error widget as long as there is none.
   const TrooperBuilder(
-    this.source, {
+    Accessor<T, ()> this.source, {
     required Widget Function(BuildContext context, T data) this.data,
     this.loading,
     this.error,
     this.switching,
     super.key,
-  }) : _builder = null;
+  }) : _sourceOf = null,
+       controller = null,
+       _builder = null;
+
+  /// Takes the controller from the closest [TrooperScope] above, or
+  /// [controller] if you pass one.
+  ///
+  /// [source] chooses what to show of it. Name the type of the controller
+  /// there, the type of the data follows from it. If you forget it, the editor
+  /// reports that `c` can be `null`.
+  ///
+  /// ```dart
+  /// TrooperBuilder.of(
+  ///   (ArticleController c) => c.feed,
+  ///   data: (context, feed) => FeedList(feed),
+  /// )
+  /// ```
+  ///
+  /// With a [controller] of your own, `c` needs no type:
+  ///
+  /// ```dart
+  /// TrooperBuilder.of(
+  ///   (c) => c.feed,
+  ///   controller: articles,
+  ///   data: (context, feed) => FeedList(feed),
+  /// )
+  /// ```
+  ///
+  /// [source] runs in every build, so it only names a source and creates
+  /// nothing. Throws a [FlutterError] that explains the fix if there is neither
+  /// a scope above nor a [controller].
+  const TrooperBuilder.of(
+    Accessor<T, ()> Function(C controller) source, {
+    required Widget Function(BuildContext context, T data) this.data,
+    this.controller,
+    this.loading,
+    this.error,
+    this.switching,
+    super.key,
+  }) : _sourceOf = source,
+       source = null,
+       _builder = null;
 
   /// Gives you the complete state, for screens that show more than the data.
   ///
@@ -64,19 +116,45 @@ class TrooperBuilder<T> extends StatefulWidget {
   /// reload is [DataRefreshing], and a failed refresh is a [DataError] with
   /// `staleData`. Match that case first, as above.
   const TrooperBuilder.state(
-    this.source, {
+    Accessor<T, ()> this.source, {
     required Widget Function(BuildContext context, StatefulData<T> state)
     this._builder,
     this.switching,
     super.key,
-  }) : data = null,
+  }) : _sourceOf = null,
+       controller = null,
+       data = null,
        loading = null,
        error = null;
 
-  /// What to show.
-  final Accessor<T, ()> source;
+  /// Gives you the complete state like [TrooperBuilder.state], and finds the
+  /// controller like [TrooperBuilder.of].
+  const TrooperBuilder.stateOf(
+    Accessor<T, ()> Function(C controller) source, {
+    required Widget Function(BuildContext context, StatefulData<T> state)
+    this._builder,
+    this.controller,
+    this.switching,
+    super.key,
+  }) : _sourceOf = source,
+       source = null,
+       data = null,
+       loading = null,
+       error = null;
 
-  /// Builds the data; `null` for [TrooperBuilder.state].
+  /// What to show; `null` for [TrooperBuilder.of] and [TrooperBuilder.stateOf].
+  final Accessor<T, ()>? source;
+
+  final Accessor<T, ()> Function(C controller)? _sourceOf;
+
+  /// The controller for [TrooperBuilder.of] and [TrooperBuilder.stateOf], or
+  /// `null` to use the one from the [TrooperScope].
+  ///
+  /// Whoever created it also disposes it.
+  final C? controller;
+
+  /// Builds the data; `null` for [TrooperBuilder.state] and
+  /// [TrooperBuilder.stateOf].
   final Widget Function(BuildContext context, T data)? data;
 
   /// Replaces [TrooperDefaults.loading] here.
@@ -90,8 +168,8 @@ class TrooperBuilder<T> extends StatefulWidget {
   /// [data], it returns a sliver if this widget is among slivers.
   final TrooperErrorBuilder? error;
 
-  /// What to show when [source] changes to another key or parameter, until the
-  /// new one has loaded.
+  /// What to show when the source changes to another key or parameter, until
+  /// the new one has loaded.
   ///
   /// Gets the data that was on the screen before. Without this, the builder
   /// shows the loading widget, as for the first load.
@@ -112,80 +190,12 @@ class TrooperBuilder<T> extends StatefulWidget {
   final Widget Function(BuildContext context, StatefulData<T> state)? _builder;
 
   @override
-  State<TrooperBuilder<T>> createState() => _TrooperBuilderState<T>();
-}
-
-class _TrooperBuilderState<T> extends State<TrooperBuilder<T>>
-    with SourceWatcher<T, TrooperBuilder<T>> {
-  @override
-  Accessor<T, ()> get source => widget.source;
-
-  /// What the widget showed before its source changed, until the new source
-  /// has an answer.
-  PreviousData<T>? _previous;
-
-  @override
-  void onSourceChanged(Accessor<T, ()> old, Snapshot<T> previous) {
-    if (snapshot.state is! DataInitial && snapshot.state is! DataLoading ||
-        widget.switching == null) {
-      _forgetPrevious();
-    } else if (previous.value case (final data,)) {
-      _previous = PreviousData(
-        data,
-        old,
-        onGone: () {
-          if (mounted) setState(_forgetPrevious);
-        },
-      );
-    }
-  }
-
-  void _forgetPrevious() {
-    _previous?.dispose();
-    _previous = null;
-  }
-
-  @override
-  void dispose() {
-    _forgetPrevious();
-    super.dispose();
-  }
-
-  @override
-  void onSnapshot(Snapshot<T> previous) {
-    final isAnswered = _previous != null && snapshot.state is! DataLoading;
-    if (isAnswered) _forgetPrevious();
-    if (isAnswered || _looksDifferent(previous, snapshot)) setState(() {});
-    if (widget._builder != null || snapshot.value == null) return;
-    for (final failure in snapshot.failuresSince(previous)) {
-      if (!mounted) return;
-      ResolvedDefaults.read(
-        context,
-      )?.onRefreshError?.call(context, failure, retry);
-    }
-  }
-
-  bool _looksDifferent(Snapshot<T> a, Snapshot<T> b) => widget._builder != null
-      ? a.state != b.state
-      : a.value != b.value ||
-            b.value == null && a.state.errorOrNull != b.state.errorOrNull;
-
-  @override
-  Widget build(BuildContext context) {
-    final Snapshot(:state, :value) = snapshot;
-    if ((_previous, widget.switching) case (
-      final previous?,
-      final switching?,
-    )) {
-      return switching(context, previous.data);
-    }
-    if (widget._builder case final builder?) return builder(context, state);
-    if (value != null) return widget.data!(context, value.$1);
-    return switch (state) {
-      DataError(:final error) =>
-        widget.error?.call(context, error, retry) ??
-            DefaultErrorView(error, retry: retry),
-      _ => widget.loading?.call(context) ?? const DefaultLoadingView(),
-    };
-  }
+  Widget build(BuildContext context) => SourceBuilder(
+    source ?? _sourceOf!(controller ?? context.trooper<C>()),
+    data: data,
+    builder: _builder,
+    loading: loading,
+    error: error,
+    switching: switching,
+  );
 }

@@ -12,6 +12,8 @@ First release. Requires `trooper: ^1.0.0`.
   shown once stays visible during reloads and failures, unless the source discards old data
   (`StalePolicy.discardStaleOnRefresh`). `switching` decides what to show while another key
   or parameter loads. `TrooperBuilder.state` passes the complete `StatefulData`.
+  `TrooperBuilder.of` and `.stateOf` take the controller from the scope above, or from their
+  `controller` argument, like `BlocBuilder` does with a bloc.
 * **`TrooperDefaults`**: loading view, error view and the reaction to a failed refresh,
   declared once for the app.
 * **`TrooperScope`**, **`MultiTrooperScope`** and **`context.trooper()`**: create, provide

@@ -262,10 +262,11 @@
                 "isSealed": false,
                 "isRequired": false,
                 "typeParameterNames": [
+                    "C",
                     "T"
                 ],
                 "superTypeNames": [
-                    "StatefulWidget",
+                    "StatelessWidget",
                     "Widget",
                     "DiagnosticableTree",
                     "Object",
@@ -273,7 +274,7 @@
                 ],
                 "executableDeclarations": [
                     {
-                        "returnTypeName": "TrooperBuilder<T>",
+                        "returnTypeName": "TrooperBuilder<C, T>",
                         "name": "new",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -340,7 +341,83 @@
                         "relativePath": "lib/src/widgets/trooper_builder.dart"
                     },
                     {
-                        "returnTypeName": "TrooperBuilder<T>",
+                        "returnTypeName": "TrooperBuilder<C, T>",
+                        "name": "of",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, ()> Function(C)",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": true,
+                                "name": "data",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Widget Function(BuildContext, T)",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "controller",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "C?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "loading",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Widget Function(BuildContext)?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "error",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Widget Function(BuildContext, Object, void Function())?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "switching",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Widget Function(BuildContext, T)?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "key",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Key?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "constructor",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/widgets/trooper_builder.dart"
+                    },
+                    {
+                        "returnTypeName": "TrooperBuilder<C, T>",
                         "name": "state",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -387,9 +464,78 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/widgets/trooper_builder.dart"
+                    },
+                    {
+                        "returnTypeName": "TrooperBuilder<C, T>",
+                        "name": "stateOf",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, ()> Function(C)",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": true,
+                                "name": "builder",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Widget Function(BuildContext, StatefulData<T>)",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "controller",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "C?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "switching",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Widget Function(BuildContext, T)?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            },
+                            {
+                                "isRequired": false,
+                                "isNamed": true,
+                                "name": "key",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Key?",
+                                "relativePath": "lib/src/widgets/trooper_builder.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "constructor",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/widgets/trooper_builder.dart"
                     }
                 ],
                 "fieldDeclarations": [
+                    {
+                        "typeName": "C?",
+                        "name": "controller",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/widgets/trooper_builder.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
                     {
                         "typeName": "Widget Function(BuildContext, T)?",
                         "name": "data",
@@ -424,7 +570,7 @@
                         "isWriteable": false
                     },
                     {
-                        "typeName": "Accessor<T, ()>",
+                        "typeName": "Accessor<T, ()>?",
                         "name": "source",
                         "isDeprecated": false,
                         "isExperimental": false,

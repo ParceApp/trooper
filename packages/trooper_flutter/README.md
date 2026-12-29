@@ -185,6 +185,28 @@ search field or a language, and a new value replaces the old one. So if two of t
 the screen at the same time, use `keyedQuery` and a key. In debug mode you get an error with
 this advice if two widgets ask one query for different parameters.
 
+### Without looking up the controller
+
+A widget that shows just one thing does not need the line with `context.trooper`.
+`TrooperBuilder.of` takes the controller from the scope above, as `BlocBuilder` does with a
+bloc. Name its type and what you want of it:
+
+<!-- snippet: packages/trooper_flutter/example/lib/ui/catalogue_page.dart#of -->
+```dart
+Widget build(BuildContext context) => TrooperBuilder.of(
+  (LibraryController c) => c.wishList.select((wishes) => wishes.length),
+  data: (context, count) => Badge.count(
+    count: count,
+    isLabelVisible: count > 0,
+    child: const Icon(Icons.favorite_outline),
+  ),
+);
+```
+
+If you forget the type, the editor says that `c` can be `null`. To use another controller,
+pass it: `controller: library`. Then `c` needs no type. For the complete state (see below)
+there is `TrooperBuilder.stateOf`.
+
 ### Loading and errors, once for the whole app
 
 <!-- snippet: packages/trooper_flutter/example/lib/main.dart#defaults -->
@@ -375,7 +397,7 @@ Widget build(BuildContext context) => TrooperListener(
 | Several of them | `MultiTrooperScope(create: [...], child: ...)` |
 | A controller for one page | `TrooperScope.builder(create: ..., builder: ...)` |
 | To hand a page's controller to a new route | `TrooperScope.value(controller, child: ...)` |
-| To find it below | `context.trooper<LibraryController>()` |
+| To find it below | `context.trooper<LibraryController>()`, or directly `TrooperBuilder.of` |
 
 `TrooperScope.builder` needs no lookup, so nothing can be missing at runtime:
 

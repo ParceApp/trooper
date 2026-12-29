@@ -60,13 +60,14 @@ void main() {
       late StateSetter rebuild;
 
       // One widget type, so a tile gets sources with other data types as well.
-      Widget show(Accessor<Object?, ()> source) => TrooperBuilder<Object?>(
-        source,
-        data: (_, data) => _Shown(source, 'data $data'),
-        loading: (_) => _Shown(source, 'loading'),
-        error: (_, error, _) => _Shown(source, 'error $error'),
-        switching: (_, previous) => _Shown(source, 'old $previous'),
-      );
+      Widget show(Accessor<Object?, ()> source) =>
+          TrooperBuilder<TrooperController, Object?>(
+            source,
+            data: (_, data) => _Shown(source, 'data $data'),
+            loading: (_) => _Shown(source, 'loading'),
+            error: (_, error, _) => _Shown(source, 'error $error'),
+            switching: (_, previous) => _Shown(source, 'old $previous'),
+          );
       Widget tile(StressController c, int kind) => switch (kind % 6) {
         0 => show(c.feed),
         1 => show(c.items[kind]),
