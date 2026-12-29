@@ -4,12 +4,15 @@ import 'package:trooper_bloc/src/sources/watched.dart';
 import 'package:trooper_bloc/testing.dart';
 
 void main() {
+  final owner = Object();
+
   group('WatchedHandle', () {
     test('initializes state synchronously from accessor.current()', () {
       final fake = FakeAccessor<String, ()>(initialData: 'hello');
-      final handle = WatchedHandle<String, ()>(
+      final handle = WatchedHandle<String>(
+        owner: owner,
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) {},
       );
 
@@ -25,9 +28,10 @@ void main() {
       () async {
         final fake = FakeAccessor<String, ()>(initialData: 'v1');
         var updateCalls = 0;
-        final handle = WatchedHandle<String, ()>(
+        final handle = WatchedHandle<String>(
+          owner: owner,
           accessor: fake,
-          initialParameter: const (),
+          open: fake.watch,
           onUpdate: (_) => updateCalls++,
         );
         handle.attach();
@@ -42,50 +46,44 @@ void main() {
       },
     );
 
-    test(
-      'snapshot locking freezes state while liveState continues to update',
-      () async {
-        final fake = FakeAccessor<String, ()>(initialData: 'initial');
-        final handle = WatchedHandle<String, ()>(
-          accessor: fake,
-          initialParameter: const (),
-          onUpdate: (_) {},
-        );
-        handle.attach();
+    test('a snapshot freezes state while liveState keeps updating', () async {
+      final fake = FakeAccessor<String, ()>(initialData: 'initial');
+      final handle = WatchedHandle<String>(
+        owner: owner,
+        accessor: fake,
+        open: fake.watch,
+        onUpdate: (_) {},
+      )..attach();
+      final snapshot = SourceSnapshot(
+        [handle],
+        owner: owner,
+        isCurrent: () => true,
+      );
 
-        expect(handle.state.dataOrNull, 'initial');
-        expect(handle.liveState.dataOrNull, 'initial');
-
-        // Lock snapshot
-        handle.lockSnapshot();
-
-        // Emit new background data to fake accessor
-        fake.emitData('background_update');
+      await snapshot.run(() async {
+        fake.emitData('update');
         await pumpEventQueue();
+        expect(handle.dataOrNull, 'initial');
+        expect(handle.liveState.dataOrNull, 'update');
 
-        // handle.state remains locked to 'initial'
-        expect(handle.state.dataOrNull, 'initial');
-        // liveState reflects background emission
-        expect(handle.liveState.dataOrNull, 'background_update');
-
-        // Unlock snapshot
-        handle.unlockSnapshot();
-        expect(handle.state.dataOrNull, 'background_update');
-      },
-    );
+        snapshot.release();
+        expect(handle.dataOrNull, 'update');
+      });
+    });
 
     test(
       'passively listens to parameterized accessor and receives background updates',
       () async {
-        final fake = FakeAccessor<String, ({int id})>();
+        final fake = FakeAccessor<String, ({String language})>();
         var updateCalls = 0;
-        final handle = WatchedHandle<String, ({int id})>(
+        final handle = WatchedHandle<String>(
+          owner: owner,
           accessor: fake,
+          open: fake.watch,
           onUpdate: (_) => updateCalls++,
         );
         handle.attach();
 
-        expect(handle.parameter, isNull);
         expect(handle.state, isA<DataInitial<String>>());
 
         fake.emitData('item-2');
@@ -95,12 +93,13 @@ void main() {
       },
     );
 
-    test('pause and resume lifecycle buffers stream events', () async {
+    test('resume delivers the update missed while paused', () async {
       final fake = FakeAccessor<int, ()>(initialData: 10);
       var updateCalls = 0;
-      final handle = WatchedHandle<int, ()>(
+      final handle = WatchedHandle<int>(
+        owner: owner,
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) => updateCalls++,
       );
       handle.attach();
@@ -113,7 +112,6 @@ void main() {
 
       handle.resume();
       await pumpEventQueue();
-      // Resume delivers pending transition
       expect(handle.dataOrNull, 20);
       expect(updateCalls, 1);
     });
@@ -121,14 +119,15 @@ void main() {
     test('disposal cancels subscription and ignores further updates', () async {
       final fake = FakeAccessor<String, ()>(initialData: 'init');
       var updateCalls = 0;
-      final handle = WatchedHandle<String, ()>(
+      final handle = WatchedHandle<String>(
+        owner: owner,
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) => updateCalls++,
       );
       handle.attach();
 
-      await handle.dispose();
+      handle.dispose();
       fake.emitData('after-dispose');
       await pumpEventQueue();
 
@@ -138,9 +137,10 @@ void main() {
     test('exposes backing accessor and handles stream errors', () async {
       final fake = FakeAccessor<String, ()>(initialData: 'initial');
       var updateCalls = 0;
-      final handle = WatchedHandle<String, ()>(
+      final handle = WatchedHandle<String>(
+        owner: owner,
         accessor: fake,
-        initialParameter: const (),
+        open: fake.watch,
         onUpdate: (_) => updateCalls++,
       );
       handle.attach();
@@ -161,7 +161,7 @@ void main() {
       expect((handle.state as DataError<String>).error, 'raw-stream-error');
       expect(updateCalls, 2);
 
-      await handle.dispose();
+      handle.dispose();
     });
   });
 }

@@ -54,41 +54,31 @@ class _TlocEffectListenerState<B extends Effects<F>, F>
   B? _resolvedBloc;
 
   @override
-  void initState() {
-    super.initState();
-    _resolvedBloc = widget.bloc;
-  }
-
-  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final bloc = widget.bloc ?? context.read<B>();
-    if (!identical(bloc, _resolvedBloc)) {
-      _resolvedBloc = bloc;
-      _subscribe();
-    } else if (_subscription == null) {
-      _subscribe();
-    }
+    _subscribe();
   }
 
   @override
   void didUpdateWidget(TlocEffectListener<B, F> oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.bloc, oldWidget.bloc)) {
-      _resolvedBloc = widget.bloc ?? context.read<B>();
-      _subscribe();
-    }
+    _subscribe();
   }
 
+  /// Listens to the current bloc, unless that already happens.
   void _subscribe() {
+    final bloc = widget.bloc ?? context.read<B>();
+    if (identical(bloc, _resolvedBloc)) return;
+    _resolvedBloc = bloc;
     _subscription?.cancel();
-    _subscription = _resolvedBloc?.effects.listen((effect) {
-      if (mounted) {
-        if (widget.listenWhen == null || widget.listenWhen!(effect)) {
-          widget.onEffect(context, effect);
-        }
-      }
-    });
+    _subscription = bloc.effects.listen(_onEffect);
+  }
+
+  void _onEffect(F effect) {
+    if (!mounted) return;
+    if (widget.listenWhen?.call(effect) ?? true) {
+      widget.onEffect(context, effect);
+    }
   }
 
   @override
@@ -99,5 +89,11 @@ class _TlocEffectListenerState<B extends Effects<F>, F>
   }
 
   @override
-  Widget build(BuildContext context) => widget.child;
+  Widget build(BuildContext context) {
+    if (widget.bloc == null) {
+      // Rebuilds, and thereby resubscribes, when the provided bloc is replaced.
+      context.select<B, bool>((bloc) => identical(bloc, _resolvedBloc));
+    }
+    return widget.child;
+  }
 }

@@ -34,7 +34,7 @@ class FeedTloc extends Tloc<FeedEvent, FeedState> {
   late final Watched<LoadMoreData<FeedPage, int>> pages;
 
   @override
-  List<Watched<Object?>> get sources => [pages = watch(feed, eager: true)];
+  List<Watched<Object?>> get sources => [pages = watch(feed)];
 
   @override
   FutureOr<MatchResult> matchSources(Emit<FeedState> emit) {

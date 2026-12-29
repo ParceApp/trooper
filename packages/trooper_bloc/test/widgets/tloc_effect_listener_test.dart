@@ -47,6 +47,7 @@ void main() {
       tester,
     ) async {
       final bloc = WidgetTestTloc();
+      addTearDown(bloc.close);
       final captured = <String>[];
 
       await tester.pumpWidget(
@@ -75,14 +76,13 @@ void main() {
       await tester.pump();
 
       expect(captured, ['Toast Message 1', 'Toast Message 2']);
-
-      await bloc.close();
     });
 
     testWidgets(
       'resolves bloc from context.read when bloc parameter is omitted',
       (tester) async {
         final bloc = WidgetTestTloc();
+        addTearDown(bloc.close);
         final captured = <String>[];
 
         await tester.pumpWidget(
@@ -107,13 +107,12 @@ void main() {
         await tester.pump();
 
         expect(captured, ['Context resolved!']);
-
-        await bloc.close();
       },
     );
 
     testWidgets('filters effects when listenWhen is provided', (tester) async {
       final bloc = WidgetTestTloc();
+      addTearDown(bloc.close);
       final captured = <String>[];
 
       await tester.pumpWidget(
@@ -139,15 +138,15 @@ void main() {
       bloc.triggerEffect('Allow this');
       await tester.pump();
       expect(captured, ['Allow this']);
-
-      await bloc.close();
     });
 
     testWidgets('resubscribes when widget.bloc instance changes', (
       tester,
     ) async {
       final bloc1 = WidgetTestTloc();
+      addTearDown(bloc1.close);
       final bloc2 = WidgetTestTloc();
+      addTearDown(bloc2.close);
       final captured = <String>[];
 
       await tester.pumpWidget(
@@ -186,9 +185,51 @@ void main() {
       bloc2.triggerEffect('from bloc2');
       await tester.pump();
       expect(captured, ['from bloc1', 'from bloc2']);
+    });
 
-      await bloc1.close();
-      await bloc2.close();
+    testWidgets('resubscribes when BlocProvider provides another bloc', (
+      tester,
+    ) async {
+      final bloc1 = WidgetTestTloc();
+      addTearDown(bloc1.close);
+      final bloc2 = WidgetTestTloc();
+      addTearDown(bloc2.close);
+      final captured = <String>[];
+      final listener = TlocEffectListener<WidgetTestTloc, WidgetEffect>(
+        onEffect: (context, effect) =>
+            captured.add((effect as ShowSnackBarEffect).text),
+        child: const SizedBox(),
+      );
+
+      await tester.pumpWidget(
+        BlocProvider.value(value: bloc1, child: listener),
+      );
+      await tester.pumpWidget(
+        BlocProvider.value(value: bloc2, child: listener),
+      );
+
+      bloc1.triggerEffect('from bloc1');
+      bloc2.triggerEffect('from bloc2');
+      await tester.pump();
+      expect(captured, ['from bloc2']);
+    });
+
+    testWidgets('stops listening when it is removed', (tester) async {
+      final bloc = WidgetTestTloc();
+      addTearDown(bloc.close);
+      final captured = <WidgetEffect>[];
+      await tester.pumpWidget(
+        TlocEffectListener<WidgetTestTloc, WidgetEffect>(
+          bloc: bloc,
+          onEffect: (context, effect) => captured.add(effect),
+          child: const SizedBox(),
+        ),
+      );
+      await tester.pumpWidget(const SizedBox());
+
+      bloc.triggerEffect('late');
+      await tester.pump();
+      expect(captured, isEmpty);
     });
   });
 }

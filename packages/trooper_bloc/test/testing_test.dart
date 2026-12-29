@@ -49,9 +49,11 @@ void main() {
       fake.emitRefreshing('data', progress: 0.8);
       await pumpEventQueue();
 
-      expect(states.length, 2);
-      expect(states[0].isLoading, isTrue);
-      expect(states[1].isRefreshing, isTrue);
+      expect(states, [
+        const DataInitial<String>(),
+        const DataLoading<String>(progress: 0.5),
+        const DataRefreshing<String>('data', progress: 0.8),
+      ]);
 
       await sub.cancel();
       await fake.close();

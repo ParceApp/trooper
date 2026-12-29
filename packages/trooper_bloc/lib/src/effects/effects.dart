@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:meta/meta.dart';
+import 'package:trooper_bloc/src/sources/watched.dart';
 
 /// Mixin adding one-off presentation effect capabilities (snackbars, dialogs, navigation)
-/// to a `Tloc` or `Tubit`.
+/// to a `Tloc`, `Tubit` or any other BLoC or Cubit.
 ///
 /// Eliminates the need for external presentation packages or boilerplate `NoActions` types.
 ///
@@ -25,37 +26,34 @@ import 'package:meta/meta.dart';
 ///   }
 /// }
 /// ```
-mixin Effects<F> {
-  StreamController<F>? _effectsController;
+///
+/// Closing the host also ends [effects].
+mixin Effects<F> on Closable {
+  late final StreamController<F> _effectsController =
+      StreamController<F>.broadcast();
 
   /// Reactive stream of one-off presentation effects.
-  Stream<F> get effects {
-    _effectsController ??= StreamController<F>.broadcast();
-    return _effectsController!.stream;
-  }
+  ///
+  /// This is a broadcast stream: an effect emitted while nobody listens is
+  /// dropped, so a snackbar never shows up late on another screen.
+  Stream<F> get effects => _effectsController.stream;
 
   /// Emits a one-off presentation [effect] to active listeners.
   ///
-  /// Ignored if the host component is already closed.
+  /// Ignored once the host component is closed, and in a run of `matchSources`
+  /// that newer data has already replaced.
   @protected
   void emitEffect(F effect) {
-    if (_isHostClosed) return;
-    _effectsController ??= StreamController<F>.broadcast();
-    _effectsController!.add(effect);
+    if (isClosed || SourceSnapshot.of(this)?.isCurrent() == false) return;
+    _effectsController.add(effect);
   }
 
-  bool get _isHostClosed {
-    final dynamic self = this;
-    if (self is BlocBase) {
-      return self.isClosed;
-    }
-    return false;
-  }
-
-  /// Closes the internal effects stream controller.
+  /// Closes the host and ends the [effects] stream.
+  @override
   @mustCallSuper
   Future<void> close() async {
-    await _effectsController?.close();
-    _effectsController = null;
+    // Not awaited: a paused listener would otherwise block closing.
+    unawaited(_effectsController.close());
+    await super.close();
   }
 }
