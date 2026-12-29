@@ -1,11 +1,9 @@
 # Trooper Monorepo
 
-[![pub package: trooper](https://img.shields.io/pub/v/trooper.svg)](https://pub.dev/packages/trooper)
-[![pub package: trooper_bloc](https://img.shields.io/pub/v/trooper_bloc.svg)](https://pub.dev/packages/trooper_bloc)
-[![Dart SDK](https://img.shields.io/badge/Dart-3.5%2B-blue.svg)](https://dart.dev)
-[![Flutter](https://img.shields.io/badge/Flutter-%3E%3D3.24-02569B.svg)](https://flutter.dev)
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
-[![style: very good analysis](https://img.shields.io/badge/style-very_good_analysis-B22C89.svg)](https://pub.dev/packages/very_good_analysis)
+[![CI](https://github.com/ParceApp/trooper/actions/workflows/ci.yml/badge.svg)](https://github.com/ParceApp/trooper/actions/workflows/ci.yml)
+[![Dart SDK](https://img.shields.io/badge/Dart-3.12%2B-blue.svg)](https://dart.dev)
+[![Flutter](https://img.shields.io/badge/Flutter-3.47%2B-02569B.svg)](https://flutter.dev)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 An architectural blueprint and high-performance reactive data-flow framework for Dart and Flutter. Trooper delivers deterministic multi-tier caching, zero-flicker Stale-While-Revalidate (SWR) background updates, request coalescing, push streams, commands, snapshot-locking, and first-class BLoC/Cubit state derivation.
 
@@ -48,15 +46,27 @@ An architectural blueprint and high-performance reactive data-flow framework for
 
 
 
+## Start here
+
+| You are | Read |
+| :--- | :--- |
+| New to Dart state management | [Getting started](docs/guide/getting-started.md) |
+| Comfortable with Flutter and BLoC | [Team architecture: API, data, state, UI](docs/guide/team-architecture.md) |
+| Building a large app | [Performance and freshness](docs/guide/performance-and-freshness.md) |
+
+Trooper gives a team one clear seam between each layer: the API layer talks to the server,
+a `TrooperController` decides what is cached and how fresh it is, a `Tubit` or `Tloc` turns
+data states into screen states, and widgets only render those.
+
 ## Workspace Packages
 
-This repository is organized as a unified Dart 3.5+ workspace:
+This repository is a Dart 3.12+ workspace:
 
-| Directory | Package | Description | Pub Status |
-|---|---|---|---|
-| [`packages/trooper`](file:///Users/hannes/Developer/trooper/packages/trooper) | [`trooper`](https://pub.dev/packages/trooper) | Core pure Dart engine: multi-tier caching (L1/L2), zero-flicker SWR, request coalescing, push streams, mutations, and controllers | [![pub package](https://img.shields.io/pub/v/trooper.svg)](https://pub.dev/packages/trooper) |
-| [`packages/trooper_bloc`](file:///Users/hannes/Developer/trooper/packages/trooper_bloc) | [`trooper_bloc`](https://pub.dev/packages/trooper_bloc) | High-performance Flutter BLoC and Cubit integration (`Tloc`, `Tubit`), snapshot-locking, microtask batching, and presentation effects. Re-exports 100% of `trooper` | [![pub package](https://img.shields.io/pub/v/trooper_bloc.svg)](https://pub.dev/packages/trooper_bloc) |
-| [`packages/trooper_flutter`](packages/trooper_flutter) | `trooper_flutter` | Flutter widgets that need no other state management package: `TrooperBuilder`, `TrooperScope`, mutations, endless lists, pause and resume with the app. Re-exports 100% of `trooper` | not published yet |
+| Directory | Package | Description |
+|---|---|---|
+| [`packages/trooper`](packages/trooper) | `trooper` | Core pure Dart engine: multi-tier caching (L1/L2), zero-flicker SWR, request coalescing, push streams, mutations, and controllers |
+| [`packages/trooper_bloc`](packages/trooper_bloc) | `trooper_bloc` | High-performance Flutter BLoC and Cubit integration (`Tloc`, `Tubit`), snapshot-locking, microtask batching, and presentation effects. Re-exports 100% of `trooper` |
+| [`packages/trooper_flutter`](packages/trooper_flutter) | `trooper_flutter` | Flutter widgets that need no other state management package: `TrooperBuilder`, `TrooperScope`, mutations, endless lists, pause and resume with the app. Re-exports 100% of `trooper` |
 
 
 
@@ -64,9 +74,9 @@ This repository is organized as a unified Dart 3.5+ workspace:
 
 Both packages bundle official AI Agent Skills compatible with the Dart Agent Skills ecosystem (`labs.dart.dev`):
 
-- **Core Data-Flow**: [`packages/trooper/skills/trooper-reactive-data-flow/SKILL.md`](file:///Users/hannes/Developer/trooper/packages/trooper/skills/trooper-reactive-data-flow/SKILL.md)
+- **Core Data-Flow**: [`packages/trooper/skills/trooper-reactive-data-flow/SKILL.md`](packages/trooper/skills/trooper-reactive-data-flow/SKILL.md)
   Guidance on queries, SWR, caches, push streams, mutations, parameters, and controllers.
-- **BLoC State Management**: [`packages/trooper_bloc/skills/trooper-bloc-state-management/SKILL.md`](file:///Users/hannes/Developer/trooper/packages/trooper_bloc/skills/trooper-bloc-state-management/SKILL.md)
+- **BLoC State Management**: [`packages/trooper_bloc/skills/trooper-bloc-state-management/SKILL.md`](packages/trooper_bloc/skills/trooper-bloc-state-management/SKILL.md)
   Guidance on `Tloc`, `Tubit`, `watch()`, `matchSources()`, snapshot-locking, presentation `Effects`, and unit testing with `FakeAccessor`.
 
 
@@ -88,6 +98,11 @@ Both packages bundle official AI Agent Skills compatible with the Dart Agent Ski
 
 
 ## Quickstart
+
+> Trooper is not on pub.dev yet. Until it is, use the git dependencies shown in
+> [Getting started](docs/guide/getting-started.md#1-add-the-package) (`trooper`) and
+> [Team architecture](docs/guide/team-architecture.md#install) (`trooper_bloc`) instead of
+> the version constraints below.
 
 ### Option A: Pure Dart / Backend / CLI (`trooper`)
 
@@ -203,12 +218,10 @@ class FeedTloc extends Tloc<FeedEvent, FeedState> {
   FeedTloc(this._controller) : super(const FeedLoadingState());
 
   final ArticleController _controller;
-  late final Watched<List<Article>> _feed;
+  late final _feed = watch(_controller.feed, eager: true);
 
   @override
-  List<Watched<Object?>> get sources => [
-    _feed = watch(_controller.feed, eager: true),
-  ];
+  List<Watched<Object?>> get sources => [_feed];
 
   @override
   FutureOr<MatchResult> matchSources(Emit<FeedState> emit) {
@@ -273,7 +286,7 @@ class FeedView extends StatelessWidget {
 
 ## Architecture at a Glance (visualized by AI 🙃)
 <p align="center">
-  <img src="doc/trooper_architecture_flow.gif" alt="Trooper Architecture Flow" width="880"/>
+  <img src="packages/trooper/doc/trooper_architecture_flow.gif" alt="Trooper Architecture Flow" width="880"/>
 </p>
 
 
@@ -298,7 +311,10 @@ dart test packages/trooper
 # 5. Run Flutter BLoC test suite (trooper_bloc)
 flutter test packages/trooper_bloc
 
-# 6. Run benchmarks
+# 6. Check that documented code matches the tested sources
+dart run tool/docs/check_snippets.dart
+
+# 7. Run benchmarks
 dart run packages/trooper/benchmark/trooper_benchmark.dart
 ```
 
@@ -306,15 +322,15 @@ dart run packages/trooper/benchmark/trooper_benchmark.dart
 
 ## Documentation Links
 
-- **Core Package**: [`packages/trooper/README.md`](file:///Users/hannes/Developer/trooper/packages/trooper/README.md)
-- **BLoC Integration**: [`packages/trooper_bloc/README.md`](file:///Users/hannes/Developer/trooper/packages/trooper_bloc/README.md)
-- **Agent Skill: Core Data-Flow**: [`packages/trooper/skills/trooper-reactive-data-flow/SKILL.md`](file:///Users/hannes/Developer/trooper/packages/trooper/skills/trooper-reactive-data-flow/SKILL.md)
-- **Agent Skill: BLoC Management**: [`packages/trooper_bloc/skills/trooper-bloc-state-management/SKILL.md`](file:///Users/hannes/Developer/trooper/packages/trooper_bloc/skills/trooper-bloc-state-management/SKILL.md)
+- **Core Package**: [`packages/trooper/README.md`](packages/trooper/README.md)
+- **BLoC Integration**: [`packages/trooper_bloc/README.md`](packages/trooper_bloc/README.md)
+- **Agent Skill: Core Data-Flow**: [`packages/trooper/skills/trooper-reactive-data-flow/SKILL.md`](packages/trooper/skills/trooper-reactive-data-flow/SKILL.md)
+- **Agent Skill: BLoC Management**: [`packages/trooper_bloc/skills/trooper-bloc-state-management/SKILL.md`](packages/trooper_bloc/skills/trooper-bloc-state-management/SKILL.md)
 - **Versioning & Deprecation**: [policy](#versioning--deprecation)
 - **Public API Baseline**: [`docs/api/README.md`](docs/api/README.md)
 - **Changelogs**:
-  - [`packages/trooper/CHANGELOG.md`](file:///Users/hannes/Developer/trooper/packages/trooper/CHANGELOG.md)
-  - [`packages/trooper_bloc/CHANGELOG.md`](file:///Users/hannes/Developer/trooper/packages/trooper_bloc/CHANGELOG.md)
+  - [`packages/trooper/CHANGELOG.md`](packages/trooper/CHANGELOG.md)
+  - [`packages/trooper_bloc/CHANGELOG.md`](packages/trooper_bloc/CHANGELOG.md)
 
 
 
@@ -373,12 +389,12 @@ allowed in a major release whose CHANGELOG lists the removal.
 We welcome contributions, bug reports, and pull requests!
 
 1. Fork the repository and create your feature branch.
-2. Ensure `dart analyze` passes with 0 issues.
-3. Ensure all tests pass (`dart test packages/trooper` and `flutter test packages/trooper_bloc`).
-4. Submit a Pull Request.
+2. Run the commands of the [developer workflow](#developer-workflow). CI runs the same
+   checks, on the oldest and newest supported Flutter version.
+3. Submit a Pull Request.
 
 
 
 ## License
 
-This project is licensed under the MIT License: see the [`LICENSE`](file:///Users/hannes/Developer/trooper/LICENSE) file for details.
+This project is licensed under the MIT License: see the [`LICENSE`](LICENSE) file for details.

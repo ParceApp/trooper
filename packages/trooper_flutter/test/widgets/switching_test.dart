@@ -328,7 +328,6 @@ class _StoredController extends TrooperController {
   late final search = query<String, ({String term})>(
     namespace: 'search',
     fetch: (p) => api('search ${p.term}'),
-    codec: TrooperCodec.string,
-    config: TrooperConfig(storage: InMemoryStorageBackend()),
+    persist: InMemoryStorageBackend().string,
   );
 }

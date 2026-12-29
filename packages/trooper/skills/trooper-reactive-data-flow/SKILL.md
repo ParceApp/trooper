@@ -5,7 +5,7 @@ description: Guides implementing data sources, multi-tier caching, SWR (Stale-Wh
 
 # Trooper Reactive Data-Flow Guide
 
-`trooper` is an architectural blueprint and reactive data-flow framework for Dart 3.5+ applications. It provides deterministic caching, zero-flicker Stale-While-Revalidate (SWR), request coalescing, and structured lifecycle management.
+`trooper` is an architectural blueprint and reactive data-flow framework for Dart 3.12+ applications. It provides deterministic caching, zero-flicker Stale-While-Revalidate (SWR), request coalescing, and structured lifecycle management.
 
 ## Contents
 - [Core Philosophy](#core-philosophy)

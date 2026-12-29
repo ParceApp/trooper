@@ -193,11 +193,8 @@ void main() {
       final search = QueryTrooper<String, ({String term})>(
         namespace: 'search',
         fetch: (p) => api('result of ${p.term}'),
-        codec: TrooperCodec.string,
-        config: TrooperConfig(
-          storage: storage,
-          retryPolicy: RetryPolicy.none(),
-        ),
+        persist: storage.string,
+        config: TrooperConfig(retryPolicy: RetryPolicy.none()),
       );
       await tester.show(
         TrooperBuilder(search.withParams((term: 'a')), data: text),
