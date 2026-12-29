@@ -1,0 +1,33 @@
+name: trooper_flutter
+description: "Flutter widgets for Trooper: provide controllers, show cached queries, streams and local state, run mutations, and keep data fresh with the app lifecycle."
+version: 0.1.0
+
+homepage: https://parceapp.de
+repository: https://github.com/ParceApp/trooper/tree/main/packages/trooper_flutter
+issue_tracker: https://github.com/ParceApp/trooper/issues
+
+topics:
+  - state-management
+  - caching
+  - reactive
+  - data-flow
+  - widget
+
+environment:
+  sdk: ^3.12.0
+  flutter: ">=3.24.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  trooper: ^1.0.0
+
+dev_dependencies:
+  flutter_bloc: ^9.1.1
+  flutter_test:
+    sdk: flutter
+  leak_tracker_flutter_testing: ^3.0.10
+  lints: ^6.1.0
+  trooper_bloc: ^1.0.0
