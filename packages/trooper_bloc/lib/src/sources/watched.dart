@@ -6,18 +6,17 @@ typedef WatchedUpdateCallback = void Function(Watched<dynamic> source);
 
 /// Strongly-typed reactive handle over a watched [Accessor].
 ///
-/// Created by calling `watch(accessor)` inside a `Tloc` or `Tubit`.
+/// Created by calling `watch(accessor)` or `observe(accessor)` inside a `Tloc` or `Tubit`.
 ///
-/// Exposes synchronous snapshot access via [state] for idiomatic Dart 3.5+ pattern matching:
+/// Exposes synchronous snapshot access via [state] for Dart pattern matching:
 /// ```dart
 /// late final user = watch(store.users[userId]);
 ///
 /// @override
-/// FutureOr<MatchResult> matchSources(Emit<ProfileState> emit) {
-///   switch (user.state) {
-///     case DataLoaded(:final data):
-///       emit(ProfileLoadedState(data));
-///       return .handled;
+/// MatchResult matchSources(Emit<ProfileState> emit) {
+///   if (user.state case DataLoaded(:final data)) {
+///     emit(ProfileLoaded(data));
+///     return .handled;
 ///   }
 ///   return .unhandled;
 /// }
@@ -45,44 +44,121 @@ abstract interface class Watched<T> {
   T? get dataOrNull;
 }
 
-/// Concrete implementation of [Watched] supporting snapshot-locking and lifecycle events.
-final class WatchedHandle<T, P extends Parameter> implements Watched<T> {
-  /// Creates a [WatchedHandle] bound to [accessor] with an optional [initialParameter].
+/// The source states one `matchSources` run sees.
+///
+/// Runs can overlap: a run that awaits something may still be suspended when
+/// newer data starts the next one. Each run therefore gets its own snapshot,
+/// found through the [Zone] its code runs in. Code outside of [run], such as
+/// event handlers, reads the live state.
+final class SourceSnapshot {
+  /// Freezes the current state of all [handles] for a run of [owner].
+  ///
+  /// [isCurrent] tells whether the run has not been replaced by a newer one.
+  SourceSnapshot(
+    Iterable<WatchedHandle<dynamic>> handles, {
+    required this.owner,
+    required this.isCurrent,
+  }) : _states = {for (final handle in handles) handle: handle._freeze()};
+
+  static final Object _zoneKey = Object();
+
+  /// The snapshot of the surrounding `matchSources` run, if [owner] runs it.
+  ///
+  /// Such a run can also call other blocs. Its snapshot must not affect them.
+  static SourceSnapshot? of(Object owner) {
+    final snapshot = Zone.current[_zoneKey] as SourceSnapshot?;
+    return snapshot != null &&
+            !snapshot._isReleased &&
+            identical(snapshot.owner, owner)
+        ? snapshot
+        : null;
+  }
+
+  /// The bloc or cubit whose `matchSources` runs.
+  final Object owner;
+
+  /// Whether the run has not been replaced by a newer one.
+  final bool Function() isCurrent;
+
+  final Map<WatchedHandle<dynamic>, StatefulData<dynamic>> _states;
+
+  /// The zone [run] was called in, without the zones of other snapshots. A
+  /// run started from within a run would otherwise keep all of them alive.
+  final Zone _outerZone =
+      (Zone.current[_zoneKey] as SourceSnapshot?)?._outerZone ?? Zone.current;
+
+  bool _isReleased = false;
+
+  /// Runs [body] so that every [Watched.state] it reads comes from here.
+  R run<R>(R Function() body) =>
+      _outerZone.fork(zoneValues: {_zoneKey: this}).run(body);
+
+  /// Unfreezes the states for callbacks that outlive the run.
+  void release() {
+    _isReleased = true;
+    _states.clear();
+  }
+
+  // A source that is used for the first time during the run is frozen then.
+  StatefulData<dynamic> _stateOf(WatchedHandle<dynamic> handle) =>
+      _states.putIfAbsent(handle, () => handle.liveState);
+}
+
+/// Concrete implementation of [Watched] supporting snapshots and lifecycle events.
+final class WatchedHandle<T> implements Watched<T> {
+  /// Creates a [WatchedHandle] over [accessor], subscribed with [open].
   WatchedHandle({
-    required Accessor<T, P> accessor,
+    required this.owner,
+    required this.accessor,
+    required this._open,
     required this._onUpdate,
-    this.initialParameter,
-    this.eager = false,
-  }) : _accessor = accessor,
-       _liveState = accessor.current();
+  });
 
-  final Accessor<T, P> _accessor;
+  /// The bloc or cubit that watches [accessor].
+  final Object owner;
 
-  /// The initial parameter passed when watching, or `null` if watched passively.
-  final P? initialParameter;
+  /// The underlying [Accessor] being watched.
+  final Accessor<T, Parameter> accessor;
 
-  /// Whether watching is eager (triggers initial fetch).
-  final bool eager;
+  final StatefulStream<T> Function() _open;
   final WatchedUpdateCallback _onUpdate;
 
   StreamSubscription<StatefulData<T>>? _subscription;
-  StatefulData<T> _liveState = const DataInitial();
-  StatefulData<T>? _snapshotState;
+
+  /// What the last derivation used or was told about.
+  StatefulData<T>? _knownState;
+
+  /// The state shown during a pause.
+  StatefulData<T>? _pausedState;
+
+  /// An error of the stream itself, which the accessor does not know about,
+  /// and the state of the accessor at that time. Applies until that changes or
+  /// the next event arrives.
+  ({DataError<T> error, StatefulData<T> during})? _streamError;
 
   bool _isDisposed = false;
-  bool _isPaused = false;
 
-  /// The underlying [Accessor] being watched.
-  Accessor<T, P> get accessor => _accessor;
-
-  /// The parameter passed when watching, or `null` if watched passively.
-  P? get parameter => initialParameter;
-
-  /// The authoritative live state of the underlying accessor.
-  StatefulData<T> get liveState => _liveState;
+  /// The latest state of the underlying accessor, or the state at the time of
+  /// [pause] while paused.
+  ///
+  /// Read from the accessor instead of remembered from the stream, whose
+  /// events arrive later: code that just changed the data sees the change, and
+  /// all sources show the same moment.
+  StatefulData<T> get liveState {
+    if (_pausedState case final paused?) return paused;
+    final state = accessor.current();
+    return switch (_streamError) {
+      (:final error, :final during) when during == state => error,
+      _ => state,
+    };
+  }
 
   @override
-  StatefulData<T> get state => _snapshotState ?? _liveState;
+  StatefulData<T> get state {
+    final snapshot = SourceSnapshot.of(owner);
+    if (snapshot == null) return liveState;
+    return snapshot._stateOf(this) as StatefulData<T>;
+  }
 
   @override
   bool get hasData => state.isLoaded;
@@ -96,71 +172,58 @@ final class WatchedHandle<T, P extends Parameter> implements Watched<T> {
   @override
   T? get dataOrNull => state.dataOrNull;
 
-  /// Freezes [state] to the current [liveState] for the duration of a `matchSources` run.
-  void lockSnapshot() {
-    _snapshotState = _liveState;
-  }
-
-  /// Releases the frozen snapshot lock, allowing [state] to reflect subsequent live updates.
-  void unlockSnapshot() {
-    _snapshotState = null;
-  }
-
   /// Begins listening to the underlying [Accessor].
   void attach() {
     if (_isDisposed || _subscription != null) return;
-    _subscribe();
-  }
-
-  void _subscribe() {
-    _subscription?.cancel();
-    _subscription = null;
-
-    final stream = _accessor.watch(
-      initialParameter: initialParameter,
-      eager: eager,
-    );
-    _liveState = _accessor.current();
-
+    final stream = _open();
+    _knownState = liveState;
     _subscription = stream.listen(
-      (data) {
-        _liveState = data;
-        if (!_isDisposed && !_isPaused) {
-          _onUpdate(this);
-        }
+      (_) {
+        _streamError = null;
+        _onEvent();
       },
       onError: (Object error, StackTrace stackTrace) {
-        _liveState = StatefulData<T>.error(error, stackTrace: stackTrace);
-        if (!_isDisposed && !_isPaused) {
-          _onUpdate(this);
-        }
+        _streamError = (
+          error: DataError<T>(
+            error,
+            stackTrace: stackTrace,
+            staleData: accessor.currentData(),
+          ),
+          during: accessor.current(),
+        );
+        _onEvent();
       },
     );
   }
 
-  /// Pauses event propagation from this handle.
-  void pause() {
-    _isPaused = true;
-    _subscription?.pause();
+  void _onEvent() {
+    if (_isDisposed || _pausedState != null) return;
+    // Several changes in a row arrive as one event each, but the first one
+    // already leads to a derivation with the latest state.
+    final state = liveState;
+    if (state == _knownState) return;
+    _knownState = state;
+    _onUpdate(this);
   }
 
-  /// Resumes event propagation and synchronizes state.
+  StatefulData<T> _freeze() => _knownState = liveState;
+
+  /// Keeps showing the current state and reports no updates.
+  void pause() => _pausedState ??= liveState;
+
+  /// Continues with the current state of the accessor.
   void resume() {
-    if (!_isPaused) return;
-    _isPaused = false;
-    _subscription?.resume();
-    final fresh = _accessor.current();
-    if (_liveState != fresh) {
-      _liveState = fresh;
-    }
+    if (_pausedState == null) return;
+    _pausedState = null;
+    _onEvent();
   }
 
-  /// Cancels stream subscriptions and marks this handle as disposed.
-  Future<void> dispose() async {
+  /// Cancels the stream subscription and marks this handle as disposed.
+  void dispose() {
     _isDisposed = true;
-    _snapshotState = null;
-    final sub = _subscription;
+    // Not awaited: the listener is gone as soon as cancel() was called, and
+    // waiting for the future never ends in the fake time of `testWidgets`.
+    unawaited(_subscription?.cancel());
     _subscription = null;
-    await sub?.cancel();
   }
 }

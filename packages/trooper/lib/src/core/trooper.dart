@@ -1,15 +1,19 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
-import 'package:trooper/src/storage/cache_store.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
+import 'package:trooper/src/core/eager_watch.dart';
+import 'package:trooper/src/core/expiry_timer.dart';
 import 'package:trooper/src/effects/trooper_side_effects.dart';
-import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
-import 'package:trooper/src/state/data_metadata.dart';
+import 'package:trooper/src/pagination/page_source.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/storage/cache_entry.dart';
+import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/clearable.dart';
+import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream_controller.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -26,7 +30,7 @@ import 'package:trooper/types/parameter.dart';
 /// - Configuration parameters through [config].
 abstract base class Trooper<T, P extends Parameter>
     with LifecycleAware, StorageAccess
-    implements Accessor<T, P> {
+    implements Accessor<T, P>, Clearable {
   /// Creates a [Trooper] with the specified [namespace] and dependencies.
   ///
   /// [config] can be set if a custom [TrooperConfig] is desired; otherwise, the global default ([TrooperConfig.defaultConfig]) is used.
@@ -48,7 +52,32 @@ abstract base class Trooper<T, P extends Parameter>
        telemetry = telemetry ?? TelemetryHub.global,
        streamController = StatefulStreamController<T>(
          initialState: initialState,
-       );
+       ) {
+    joinStorage(sharedCache: cache);
+    if (canExpire && (refetchLead != null || sideEffects?.onExpired != null)) {
+      final timer = _expiryTimer = ExpiryTimer(_TrooperExpiry(this));
+      streamController.onActivity = timer.update;
+    }
+  }
+
+  ExpiryTimer<T>? _expiryTimer;
+  bool _isPaused = false;
+
+  /// Whether the data has a time to live at all.
+  @internal
+  bool get canExpire => true;
+
+  /// How long before the end of its time to live watched data loads again.
+  @internal
+  Duration? get refetchLead => null;
+
+  /// Loads visible data again that is about to expire.
+  @internal
+  void refetchExpiring() {}
+
+  /// Hides visible data that has expired, if it is not wanted.
+  @internal
+  void hideExpired() {}
 
   final bool _ownsCache;
   final bool _ownsQueryQueue;
@@ -57,7 +86,7 @@ abstract base class Trooper<T, P extends Parameter>
   @override
   final String namespace;
 
-  /// Configuration defining TTL, stale policy, and persistence.
+  /// Configuration defining TTL, stale policy, conflicts, retries and timeout.
   @override
   final TrooperConfig config;
 
@@ -142,10 +171,13 @@ abstract base class Trooper<T, P extends Parameter>
   StatefulStream<T> watch({P? initialParameter, bool eager = false}) {
     ensureNotDisposed('watch');
     if (eager && initialParameter != null) {
-      final state = current();
-      if (state is DataInitial ||
-          isParamChanged(initialParameter) ||
-          (config.hasCache && cache.isStale(buildQueryKey(initialParameter)))) {
+      if (isParamChanged(initialParameter) ||
+          needsLoad(
+            current(),
+            isWatched: streamController.hasListeners,
+            config: config,
+            isStale: () => cache.isStale(buildQueryKey(initialParameter)),
+          )) {
         get(initialParameter).ignore();
       }
     }
@@ -158,41 +190,34 @@ abstract base class Trooper<T, P extends Parameter>
   @override
   T? currentData() => streamController.currentData;
 
-  /// Manually sets data in cache and emits [DataLoaded], returning the set [data].
-  ///
-  /// Useful internally for optimistic updates, cache seeding, or tests.
-  T set(T data, P parameter) {
-    ensureNotDisposed('set');
-    recordParam(parameter);
-    final key = buildQueryKey(parameter);
-
-    if (config.hasCache) {
-      cache.put(
-        key,
-        data,
-        timeToLive: config.timeToLive,
-        source: DataSource.local,
-      );
-    }
-    final entry = config.hasCache ? cache.getEntry<T>(key) : null;
-    streamController.emitData(data, metadata: entry?.metadata);
-
-    if (telemetry.hasListeners) {
-      telemetry.emit(DataSetEvent(key, source: DataSource.local));
-    }
-    runSideEffect(() => sideEffects?.onData?.call(data, parameter));
-
-    return data;
-  }
-
   @override
   void invalidate() {
+    if (!isDisposed) purge();
+  }
+
+  /// Deletes the cached and persisted data and what is shown, without loading
+  /// it again.
+  @override
+  void clear() {
     if (isDisposed) return;
+    streamController.notifyCleared();
+    purge();
+  }
+
+  /// Drops all cached and persisted data without loading it again.
+  ///
+  /// With [keepState] the visible state stays until a reload replaces it.
+  @internal
+  void purge({bool keepState = false}) {
     queryQueue.cancelNamespace(namespace);
     cache.removeName(namespace);
     purgeStorage();
-    _lastParam = null;
-    streamController.emitInitial();
+    if (keepState) {
+      streamController.notifyInvalidated();
+    } else {
+      _lastParam = null;
+      streamController.reset();
+    }
     if (telemetry.hasListeners) {
       telemetry.emit(CacheInvalidatedEvent(QueryKey(namespace, const ())));
     }
@@ -210,13 +235,18 @@ abstract base class Trooper<T, P extends Parameter>
   @override
   void pause() {
     if (isDisposed) return;
-    cache.pause();
+    _isPaused = true;
+    _expiryTimer?.update();
+    // Others may use a cache that was passed in.
+    if (_ownsCache) cache.pause();
   }
 
   @override
   FutureOr<void> resume() {
     if (isDisposed) return null;
-    cache.resume();
+    if (_ownsCache) cache.resume();
+    _isPaused = false;
+    _expiryTimer?.catchUp();
   }
 
   /// Recovers the trooper state by re-fetching if currently in an error state.
@@ -235,8 +265,7 @@ abstract base class Trooper<T, P extends Parameter>
   FutureOr<void> didChangeDependencies() {
     if (isDisposed) return null;
     final param = _lastParam;
-    queryQueue.cancelNamespace(namespace);
-    invalidate();
+    purge();
     if (config.refreshAfterChangeDependencies &&
         streamController.hasListeners &&
         param != null) {
@@ -255,6 +284,7 @@ abstract base class Trooper<T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    leaveStorage();
     await streamController.dispose();
     if (_ownsQueryQueue) {
       await queryQueue.dispose();
@@ -265,8 +295,40 @@ abstract base class Trooper<T, P extends Parameter>
   }
 }
 
+/// The visible data of a [Trooper] at the end of its time to live.
+final class _TrooperExpiry<T, P extends Parameter> implements ExpiryTarget<T> {
+  const _TrooperExpiry(this._trooper);
+  final Trooper<T, P> _trooper;
+
+  @override
+  Duration? get refetchLead => _trooper.refetchLead;
+
+  @override
+  StatefulData<T> get state => _trooper.streamController.currentState;
+
+  @override
+  bool get isWatched =>
+      !_trooper._isPaused && _trooper.streamController.hasListeners;
+
+  @override
+  void refetch() => _trooper.refetchExpiring();
+
+  @override
+  void hideExpired() => _trooper.hideExpired();
+
+  @override
+  void onExpired(T data) {
+    final parameter = _trooper.lastParam;
+    if (parameter == null) return;
+    _trooper.runSideEffect(
+      () => _trooper.sideEffects?.onExpired?.call(data, parameter),
+    );
+  }
+}
+
 /// Concrete, read-only [Accessor] facade delegating to an underlying [Trooper].
-class _BoundTrooperAccessor<T, P extends Parameter> implements Accessor<T, P> {
+class _BoundTrooperAccessor<T, P extends Parameter>
+    implements Accessor<T, P>, PageSource<T, P> {
   const _BoundTrooperAccessor(this._trooper);
   final Trooper<T, P> _trooper;
 
@@ -296,4 +358,16 @@ class _BoundTrooperAccessor<T, P extends Parameter> implements Accessor<T, P> {
 
   @override
   void invalidate() => _trooper.invalidate();
+
+  PageSource<T, P>? get _pages => switch (_trooper) {
+    final PageSource<T, P> pages => pages,
+    _ => null,
+  };
+
+  @override
+  bool get keepsStaleData => _pages?.keepsStaleData ?? true;
+
+  @override
+  Future<CacheEntry<T>?>? readKnown(P parameter) =>
+      _pages?.readKnown(parameter);
 }

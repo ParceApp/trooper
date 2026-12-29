@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/data_metadata.dart';
 import 'package:trooper/src/state/stateful_data.dart';
@@ -35,10 +36,17 @@ final class StatefulStreamController<T> with LifecycleAware {
     this._distinct = true,
     void Function()? onListen,
     void Function()? onCancel,
-  }) : _currentState = initialState {
+  }) : _initialState = initialState,
+       _currentState = initialState {
     _broadcastController = StreamController<StatefulData<T>>.broadcast(
-      onListen: onListen,
-      onCancel: onCancel,
+      onListen: () {
+        onListen?.call();
+        onActivity?.call();
+      },
+      onCancel: () {
+        onCancel?.call();
+        onActivity?.call();
+      },
     );
 
     // Multi-stream that replays currentState to every new subscriber
@@ -56,13 +64,27 @@ final class StatefulStreamController<T> with LifecycleAware {
       multiStream,
       currentStateProvider: () => _currentState,
       rawBroadcastStream: _broadcastController.stream,
+      observe: (observer) {
+        _observers.add(observer);
+        return () => _observers.remove(observer);
+      },
     );
   }
 
   late final StreamController<StatefulData<T>> _broadcastController;
   late final StatefulStream<T> _statefulStream;
+  final StatefulData<T> _initialState;
   StatefulData<T> _currentState;
   final bool _distinct;
+  final List<StateObserver<T>> _observers = [];
+
+  /// Called after a new state and when the first listener came or the last left.
+  @internal
+  void Function()? onActivity;
+
+  /// Whether a part of Trooper follows this stream without listening to it.
+  @internal
+  bool get hasObservers => _observers.isNotEmpty;
 
   /// The current state held by this controller.
   StatefulData<T> get currentState => _currentState;
@@ -102,6 +124,35 @@ final class StatefulStreamController<T> with LifecycleAware {
 
     _currentState = state;
     _broadcastController.add(state);
+    for (final observer in List.of(_observers)) {
+      observer.onState(state);
+    }
+    onActivity?.call();
+  }
+
+  /// Tells observers that the shown data is out of date, while listeners keep
+  /// seeing it until it is replaced.
+  @internal
+  void notifyInvalidated() {
+    for (final observer in List.of(_observers)) {
+      observer.onState(DataInitial<T>());
+    }
+  }
+
+  /// Returns to the initial state after an invalidation.
+  ///
+  /// Observers hear of it even if nothing was loaded here, because they may show
+  /// a stored value.
+  @internal
+  void reset() =>
+      _currentState == _initialState ? notifyInvalidated() : emitInitial();
+
+  /// Tells observers that the data is deleted and must not be loaded again.
+  @internal
+  void notifyCleared() {
+    for (final observer in List.of(_observers)) {
+      observer.onCleared();
+    }
   }
 
   /// Convenience method to emit a [DataLoaded] state.
@@ -120,11 +171,17 @@ final class StatefulStreamController<T> with LifecycleAware {
   void emitError(Object error, {StackTrace? stackTrace, T? staleData}) =>
       emit(DataError<T>(error, stackTrace: stackTrace, staleData: staleData));
 
-  /// Convenience method to reset to [DataInitial].
-  void emitInitial() => emit(DataInitial<T>());
+  /// Returns to the initial state given in the constructor, by default
+  /// [DataInitial].
+  void emitInitial() => emit(_initialState);
 
   /// Closes the controller and terminates the stream.
-  Future<void> close() => _broadcastController.close();
+  ///
+  /// Does not wait for listeners, because a paused one would block it forever.
+  Future<void> close() async {
+    _broadcastController.close().ignore();
+    onActivity?.call();
+  }
 
   @override
   Future<void> dispose() => close();

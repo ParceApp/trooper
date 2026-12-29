@@ -1,18 +1,20 @@
 import 'dart:async';
 import 'package:meta/meta.dart';
-import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
 import 'package:trooper/src/config/trooper_config.dart';
 import 'package:trooper/src/core/accessor.dart';
+import 'package:trooper/src/core/expiry_timer.dart';
 import 'package:trooper/src/core/keyed_accessor.dart';
 import 'package:trooper/src/core/keyed_trooper_accessor.dart';
 import 'package:trooper/src/effects/trooper_keyed_side_effects.dart';
-import 'package:trooper/src/storage/storage_access.dart';
+import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
 import 'package:trooper/src/lifecycle/lifecycle_aware.dart';
 import 'package:trooper/src/state/stateful_data.dart';
 import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/clearable.dart';
 import 'package:trooper/src/storage/invalidatable.dart';
+import 'package:trooper/src/storage/storage_access.dart';
 import 'package:trooper/src/stream/keyed_stateful_stream.dart';
 import 'package:trooper/src/stream/stateful_stream.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
@@ -30,7 +32,7 @@ import 'package:trooper/types/parameter.dart';
 /// - Per-key parameter tracking through [lastParams].
 abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     with LifecycleAware, StorageAccess
-    implements Invalidatable {
+    implements Invalidatable, Clearable {
   /// Creates a [KeyedTrooper] with the specified [namespace] and dependencies.
   @internal
   KeyedTrooper({
@@ -48,8 +50,43 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
        queryQueue = queryQueue ?? TrooperQueryQueue(),
        telemetry = telemetry ?? TelemetryHub.global,
        stream = KeyedStatefulStream<K, T>() {
-    if (releaseUnwatchedKeys) stream.onKeyUnwatched = _scheduleRelease;
+    joinStorage(sharedCache: cache);
+    if (releaseUnwatchedKeys) stream.onKeyUnwatched = releaseIfUnused;
+    if (canExpire && (refetchLead != null || sideEffects?.onExpired != null)) {
+      stream.activityOf = _followExpiry;
+    }
   }
+
+  /// Creates the timer of [key], which lives as long as the state of the key.
+  void Function() _followExpiry(K key) {
+    final timer = _expiryTimers[key] = ExpiryTimer(_KeyExpiry(this, key));
+    return () {
+      final isCurrent = identical(_expiryTimers[key], timer);
+      if (isCurrent && stream.containsKey(key)) return timer.update();
+      timer.stop();
+      if (isCurrent) _expiryTimers.remove(key);
+    };
+  }
+
+  /// The timers of all keys that have a state.
+  final Map<K, ExpiryTimer<T>> _expiryTimers = {};
+  bool _isPaused = false;
+
+  /// Whether the data has a time to live at all.
+  @internal
+  bool get canExpire => true;
+
+  /// How long before the end of its time to live watched data loads again.
+  @internal
+  Duration? get refetchLead => null;
+
+  /// Loads the visible data of [key] again that is about to expire.
+  @internal
+  void refetchExpiring(K key) {}
+
+  /// Hides the visible data of [key] that has expired, if it is not wanted.
+  @internal
+  void hideExpired(K key) {}
 
   final bool _ownsCache;
   final bool _ownsQueryQueue;
@@ -58,7 +95,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   @override
   final String namespace;
 
-  /// Configuration defining TTL, stale policy, and persistence.
+  /// Configuration defining TTL, stale policy, conflicts, retries and timeout.
   @override
   final TrooperConfig config;
 
@@ -83,7 +120,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   ///
   /// By default (`false`) a keyed trooper keeps the latest state, the last
   /// parameter and similar per-key data of every key it has seen until
-  /// [removeKey], [clearAll] or [dispose], so memory grows with the key space.
+  /// [removeKey], [clear] or [dispose], so memory grows with the key space.
   ///
   /// With `true`, a key is released when it has no listener on its stream (and
   /// nobody listens to `stream.watchAll()` or `stream.watchKeys()`), no request
@@ -125,10 +162,8 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
 
   /// Builds the unique [QueryKey] for [key] and [parameter] and records the parameter.
   @internal
-  QueryKey buildQueryKey(K key, P parameter) {
-    recordParam(key, parameter);
-    return QueryKey.keyed(namespace, key: key, parameter: parameter);
-  }
+  QueryKey buildQueryKey(K key, P parameter) =>
+      QueryKey.keyed(namespace, key: key, parameter: parameter);
 
   /// Checks whether [parameter] differs from the last parameter used for [key].
   @internal
@@ -166,7 +201,10 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     onInvalidate: invalidate,
     onInvalidateKey: invalidateKey,
     onRefresh: () async {
-      invalidate();
+      await Future.wait([
+        for (final MapEntry(:key, value: parameter) in lastParams.entries)
+          this[key].refresh(parameter),
+      ]);
       return currentDataMap;
     },
   );
@@ -232,24 +270,54 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// Removes the persisted entries of [key] for every parameter, including
   /// those written in earlier sessions. Requests for [key] still in flight
   /// are cancelled with a [TrooperCancelledException].
-  void invalidateKey(K key) {
-    if (isDisposed) return;
-    queryQueue.cancelWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
-    );
-    final param = lastParams.remove(key);
-    if (param != null && telemetry.hasListeners) {
-      telemetry.emit(
-        CacheInvalidatedEvent(
-          QueryKey.keyed(namespace, key: key, parameter: param),
-        ),
-      );
+  void invalidateKey(K key) => invalidateKeys([key]);
+
+  /// Invalidates multiple [keys] like [invalidateKey], in one pass.
+  void invalidateKeys(Iterable<K> keys) {
+    if (!isDisposed) purgeKeys(keys.toSet());
+  }
+
+  /// Drops the cached and persisted data of [keys] without loading it again.
+  ///
+  /// The visible state of [keepStateOf] stays until a reload replaces it.
+  @internal
+  void purgeKeys(Set<K> keys, {Set<Object> keepStateOf = const {}}) {
+    for (final key in keys) {
+      final parameter = lastParamOf(key);
+      if (parameter != null && telemetry.hasListeners) {
+        telemetry.emit(
+          CacheInvalidatedEvent(
+            QueryKey.keyed(namespace, key: key, parameter: parameter),
+          ),
+        );
+      }
     }
-    cache.removeWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
+    _dropStored(keys, reason: 'Key was invalidated');
+    for (final key in keys) {
+      if (keepStateOf.contains(key)) {
+        stream.notifyInvalidated(key);
+      } else {
+        lastParams.remove(key);
+        stream.resetKey(key);
+      }
+    }
+  }
+
+  /// Cancels the requests of [keys] and removes them from cache and storage,
+  /// for every parameter and including entries of earlier sessions.
+  ///
+  /// Completes when the persisted entries are deleted.
+  Future<void> _dropStored(Set<K> keys, {required String reason}) {
+    for (final key in keys) {
+      queryQueue.cancelSlot(namespace, key, reason: reason);
+    }
+    cache.removeWhere((k) => k.matchesName(namespace) && keys.contains(k.key));
+    final entities = {for (final key in keys) QueryKey.encodeEntity(key)};
+    return purgeStorage(
+      where: (storageKey) => entities.contains(
+        QueryKey.storageEntity(storageKey, namespace: namespace),
+      ),
     );
-    _purgeKeyStorage(key);
-    stream.emitInitial(key);
   }
 
   /// Invalidates all keys belonging to this query family. Implements [Invalidatable].
@@ -259,12 +327,23 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   /// with a [TrooperCancelledException].
   @override
   void invalidate() {
-    if (isDisposed) return;
+    if (!isDisposed) purge();
+  }
+
+  /// Drops all cached and persisted data without loading it again.
+  ///
+  /// The visible state of [keepStateOf] stays until a reload replaces it.
+  @internal
+  void purge({Set<Object> keepStateOf = const {}}) {
     queryQueue.cancelNamespace(namespace);
     for (final key in stream.activeKeys) {
-      stream.emitInitial(key);
+      if (keepStateOf.contains(key)) {
+        stream.notifyInvalidated(key);
+      } else {
+        stream.resetKey(key);
+      }
     }
-    lastParams.clear();
+    lastParams.removeWhere((key, _) => !keepStateOf.contains(key));
     cache.removeName(namespace);
     purgeStorage();
     if (telemetry.hasListeners) {
@@ -287,42 +366,32 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     bool forceRefresh = false,
   }) => accessor.triggerKeys(keys, parameter, forceRefresh: forceRefresh);
 
-  /// Invalidates the cache entry and resets state to [DataInitial] for multiple [keys].
-  void invalidateKeys(Iterable<K> keys) {
-    for (final key in keys) {
-      invalidateKey(key);
-    }
-  }
-
-  /// Removes multiple [keys] from the stream, cache, and optional persistent storage.
-  Future<void> removeKeys(Iterable<K> keys) async {
-    for (final key in keys) {
-      await removeKey(key);
-    }
-  }
-
   /// Removes [key] from the stream, cache, and optional persistent storage.
   ///
   /// Persisted entries of [key] are removed for every parameter, including
-  /// those written in earlier sessions.
-  Future<void> removeKey(K key) async {
+  /// those written in earlier sessions. Completes when they are deleted.
+  Future<void> removeKey(K key) => removeKeys([key]);
+
+  /// Removes multiple [keys] like [removeKey], in one pass.
+  Future<void> removeKeys(Iterable<K> keys) async {
     if (isDisposed) return;
-    queryQueue.cancelWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
-    );
-    lastParams.remove(key);
-    cache.removeWhere(
-      (k) => k.matchesNameAndKey(name: namespace, entityKey: key),
-    );
-    _purgeKeyStorage(key);
-    await stream.removeKey(key);
+    final toRemove = keys.toSet();
+    final purged = _dropStored(toRemove, reason: 'Key was removed');
+    toRemove.forEach(lastParams.remove);
+    await stream.removeKeys(toRemove);
+    await purged;
   }
 
-  void _scheduleRelease(K key) {
+  /// Drops the state of [key] soon if nothing needs it, see
+  /// [releaseUnwatchedKeys].
+  @internal
+  void releaseIfUnused(K key) {
+    if (!releaseUnwatchedKeys) return;
     // Deferred, so a listener that re-subscribes right away keeps the key.
     scheduleMicrotask(() {
       if (_isDisposed || stream.isClosed || !stream.containsKey(key)) return;
       if (stream.hasKeyListeners(key) || stream.hasAggregateListeners) return;
+      if (stream.hasKeyObservers(key)) return;
       if (canReleaseKey(key)) releaseKeyState(key);
     });
   }
@@ -343,38 +412,42 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     unawaited(stream.removeKey(key));
   }
 
-  /// Purges the persisted entries of [key] for every parameter, including
-  /// those written in earlier sessions.
-  void _purgeKeyStorage(K key) => purgeStorage(
-    where: (storageKey) => QueryKey.storageKeyMatchesEntity(
-      storageKey,
-      namespace: namespace,
-      entityKey: key,
-    ),
-  );
-
   /// Pauses cache expiration timers while backgrounded.
   @override
   void pause() {
     if (isDisposed) return;
-    cache.pause();
+    _isPaused = true;
+    for (final timer in _expiryTimers.values) {
+      timer.update();
+    }
+    // Others may use a cache that was passed in.
+    if (_ownsCache) cache.pause();
   }
 
   /// Resumes cache expiration timers upon foregrounding.
   @override
   FutureOr<void> resume() {
     if (isDisposed) return null;
-    cache.resume();
+    if (_ownsCache) cache.resume();
+    _isPaused = false;
+    for (final timer in _expiryTimers.values.toList()) {
+      timer.catchUp();
+    }
   }
 
-  /// Clears all keys from this query family, purging cache, persisted
-  /// entries of the namespace (also from earlier sessions), and the stream.
-  Future<void> clearAll() async {
+  /// Deletes all keys with their cached and persisted data, including entries of
+  /// earlier sessions, without loading them again.
+  ///
+  /// Completes when the persisted entries are deleted.
+  @override
+  Future<void> clear() async {
     if (isDisposed) return;
+    queryQueue.cancelNamespace(namespace);
     lastParams.clear();
     cache.removeName(namespace);
-    purgeStorage();
-    await stream.clearAll();
+    final purged = purgeStorage();
+    await stream.clear();
+    await purged;
   }
 
   @override
@@ -382,6 +455,7 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
   Future<void> dispose() async {
     if (_isDisposed) return;
     _isDisposed = true;
+    leaveStorage();
     lastParams.clear();
     await stream.dispose();
     if (_ownsQueryQueue) {
@@ -390,5 +464,38 @@ abstract base class KeyedTrooper<K extends Object, T, P extends Parameter>
     if (_ownsCache) {
       await cache.dispose();
     }
+  }
+}
+
+/// The visible data of one key at the end of its time to live.
+final class _KeyExpiry<K extends Object, T, P extends Parameter>
+    implements ExpiryTarget<T> {
+  const _KeyExpiry(this._trooper, this._key);
+  final KeyedTrooper<K, T, P> _trooper;
+  final K _key;
+
+  @override
+  Duration? get refetchLead => _trooper.refetchLead;
+
+  @override
+  StatefulData<T> get state => _trooper.stream.stateOf(_key);
+
+  @override
+  bool get isWatched =>
+      !_trooper._isPaused && _trooper.stream.hasKeyListeners(_key);
+
+  @override
+  void refetch() => _trooper.refetchExpiring(_key);
+
+  @override
+  void hideExpired() => _trooper.hideExpired(_key);
+
+  @override
+  void onExpired(T data) {
+    final parameter = _trooper.lastParamOf(_key);
+    if (parameter == null) return;
+    _trooper.runSideEffect(
+      () => _trooper.sideEffects?.onExpired?.call(_key, data, parameter),
+    );
   }
 }

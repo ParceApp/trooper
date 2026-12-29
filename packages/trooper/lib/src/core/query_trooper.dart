@@ -1,21 +1,22 @@
 import 'dart:async';
-import 'package:trooper/src/storage/cache_entry.dart';
-import 'package:trooper/src/storage/cache_store.dart';
-import 'package:trooper/src/storage/storage_envelope.dart';
+import 'package:meta/meta.dart';
 import 'package:trooper/src/codec/trooper_codec.dart';
 import 'package:trooper/src/concurrency/cancel_token.dart';
 import 'package:trooper/src/concurrency/query_queue.dart';
-import 'package:trooper/src/concurrency/request_sequencer.dart';
 import 'package:trooper/src/config/stale_policy.dart';
 import 'package:trooper/src/config/trooper_config.dart';
+import 'package:trooper/src/core/eager_watch.dart';
+import 'package:trooper/src/core/query_engine.dart';
 import 'package:trooper/src/core/trooper.dart';
 import 'package:trooper/src/effects/trooper_side_effects.dart';
-import 'package:trooper/src/error/trooper_exception.dart';
 import 'package:trooper/src/key/query_key.dart';
-import 'package:trooper/src/state/data_metadata.dart';
+import 'package:trooper/src/pagination/page_source.dart';
 import 'package:trooper/src/state/stateful_data.dart';
+import 'package:trooper/src/storage/cache_entry.dart';
+import 'package:trooper/src/storage/cache_store.dart';
+import 'package:trooper/src/storage/persistence.dart';
+import 'package:trooper/src/storage/stored_values.dart';
 import 'package:trooper/src/telemetry/telemetry_hub.dart';
-import 'package:trooper/src/telemetry/trooper_event.dart';
 import 'package:trooper/types/parameter.dart';
 
 /// A query-based [Trooper] managing asynchronous data fetching, caching, and reactivity.
@@ -23,31 +24,35 @@ import 'package:trooper/types/parameter.dart';
 /// Features:
 /// - **Request Coalescing**: Concurrent calls share a single network request.
 /// - **Stale-While-Revalidate (SWR)**: Stale data is served immediately while revalidating in background.
-/// - **L1 & L2 Caching**: In-memory caching with optional persistence via [TrooperConfig.storage] and [codec].
+/// - **L1 & L2 Caching**: In-memory caching with optional persistence via [persist].
 /// - **Reactive Stream**: Broadcasts [StatefulData] state transitions (`DataLoading`, `DataLoaded`, `DataRefreshing`, `DataError`).
+///
+/// All parameters share one state, and the newest replaces the others. Use
+/// `KeyedQueryTrooper` for objects with an ID.
 ///
 /// ### Example:
 /// ```dart
-/// final userQuery = QueryTrooper<User, ({int id})>(
-///   namespace: 'user',
-///   fetch: (param) => fetchUserFromApi(param.id),
+/// final search = QueryTrooper<List<User>, ({String term})>(
+///   namespace: 'user_search',
+///   fetch: (param) => searchUsersInApi(param.term),
 ///   config: const TrooperConfig(timeToLive: Duration(minutes: 10)),
 /// );
 ///
 /// // Read with parameters:
-/// final user = await userQuery.get((id: 42));
+/// final users = await search.get((term: 'dart'));
 ///
 /// // Watch reactively:
-/// userQuery.watch().listen((state) {
+/// search.watch().listen((state) {
 ///   print(state);
 /// });
 /// ```
-final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
+final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P>
+    implements PageSource<T, P> {
   /// Creates a [QueryTrooper] with a standard fetch function.
   factory QueryTrooper({
     required String namespace,
     required Future<T> Function(P param) fetch,
-    TrooperCodec<T>? codec,
+    Persistence<T> persist = Persistence.none,
     TrooperConfig? config,
     TrooperSideEffects<T, P>? sideEffects,
     CacheStore? cache,
@@ -56,7 +61,7 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   }) => QueryTrooper.cancellable(
     namespace: namespace,
     fetch: (param, _) => fetch(param),
-    codec: codec,
+    persist: persist,
     config: config,
     sideEffects: sideEffects,
     cache: cache,
@@ -68,7 +73,7 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   QueryTrooper.cancellable({
     required super.namespace,
     required this.fetch,
-    this.codec,
+    Persistence<T> this.persist = Persistence.none,
     super.config,
     super.sideEffects,
     super.cache,
@@ -79,300 +84,203 @@ final class QueryTrooper<T, P extends Parameter> extends Trooper<T, P> {
   /// The underlying fetch function executed to retrieve data.
   final Future<T> Function(P param, TrooperCancelToken token) fetch;
 
-  /// Optional codec used for serializing to / deserializing from [TrooperConfig.storage].
-  final TrooperCodec<T>? codec;
+  @internal
+  @override
+  final PersistenceOf<Function> persist;
 
-  final RequestSequencer _sequencer = RequestSequencer();
+  /// The codec of [persist], or `null` if the data is not persisted.
+  @internal
+  late final TrooperCodec<T>? codec = persist.codecFor<T>();
+
+  late final QueryEngine<T> _engine = QueryEngine<T>(
+    config: config,
+    cache: cache,
+    queue: queryQueue,
+    telemetry: telemetry,
+    stored: StoredValues<T>(this, codec),
+  );
 
   @override
   Future<T> get(P parameter, {bool forceRefresh = false}) async {
     ensureNotDisposed('get');
-    final paramChanged = isParamChanged(parameter);
+    final parameterChanged = isParamChanged(parameter);
     recordParam(parameter);
-    final key = buildQueryKey(parameter);
-
-    // 1. Check L1 Memory Cache
-    if (!forceRefresh && !paramChanged && config.hasCache) {
-      final entry = cache.getEntry<T>(key);
-      if (entry != null) {
-        if (entry.isFresh) {
-          if (telemetry.hasListeners) {
-            telemetry.emit(
-              CacheHitEvent(key, isFresh: true, metadata: entry.metadata),
-            );
-          }
-          streamController.emitData(entry.data, metadata: entry.metadata);
-          return entry.data;
-        }
-
-        // Stale entry found
-        if (telemetry.hasListeners) {
-          telemetry.emit(
-            CacheHitEvent(key, isFresh: false, metadata: entry.metadata),
-          );
-        }
-
-        if (config.stalePolicy == StalePolicy.keepStaleWhileRevalidate) {
-          if (telemetry.hasListeners) {
-            telemetry.emit(SWRTriggeredEvent(key));
-          }
-          streamController.emitRefreshing(entry.data, metadata: entry.metadata);
-
-          // Background revalidation (deduplicated by orchestrator)
-          _executeFetch(
-            key: key,
-            param: parameter,
-            forceRefresh: false,
-            staleData: entry.data,
-          ).ignore();
-
-          return entry.data;
-        }
-      }
-
-      // 2. Check L2 Storage only if L1 missed (entry == null)
-      if (entry == null) {
-        final storage = storageFor(key);
-        final currentCodec = codec;
-        if (storage != null && currentCodec != null) {
-          try {
-            final serialized = await storage.read(key.storageKey);
-            if (serialized != null) {
-              final envelope = StorageEnvelope.tryDecode(serialized);
-              if (envelope == null) {
-                discardStored(storage, key);
-              } else if (envelope.isExpired) {
-                if (config.stalePolicy ==
-                    StalePolicy.keepStaleWhileRevalidate) {
-                  final restoredData = currentCodec.decode(envelope.payload);
-                  final restoredEntry = CacheEntry<T>(
-                    restoredData,
-                    createdAt: envelope.createdAt,
-                    expiresAt: envelope.expiresAt,
-                    timeToLive: envelope.timeToLive,
-                    source: DataSource.storage,
-                  );
-                  cache.putEntry(key, restoredEntry);
-
-                  if (telemetry.hasListeners) {
-                    telemetry.emit(
-                      CacheHitEvent(
-                        key,
-                        isFresh: false,
-                        metadata: restoredEntry.metadata,
-                      ),
-                    );
-                    telemetry.emit(SWRTriggeredEvent(key));
-                  }
-
-                  streamController.emitRefreshing(
-                    restoredData,
-                    metadata: restoredEntry.metadata,
-                  );
-
-                  _executeFetch(
-                    key: key,
-                    param: parameter,
-                    forceRefresh: false,
-                    staleData: restoredData,
-                  ).ignore();
-
-                  return restoredData;
-                } else {
-                  deleteStored(storage, key);
-                }
-              } else {
-                final restoredData = currentCodec.decode(envelope.payload);
-                final restoredEntry = CacheEntry<T>(
-                  restoredData,
-                  createdAt: envelope.createdAt,
-                  expiresAt: envelope.expiresAt,
-                  timeToLive: envelope.timeToLive,
-                  source: DataSource.storage,
-                );
-                cache.putEntry(key, restoredEntry);
-
-                if (telemetry.hasListeners) {
-                  telemetry.emit(
-                    CacheHitEvent(
-                      key,
-                      isFresh: true,
-                      metadata: restoredEntry.metadata,
-                    ),
-                  );
-                }
-
-                streamController.emitData(
-                  restoredData,
-                  metadata: restoredEntry.metadata,
-                );
-                return restoredData;
-              }
-            }
-          } catch (error, stackTrace) {
-            discardStored(storage, key, error, stackTrace);
-          }
-        }
-      }
-    }
-
-    // 3. Fall through to network fetch
-    final staleData = cache.get<T>(key) ?? streamController.currentData;
-    if (forceRefresh &&
-        staleData != null &&
-        config.stalePolicy == StalePolicy.keepStaleWhileRevalidate) {
-      streamController.emitRefreshing(staleData);
-    } else {
-      streamController.emitLoading();
-    }
-
-    return await _executeFetch(
-      key: key,
-      param: parameter,
+    return _engine.get(
+      _QueryRequest(this, parameter),
       forceRefresh: forceRefresh,
-      staleData: staleData,
+      parameterChanged: parameterChanged,
     );
   }
 
+  @internal
   @override
+  bool get keepsStaleData => _engine.keepsStaleData;
+
+  @internal
+  @override
+  Future<CacheEntry<T>?>? readKnown(P parameter) =>
+      _engine.readKnown(buildQueryKey(parameter));
+
+  /// Shows [data] as the result for [parameter], stores it like loaded data
+  /// and returns it, for example for an optimistic update.
   T set(T data, P parameter) {
     ensureNotDisposed('set');
-    super.set(data, parameter);
-    final key = buildQueryKey(parameter);
-    final storage = storageFor(key);
-    final currentCodec = codec;
-    if (storage != null && currentCodec != null) {
-      try {
-        final serialized = currentCodec.encode(data);
-        final now = DateTime.now();
-        final envelope = StorageEnvelope(
-          payload: serialized,
-          createdAt: now,
-          expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-          timeToLiveMillis: config.hasCache
-              ? config.timeToLive.inMilliseconds
-              : null,
-        );
-        writeStored(storage, key, envelope.encode());
-      } catch (error, stackTrace) {
-        reportPersistenceError(key, error, stackTrace);
-      }
-    }
+    recordParam(parameter);
+    _engine.set(_QueryRequest(this, parameter), data);
     return data;
   }
 
-  Future<T> _executeFetch({
-    required QueryKey key,
-    required P param,
-    required bool forceRefresh,
-    T? staleData,
-  }) async {
-    final stopwatch = Stopwatch()..start();
-    if (telemetry.hasListeners) {
-      telemetry.emit(RequestStartedEvent(key));
-    }
-    runSideEffect(() => sideEffects?.onRequestStarted?.call(param));
+  /// Drops the cached and persisted data of this query and cancels requests in
+  /// flight.
+  ///
+  /// While someone listens to [stream], the query loads again with [lastParam].
+  /// The old data stays visible as [DataRefreshing] until then, unless the
+  /// [TrooperConfig.stalePolicy] discards stale data.
+  @override
+  void invalidate() {
+    if (isDisposed) return;
+    final parameter = lastParam;
+    if (parameter == null || !streamController.hasListeners) return purge();
+    purge(
+      keepState: config.stalePolicy == StalePolicy.keepStaleWhileRevalidate,
+    );
+    _reload(parameter);
+  }
 
-    final sequence = _sequencer.begin(key);
-    bool? isLatest;
-    // Settles exactly once; false if a newer request was applied already.
-    bool claim() => isLatest ??= _sequencer.settle(key, sequence);
+  P? _pendingReload;
 
-    try {
-      var result = await queryQueue.execute<T>(
-        key: key,
-        forceRefresh: forceRefresh,
-        deduplicate: config.deduplicate,
-        conflictPolicy: config.conflictPolicy,
-        timeout: config.timeout,
-        retryPolicy: config.retryPolicy,
-        action: (token) => fetch(param, token),
-      );
-      stopwatch.stop();
-      if (sideEffects != null && sideEffects?.transformRequestResult != null) {
-        T transformation = await sideEffects!.transformRequestResult!.call(
-          result,
-          param,
-        );
-        result = transformation;
-      }
+  /// Loads [parameter] again, once for all invalidations of the same moment.
+  void _reload(P parameter) {
+    _engine.showReloading(_QueryRequest(this, parameter));
+    final isScheduled = _pendingReload != null;
+    _pendingReload = parameter;
+    if (isScheduled) return;
+    scheduleMicrotask(() {
+      final parameter = _pendingReload;
+      _pendingReload = null;
+      if (isDisposed || parameter == null) return;
+      // Someone may have asked for other data meanwhile.
+      if (parameter != (lastParam ?? parameter)) return;
+      recordParam(parameter);
+      _engine
+          .get(
+            _QueryRequest(this, parameter),
+            forceRefresh: false,
+            parameterChanged: false,
+            readsStorage: false,
+          )
+          .ignore();
+    });
+  }
 
-      if (claim() && !isParamChanged(param)) {
-        if (config.hasCache) {
-          cache.put(
-            key,
-            result,
-            timeToLive: config.timeToLive,
-            source: DataSource.network,
-          );
-        }
+  @override
+  void clear() {
+    _pendingReload = null;
+    super.clear();
+  }
 
-        final entry = config.hasCache ? cache.getEntry<T>(key) : null;
-        streamController.emitData(result, metadata: entry?.metadata);
+  @internal
+  @override
+  void purge({bool keepState = false}) {
+    _engine.abandon();
+    super.purge(keepState: keepState);
+  }
 
-        // Persist to L2 storage asynchronously if configured
-        final storage = storageFor(key);
-        final currentCodec = codec;
-        if (storage != null && currentCodec != null) {
-          try {
-            final serialized = currentCodec.encode(result);
-            final now = DateTime.now();
-            final envelope = StorageEnvelope(
-              payload: serialized,
-              createdAt: now,
-              expiresAt: config.hasCache ? now.add(config.timeToLive) : null,
-              timeToLiveMillis: config.hasCache
-                  ? config.timeToLive.inMilliseconds
-                  : null,
-            );
-            writeStored(storage, key, envelope.encode(), stopwatch: stopwatch);
-          } catch (error, stackTrace) {
-            reportPersistenceError(key, error, stackTrace, stopwatch.elapsed);
-          }
-        }
-      }
+  /// Resumes the cache and loads outdated data again if someone watches it, see
+  /// [TrooperConfig.refetchOnResume].
+  @override
+  FutureOr<void> resume() {
+    super.resume();
+    if (config.refetchOnResume) _loadIfOutdated();
+  }
 
-      if (telemetry.hasListeners) {
-        telemetry.emit(
-          RequestCompletedEvent(
-            key,
-            duration: stopwatch.elapsed,
-            source: DataSource.network,
-          ),
-        );
-      }
+  /// Loads again after an error, or if watched data is outdated, see
+  /// [TrooperConfig.refetchOnReconnect].
+  @override
+  FutureOr<void> recover() {
+    super.recover();
+    if (config.refetchOnReconnect) _loadIfOutdated();
+  }
 
-      runSideEffect(() => sideEffects?.onData?.call(result, param));
+  @internal
+  @override
+  Duration? get refetchLead => config.refetchBeforeExpiry;
 
-      return result;
-    } catch (error, stackTrace) {
-      stopwatch.stop();
-      if (telemetry.hasListeners) {
-        telemetry.emit(
-          RequestErrorEvent(
-            key,
-            error: error,
-            duration: stopwatch.elapsed,
-            stackTrace: stackTrace,
-          ),
-        );
-      }
-
-      if (error is! TrooperCancelledException &&
-          claim() &&
-          !isParamChanged(param)) {
-        streamController.emitError(
-          error,
-          stackTrace: stackTrace,
-          staleData: staleData,
-        );
-      }
-
-      runSideEffect(() => sideEffects?.onError?.call(error, stackTrace, param));
-
-      rethrow;
-    } finally {
-      claim();
+  @internal
+  @override
+  void refetchExpiring() {
+    final parameter = lastParam;
+    if (parameter != null) {
+      _engine.refetchVisible(_QueryRequest(this, parameter));
     }
   }
+
+  @internal
+  @override
+  void hideExpired() {
+    final parameter = lastParam;
+    if (parameter != null) _engine.hideStale(_QueryRequest(this, parameter));
+  }
+
+  void _loadIfOutdated() {
+    final parameter = lastParam;
+    if (isDisposed || parameter == null || !streamController.hasListeners) {
+      return;
+    }
+    if (isOutdated(current())) get(parameter).ignore();
+  }
+
+  @override
+  Future<void> dispose() {
+    _engine.dispose();
+    return super.dispose();
+  }
+}
+
+/// One read of a [QueryTrooper] with a fixed parameter.
+final class _QueryRequest<T, P extends Parameter> implements QueryRequest<T> {
+  _QueryRequest(this._trooper, this._parameter);
+
+  final QueryTrooper<T, P> _trooper;
+  final P _parameter;
+
+  @override
+  late final QueryKey key = _trooper.buildQueryKey(_parameter);
+
+  @override
+  bool get isActive => !_trooper.isParamChanged(_parameter);
+
+  @override
+  StatefulData<T> get state => _trooper.streamController.currentState;
+
+  @override
+  set state(StatefulData<T> value) => _trooper.streamController.emit(value);
+
+  @override
+  Future<T> fetch(TrooperCancelToken token) =>
+      _trooper.fetch(_parameter, token);
+
+  @override
+  FutureOr<T> transform(T data) {
+    final transform = _trooper.sideEffects?.transformData;
+    return transform == null ? data : transform(data, _parameter);
+  }
+
+  @override
+  void onStarted() => _trooper.runSideEffect(
+    () => _trooper.sideEffects?.onRequestStarted?.call(_parameter),
+  );
+
+  @override
+  void onData(T data) => _trooper.runSideEffect(
+    () => _trooper.sideEffects?.onData?.call(data, _parameter),
+  );
+
+  @override
+  void onError(Object error, StackTrace stackTrace) => _trooper.runSideEffect(
+    () => _trooper.sideEffects?.onError?.call(error, stackTrace, _parameter),
+  );
+
+  @override
+  void onFetchEnded() {}
 }

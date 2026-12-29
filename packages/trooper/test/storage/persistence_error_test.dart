@@ -5,7 +5,7 @@ import 'package:trooper/trooper.dart';
 
 import '../fixtures/delegating_storage_backend.dart';
 
-class _FailingStorage extends DelegatingStorageBackend {
+final class _FailingStorage extends DelegatingStorageBackend {
   bool failWrite = false;
   bool failDelete = false;
 
@@ -42,8 +42,7 @@ void main() {
     QueryTrooper<String, ()> query() => QueryTrooper<String, ()>(
       namespace: 'pe_q',
       fetch: (_) async => 'fetched',
-      codec: TrooperCodec.string,
-      config: TrooperConfig(storage: storage),
+      persist: storage.string,
       telemetry: hub,
     );
 
@@ -72,8 +71,7 @@ void main() {
       final q = QueryTrooper<int, ()>(
         namespace: 'pe_qi',
         fetch: (_) async => 1,
-        codec: TrooperCodec.integer,
-        config: TrooperConfig(storage: storage),
+        persist: storage.integer,
         telemetry: hub,
       );
 
@@ -114,8 +112,7 @@ void main() {
     final trooper = StreamTrooper<String, ()>(
       namespace: 'pe_s',
       streamFactory: (_, _) => source.stream,
-      codec: TrooperCodec.string,
-      config: TrooperConfig(storage: storage),
+      persist: storage.string,
       telemetry: hub,
     );
     storage.failWrite = true;
@@ -139,8 +136,7 @@ void main() {
     final trooper = KeyedStreamTrooper<String, String, ()>(
       namespace: 'pe_ks',
       streamFactory: (_, _, _) => source.stream,
-      codec: TrooperCodec.string,
-      config: TrooperConfig(storage: storage),
+      persist: storage.string,
       telemetry: hub,
     );
     storage.failWrite = true;

@@ -125,19 +125,20 @@ final class RetryPolicy {
     return Duration(microseconds: (base.inMicroseconds * spread).round());
   }
 
+  /// The longest delay a timer supports on every platform (web: 32-bit ms).
+  static const Duration _longestDelay = Duration(days: 24);
+
   Duration _backoffDelay(int attempt) {
+    final longest = maxDelay ?? _longestDelay;
     if (attempt <= 1 || backoffMultiplier == 1.0 || delay == Duration.zero) {
-      if (maxDelay != null && delay > maxDelay!) return maxDelay!;
-      return delay;
+      return delay > longest ? longest : delay;
     }
-    final factor = math.pow(backoffMultiplier, attempt - 1).toDouble();
-    final calculated = Duration(
-      milliseconds: (delay.inMilliseconds * factor).round(),
-    );
-    if (maxDelay != null && calculated > maxDelay!) {
-      return maxDelay!;
-    }
-    return calculated;
+    // Compared as double, because the power exceeds the range of int.
+    final micros =
+        delay.inMicroseconds * math.pow(backoffMultiplier, attempt - 1);
+    return micros < longest.inMicroseconds
+        ? Duration(microseconds: micros.round())
+        : longest;
   }
 
   /// Determines whether [error] should be retried at the given 1-based [attempt].

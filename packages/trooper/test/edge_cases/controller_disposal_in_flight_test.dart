@@ -20,7 +20,7 @@ class _InFlightController extends TrooperController {
     },
   );
 
-  late final localCounter = local<int, ()>(
+  late final localCounter = local<int>(
     namespace: 'in_flight_local',
     initialValue: 0,
   );

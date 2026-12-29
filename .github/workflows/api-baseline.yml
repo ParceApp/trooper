@@ -1,7 +1,7 @@
 name: API baseline
 
-# Fails when the public API of trooper or trooper_bloc differs from the committed
-# baseline in docs/api/. See docs/api/README.md.
+# Fails when the public API of a package differs from the committed baseline in
+# docs/api/. See docs/api/README.md.
 
 on:
   push:

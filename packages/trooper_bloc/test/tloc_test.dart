@@ -364,25 +364,27 @@ void main() {
     });
 
     test(
-      'watch initializes parameterized accessor with initial parameter and receives subsequent background updates',
+      'watch accepts a parameterized accessor bound with withParams() and receives subsequent background updates',
       () async {
-        final fake = FakeAccessor<String, ({int id})>(initialData: 'first_id');
+        final fake = FakeAccessor<String, ({String language})>(
+          initialData: 'first',
+        );
         final bloc = ParameterizedTloc(fake);
         await pumpEventQueue();
 
-        expect((bloc.state as TestLoadedState).data, 'first_id');
+        expect((bloc.state as TestLoadedState).data, 'first');
 
-        fake.emitData('second_id');
+        fake.emitData('second');
         await pumpEventQueue();
 
-        expect((bloc.state as TestLoadedState).data, 'second_id');
+        expect((bloc.state as TestLoadedState).data, 'second');
 
         await bloc.close();
       },
     );
 
     test(
-      'watch passively listens to parameterized accessor without initial parameter',
+      'observe listens to a parameterized accessor without a parameter',
       () async {
         final fake = FakeAccessor<String, ({String query})>();
         final bloc = PassiveParameterizedTloc(fake);
@@ -478,6 +480,8 @@ void main() {
           ),
           isTrue,
         );
+
+        expect('${observer.events.last}', startsWith('TlocSourceUpdateEvent('));
 
         // Verify domain events also go through normally
         bloc.add(const TestSetCustomEvent('from_domain_event'));
@@ -596,12 +600,12 @@ class MinimalTloc extends Tloc<TestEvent, int> {
 class ParameterizedTloc extends Tloc<TestEvent, TestState> {
   ParameterizedTloc(this.accessor) : super(const TestLoadingState());
 
-  final FakeAccessor<String, ({int id})> accessor;
+  final FakeAccessor<String, ({String language})> accessor;
   late final Watched<String> item;
 
   @override
   List<Watched<Object?>> get sources => [
-    item = watch(accessor, initialParameter: (id: 1), eager: true),
+    item = watch(accessor.withParams((language: 'de'))),
   ];
 
   @override
@@ -633,7 +637,7 @@ class PassiveParameterizedTloc extends Tloc<TestEvent, TestState> {
   late final Watched<String> item;
 
   @override
-  List<Watched<Object?>> get sources => [item = watch(accessor)];
+  List<Watched<Object?>> get sources => [item = observe(accessor)];
 
   @override
   FutureOr<MatchResult> matchSources(Emit<TestState> emit) {

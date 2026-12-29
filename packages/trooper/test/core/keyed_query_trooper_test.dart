@@ -88,11 +88,8 @@ void main() {
       final query = KeyedQueryTrooper<String, String, ()>(
         namespace: 'products',
         fetch: (sku, _) async => 'Product $sku',
-        codec: TrooperCodec.string,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(hours: 1),
-        ),
+        persist: storage.string,
+        config: const TrooperConfig(timeToLive: Duration(hours: 1)),
       );
 
       await query.getKey('P1', const ());
@@ -112,11 +109,8 @@ void main() {
         final query = KeyedQueryTrooper<int, String, ()>(
           namespace: 'cached_items',
           fetch: (id, _) async => 'Item #$id',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(hours: 1)),
         );
 
         await query.getKey(42, const ());
@@ -138,11 +132,8 @@ void main() {
         final restoredQuery = KeyedQueryTrooper<int, String, ()>(
           namespace: 'cached_items',
           fetch: (_, _) async => throw StateError('Should hit L2 storage'),
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(hours: 1)),
         );
 
         final restored = await restoredQuery.getKey(42, const ());
@@ -298,10 +289,9 @@ void main() {
         final query1 = KeyedQueryTrooper<String, String, ()>(
           namespace: 'persisted_kq',
           fetch: (id, _) async => 'FromNetwork-$id',
-          codec: codec,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(milliseconds: 50),
+          persist: .to(storage, codec),
+          config: const TrooperConfig(
+            timeToLive: Duration(milliseconds: 50),
             stalePolicy: StalePolicy.keepStaleWhileRevalidate,
           ),
         );
@@ -315,10 +305,9 @@ void main() {
         final query2 = KeyedQueryTrooper<String, String, ()>(
           namespace: 'persisted_kq',
           fetch: (id, _) async => 'NetworkReloaded-$id',
-          codec: codec,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(milliseconds: 50),
+          persist: .to(storage, codec),
+          config: const TrooperConfig(
+            timeToLive: Duration(milliseconds: 50),
             stalePolicy: StalePolicy.keepStaleWhileRevalidate,
           ),
         );
@@ -353,9 +342,8 @@ void main() {
         final query3 = KeyedQueryTrooper<String, String, ({String id})>(
           namespace: 'corrupted_kq',
           fetch: (id, _) async => 'Fallback-$id',
-          codec: codec,
-          config: TrooperConfig(
-            storage: storage,
+          persist: .to(storage, codec),
+          config: const TrooperConfig(
             stalePolicy: StalePolicy.discardStaleOnRefresh,
           ),
         );

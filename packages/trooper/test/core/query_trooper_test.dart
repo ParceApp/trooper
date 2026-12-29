@@ -170,8 +170,8 @@ void main() {
           ),
         );
 
-        final req1 = query.get((filter: 'active'));
-        final req2 = query.get((filter: 'archived'));
+        final req1 = query.get((filter: 'archived'));
+        final req2 = query.refresh((filter: 'archived'));
 
         completer2.complete('Archived Items');
 
@@ -190,11 +190,8 @@ void main() {
         final query = QueryTrooper<String, ({int id})>(
           namespace: 'persisted_user',
           fetch: api.fetch,
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(hours: 1)),
         );
 
         await query.get((id: 10));
@@ -210,11 +207,8 @@ void main() {
         final restoredQuery = QueryTrooper<String, ({int id})>(
           namespace: 'persisted_user',
           fetch: (_) async => throw StateError('Should not hit API'),
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(hours: 1)),
         );
 
         final restored = await restoredQuery.get((id: 10));
@@ -244,10 +238,9 @@ void main() {
             refreshed = true;
             return 'Fresh Network Data';
           },
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
+          persist: storage.string,
+          config: const TrooperConfig(
+            timeToLive: Duration(hours: 1),
             stalePolicy: StalePolicy.keepStaleWhileRevalidate,
           ),
         );
@@ -280,10 +273,9 @@ void main() {
         final query = QueryTrooper<String, ()>(
           namespace: 'discard_user',
           fetch: (_) async => 'Fresh Network Data',
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
+          persist: storage.string,
+          config: const TrooperConfig(
+            timeToLive: Duration(hours: 1),
             stalePolicy: StalePolicy.discardStaleOnRefresh,
           ),
         );
@@ -365,7 +357,7 @@ void main() {
         fetch: (_) async => 'Callback Payload',
         sideEffects: TrooperSideEffects(
           onRequestStarted: (_) => started = true,
-          transformRequestResult: (data, _) {
+          transformData: (data, _) {
             transformed = true;
             return '$data (transformed)';
           },
@@ -412,8 +404,7 @@ void main() {
       final query = QueryTrooper<String, ()>(
         namespace: 'set_storage_ns',
         fetch: (_) async => 'Network',
-        codec: codec,
-        config: TrooperConfig(storage: storage),
+        persist: .to(storage, codec),
       );
 
       final returned = query.set('Manual Value', const ());

@@ -8,8 +8,9 @@ This directory contains executable, runnable examples demonstrating the Trooper 
 
 | Example | Path | Focus Area | Description |
 |---|---|---|---|
-| **State of the Art** | [`main.dart`](file:///Users/hannes/Developer/trooper/packages/trooper/example/main.dart) | Production Feature Controller | Full-fledged feature controller with queries, SWR revalidation, instant L1 cache hits, keyed collections, mutations with cache invalidation, and stream pattern matching. |
-| **Simple Counter** | [`counter/main.dart`](file:///Users/hannes/Developer/trooper/packages/trooper/example/counter/main.dart) | Local State Management | Minimalist counter demonstrating `local` state, synchronous functional updates (`update`), resets, and reactive stream subscriptions. |
+| **State of the Art** | [`main.dart`](main.dart) | Production Feature Controller | Full-fledged feature controller with queries, SWR revalidation, instant L1 cache hits, keyed collections, mutations with cache invalidation, and stream pattern matching. |
+| **Getting started** | [`guide/getting_started.dart`](guide/getting_started.dart) | First steps | The program built step by step in the getting started guide. |
+| **Simple Counter** | [`counter/main.dart`](counter/main.dart) | Local State Management | Minimalist counter demonstrating `local` state, synchronous functional updates (`update`), resets, and reactive stream subscriptions. |
 
 ---
 
@@ -100,14 +101,14 @@ import 'package:trooper/trooper.dart';
 
 class CounterController extends TrooperController {
   // Local state container initialized to 0
-  late final count = local<int, ()>(
+  late final count = local<int>(
     namespace: 'counter_value',
     initialValue: 0,
   );
 
-  void increment() => count.update((val) => val + 1, const ());
-  void decrement() => count.update((val) => val - 1, const ());
-  void reset() => count.reset(const ());
+  void increment() => count.update((val) => val + 1);
+  void decrement() => count.update((val) => val - 1);
+  void reset() => count.reset();
 }
 
 void main() async {
@@ -115,7 +116,7 @@ void main() async {
   await controller.initialize();
 
   // Watch state changes
-  controller.count.watch(initialParameter: ()).listen((state) {
+  controller.count.watch().listen((state) {
     if (state case DataLoaded(:final data)) {
       print('Current count: $data');
     }

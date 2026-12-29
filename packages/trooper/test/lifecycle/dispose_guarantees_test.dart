@@ -13,8 +13,8 @@ class _Controller extends TrooperController {
     namespace: 'lc_kq',
     fetch: (_, _) => fetch(),
   );
-  late final l = local<String, ()>(namespace: 'lc_l', initialValue: 'x');
-  late final kl = keyedLocal<String, String, ()>(
+  late final l = local<String>(namespace: 'lc_l', initialValue: 'x');
+  late final kl = keyedLocal<String, String>(
     namespace: 'lc_kl',
     initialValue: 'x',
   );
@@ -57,19 +57,18 @@ List<Disposable> disposables() {
     ),
     (
       name: 'LocalTrooper',
-      create: () =>
-          LocalTrooper<String, ()>(namespace: 'd_l', initialValue: 'x'),
-      dispose: (o) => (o as LocalTrooper<String, ()>).dispose(),
-      use: (o) => (o as LocalTrooper<String, ()>).get(()),
+      create: () => LocalTrooper<String>(namespace: 'd_l', initialValue: 'x'),
+      dispose: (o) => (o as LocalTrooper<String>).dispose(),
+      use: (o) => (o as LocalTrooper<String>).get(()),
     ),
     (
       name: 'KeyedLocalTrooper',
-      create: () => KeyedLocalTrooper<String, String, ()>(
+      create: () => KeyedLocalTrooper<String, String>(
         namespace: 'd_kl',
         initialValue: 'x',
       ),
-      dispose: (o) => (o as KeyedLocalTrooper<String, String, ()>).dispose(),
-      use: (o) => (o as KeyedLocalTrooper<String, String, ()>)['k'].get(()),
+      dispose: (o) => (o as KeyedLocalTrooper<String, String>).dispose(),
+      use: (o) => (o as KeyedLocalTrooper<String, String>)['k'].get(()),
     ),
     (
       name: 'StreamTrooper',
@@ -240,7 +239,7 @@ void main() {
         reason: async.pendingTimersDebugString.join("\n"),
       );
     });
-  }, skip: 'Known issue: the retry backoff timer is not cancelled on dispose');
+  });
 
   test('controller dispose cascades with in-flight request', () async {
     final gate = Completer<String>();

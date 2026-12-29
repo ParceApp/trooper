@@ -106,11 +106,8 @@ void main() {
         final trooper = StreamTrooper<String, ()>(
           namespace: 'feed',
           streamFactory: (_, _) => source.stream,
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(hours: 1)),
         );
 
         final watcher = trooper.watch(initialParameter: const ());
@@ -136,11 +133,8 @@ void main() {
         final restoredTrooper = StreamTrooper<String, ()>(
           namespace: 'feed',
           streamFactory: (_, _) => source.stream,
-          codec: TrooperCodec.string,
-          config: TrooperConfig(
-            storage: storage,
-            timeToLive: const Duration(hours: 1),
-          ),
+          persist: storage.string,
+          config: const TrooperConfig(timeToLive: Duration(hours: 1)),
         );
 
         final instant = await restoredTrooper.get(const ());
@@ -156,8 +150,7 @@ void main() {
       final trooper = StreamTrooper<String, ()>(
         namespace: 'chat_state',
         streamFactory: (_, _) => source.stream,
-        codec: TrooperCodec.string,
-        config: TrooperConfig(storage: storage),
+        persist: storage.string,
       );
 
       final returned = trooper.set('pinned_message', const ());
@@ -280,10 +273,9 @@ void main() {
       final trooper1 = StreamTrooper<String, ()>(
         namespace: 'persisted_stream',
         streamFactory: (_, _) => s.stream,
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(
+          timeToLive: Duration(milliseconds: 50),
           stalePolicy: StalePolicy.keepStaleWhileRevalidate,
         ),
       );
@@ -298,10 +290,9 @@ void main() {
       final trooper2 = StreamTrooper<String, ()>(
         namespace: 'persisted_stream',
         streamFactory: (_, _) => s.stream,
-        codec: codec,
-        config: TrooperConfig(
-          storage: storage,
-          timeToLive: const Duration(milliseconds: 50),
+        persist: .to(storage, codec),
+        config: const TrooperConfig(
+          timeToLive: Duration(milliseconds: 50),
           stalePolicy: StalePolicy.keepStaleWhileRevalidate,
         ),
       );

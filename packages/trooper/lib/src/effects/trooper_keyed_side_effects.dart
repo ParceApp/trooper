@@ -27,11 +27,8 @@ final class KeyedTrooperSideEffects<K, T, P extends Parameter> {
     this.onData,
     this.onError,
     this.onRequestStarted,
-    this.transformRequestResult,
-    this.onSocketDataReceived,
-    this.onCacheExpired,
-    this.notifyBeforeCacheExpired = const <Duration>[],
-    this.beforeCacheExpired,
+    this.transformData,
+    this.onExpired,
   });
 
   /// Invoked when fresh data is loaded, set, or revalidated for the entity key.
@@ -49,24 +46,17 @@ final class KeyedTrooperSideEffects<K, T, P extends Parameter> {
   /// Invoked when an asynchronous request for the entity key begins.
   final FutureOr<void> Function(K key, P param)? onRequestStarted;
 
-  /// Invoked after a request for the entity key has been successfully completed or a stream deliver data.
-  /// Can be used to perform transformation directly after the data is received.
-  /// This hook can be provided if you want to transform the result with a different value.
-  final FutureOr<T> Function(K key, T data, P param)? transformRequestResult;
+  /// Transforms fetched data (or each event of a stream) of the entity key
+  /// before it reaches cache, storage, stream and callers.
+  ///
+  /// May be asynchronous. If it throws, the request fails with that error.
+  final FutureOr<T> Function(K key, T data, P param)? transformData;
 
-  /// Invoked when cached data for the entity key has expired and needs to be refreshed.
-  /// Can be used to monitor cache expiration and take appropriate actions.
-  final void Function(K key, T? data)? onCacheExpired;
-
-  /// List of Durations that defines when the method [beforeCacheExpired] should be called before the cache expired.
-  final List<Duration> notifyBeforeCacheExpired;
-
-  /// Invoked before cached data for the entity key expires, providing the cached value and the time remaining until expiration.
-  /// Can be used to perform actions or notifications before the cache is considered stale.
-  /// The `timeBefore` duration is controlled by the [notifyBeforeCacheExpired] list, which defines the specific durations before expiration when this callback should be triggered.
-  final void Function(K key, T? data, Duration timeBefore)? beforeCacheExpired;
-
-  /// Invoked after data for the entity key is received and processed from a socket.
-  /// An optional return value can be provided if you want to override or transform the result of the request with a different value.
-  final FutureOr<T?> Function(K key, T data)? onSocketDataReceived;
+  /// Invoked once when the visible data of the entity key reaches the end of its
+  /// `timeToLive` while someone watches it, for example to show a hint.
+  ///
+  /// If the app was paused at that moment, it runs on `resume()`. It does not
+  /// run for local state, which never expires. To load again, use
+  /// `TrooperConfig.refetchBeforeExpiry` instead.
+  final FutureOr<void> Function(K key, T data, P param)? onExpired;
 }

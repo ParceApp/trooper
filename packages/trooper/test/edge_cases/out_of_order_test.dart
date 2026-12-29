@@ -35,8 +35,8 @@ void main() {
         final r1 = await f1;
         final r2 = await f2;
 
-        // Under forward policy, caller 1 gets forwarded to 'ab' and the stream reflects 'ab'
-        expect(r1, 'Result for ab');
+        // Each caller gets what it asked for; the stream reflects only 'ab'.
+        expect(r1, 'Result for a');
         expect(r2, 'Result for ab');
 
         await Future<void>.delayed(const Duration(milliseconds: 60));
@@ -47,7 +47,7 @@ void main() {
 
         // Crucial: Cache for 'a' must NOT be polluted with 'Result for ab'
         const keyA = QueryKey('search_forward', (text: 'a'));
-        expect(query.cache.get<String>(keyA), isNull);
+        expect(query.cache.get<String>(keyA), 'Result for a');
 
         // Stream should only have received 'Result for ab', never an out-of-order 'Result for a'
         expect(streamStates, ['Result for ab']);
@@ -114,7 +114,7 @@ void main() {
         final r1 = await f1;
         final r2 = await f2;
 
-        expect(r1, 'User-1-Active');
+        expect(r1, 'User-1-All');
         expect(r2, 'User-1-Active');
 
         await Future<void>.delayed(const Duration(milliseconds: 60));
@@ -127,16 +127,28 @@ void main() {
         );
         expect(keyedQuery.cache.get<String>(activeQKey), 'User-1-Active');
 
-        // Obsolete key for (1, all) is NOT polluted
+        // Key for (1, all) has its own result
         final allQKey = QueryKey.keyed(
           'keyed_forward',
           key: 1,
           parameter: (filter: 'all'),
         );
-        expect(keyedQuery.cache.get<String>(allQKey), isNull);
+        expect(keyedQuery.cache.get<String>(allQKey), 'User-1-All');
 
         keyedQuery.dispose();
       },
     );
+
+    test('parallel reads of different parameters keep their data', () async {
+      final query = QueryTrooper<String, ({int id})>(
+        namespace: 'user',
+        fetch: (p) async => 'user${p.id}',
+      );
+      final users = await Future.wait([
+        for (var id = 11; id <= 14; id++) query.get((id: id)),
+      ]);
+      expect(users, ['user11', 'user12', 'user13', 'user14']);
+      await query.dispose();
+    });
   });
 }

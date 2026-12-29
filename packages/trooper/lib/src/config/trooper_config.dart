@@ -2,12 +2,10 @@ import 'package:meta/meta.dart';
 import 'package:trooper/src/config/query_conflict_policy.dart';
 import 'package:trooper/src/config/retry_policy.dart';
 import 'package:trooper/src/config/stale_policy.dart';
-import 'package:trooper/src/key/query_key.dart';
-import 'package:trooper/src/storage/storage_backend.dart';
 
 /// Configuration specifying caching, staleness, deduplication, conflict, timeout, and retry policies for a Trooper query.
 final class TrooperConfig {
-  /// Creates a [TrooperConfig] with customizable TTL, stale policy, conflict policy, deduplication, timeout, and optional storage.
+  /// Creates a [TrooperConfig] with customizable TTL, stale policy, conflict policy, deduplication and timeout.
   ///
   /// Defaults to standard Stale-While-Revalidate caching with 1 minute TTL, [QueryConflictPolicy.forward], and `deduplicate: true`.
   const TrooperConfig({
@@ -15,24 +13,36 @@ final class TrooperConfig {
     this.stalePolicy = StalePolicy.keepStaleWhileRevalidate,
     this.conflictPolicy = QueryConflictPolicy.forward,
     this.deduplicate = true,
-    this.storage,
     this.refreshAfterChangeDependencies = true,
+    this.refetchOnResume = true,
+    this.refetchOnReconnect = true,
+    this.refetchBeforeExpiry,
     this.timeout,
     this.retryPolicy,
   });
 
-  /// Ephemeral configuration without caching (TTL = 0).
+  /// Ephemeral configuration without caching (TTL = 0). Fetched data is not
+  /// persisted either.
+  ///
+  /// Every read fetches. What is visible stays visible while it loads again and
+  /// if that fails; use [StalePolicy.discardStaleOnRefresh] to hide it.
   const TrooperConfig.noCache({
     this.conflictPolicy = QueryConflictPolicy.forward,
     this.deduplicate = true,
     this.refreshAfterChangeDependencies = true,
+    this.refetchOnResume = true,
+    this.refetchOnReconnect = true,
     this.timeout,
     this.retryPolicy,
   }) : timeToLive = Duration.zero,
-       stalePolicy = StalePolicy.discardStaleOnRefresh,
-       storage = null;
+       refetchBeforeExpiry = null,
+       stalePolicy = StalePolicy.keepStaleWhileRevalidate;
 
   /// How long cached data remains fresh before becoming stale.
+  ///
+  /// Limits fetched and streamed data only. Local state ([LocalTrooper],
+  /// [KeyedLocalTrooper]) has no source to load it from again, so its persisted
+  /// value stays until it is replaced, reset or invalidated.
   final Duration timeToLive;
 
   /// Strategy used when refreshing data.
@@ -49,15 +59,42 @@ final class TrooperConfig {
   /// a request is in-flight share the ongoing [Future] instead of triggering redundant network calls.
   final bool deduplicate;
 
-  /// Optional persistent storage backend for L2 persistence.
-  ///
-  /// Entries are stored under [QueryKey.storageKey], which is built from the
-  /// `toString()` of the parameter (and entity key). Parameters without a
-  /// stable `toString()` are not persisted (see [QueryKey.hasStableStorageKey]).
-  final StorageBackend? storage;
-
   /// Whether `didChangeDependencies()` should trigger a refresh directly after invalidating.
   final bool refreshAfterChangeDependencies;
+
+  /// Whether `resume()` loads watched queries again whose data expired, e.g.
+  /// while the app was in the background.
+  ///
+  /// Failed queries wait for `recover()` or the user, and values written with
+  /// `set()` stay.
+  final bool refetchOnResume;
+
+  /// Whether `recover()` loads watched queries again whose data expired, in
+  /// addition to the failed ones.
+  final bool refetchOnReconnect;
+
+  /// Loads watched queries again this long before their data expires, or never
+  /// if `null` (the default).
+  ///
+  /// Choose it longer than a request usually takes, so that new data arrives
+  /// before the old data expires. With [Duration.zero] the query loads when the
+  /// data expires. It must be shorter than [timeToLive].
+  ///
+  /// ```dart
+  /// const TrooperConfig(
+  ///   timeToLive: Duration(minutes: 5),
+  ///   refetchBeforeExpiry: Duration(seconds: 20),
+  /// );
+  /// ```
+  ///
+  /// The data stays visible as `DataRefreshing` meanwhile. Once it has expired,
+  /// [stalePolicy] decides whether it stays until the response arrives.
+  ///
+  /// Every watched query and key sends one request per [timeToLive]. Nothing
+  /// loads while nobody watches or after `pause()`. If loading fails, the query
+  /// waits for `recover()` or the user; use [retryPolicy] for retries. Values
+  /// written with `set()` stay, and streams and local state ignore it.
+  final Duration? refetchBeforeExpiry;
 
   /// Optional maximum duration allowed for in-flight operations before throwing a [TrooperTimeoutException].
   final Duration? timeout;
@@ -127,7 +164,18 @@ final class TrooperConfig {
   @internal
   static TrooperConfig resolve(TrooperConfig? config) {
     lockDefault();
-    return config ?? _default;
+    return (config ?? _default).._checkRefetch();
+  }
+
+  void _checkRefetch() {
+    final lead = refetchBeforeExpiry;
+    if (lead == null || !lead.isNegative && lead < timeToLive) return;
+    throw ArgumentError.value(
+      lead,
+      'refetchBeforeExpiry',
+      'Must be at least zero and shorter than the timeToLive of $timeToLive, '
+          'otherwise new data would load again at once',
+    );
   }
 
   /// Creates a copy of this config with updated properties.
@@ -136,8 +184,10 @@ final class TrooperConfig {
     StalePolicy? stalePolicy,
     QueryConflictPolicy? conflictPolicy,
     bool? deduplicate,
-    StorageBackend? storage,
     bool? refreshAfterChangeDependencies,
+    bool? refetchOnResume,
+    bool? refetchOnReconnect,
+    Duration? refetchBeforeExpiry,
     Duration? timeout,
     RetryPolicy? retryPolicy,
   }) => TrooperConfig(
@@ -145,9 +195,11 @@ final class TrooperConfig {
     stalePolicy: stalePolicy ?? this.stalePolicy,
     conflictPolicy: conflictPolicy ?? this.conflictPolicy,
     deduplicate: deduplicate ?? this.deduplicate,
-    storage: storage ?? this.storage,
     refreshAfterChangeDependencies:
         refreshAfterChangeDependencies ?? this.refreshAfterChangeDependencies,
+    refetchOnResume: refetchOnResume ?? this.refetchOnResume,
+    refetchOnReconnect: refetchOnReconnect ?? this.refetchOnReconnect,
+    refetchBeforeExpiry: refetchBeforeExpiry ?? this.refetchBeforeExpiry,
     timeout: timeout ?? this.timeout,
     retryPolicy: retryPolicy ?? this.retryPolicy,
   );
