@@ -160,6 +160,40 @@
                 ],
                 "executableDeclarations": [
                     {
+                        "returnTypeName": "Future<void>",
+                        "name": "disposeSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<void>",
+                        "name": "executeSourceEvaluation",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "emitTarget",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function(S)",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "void",
                         "name": "handlers",
                         "isDeprecated": false,
@@ -170,6 +204,40 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/tloc.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "initializeSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "FutureOr<MatchResult>",
+                        "name": "matchSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "emit",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function(S)",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
                     },
                     {
                         "returnTypeName": "Tloc<Event, State>",
@@ -194,6 +262,123 @@
                         "relativePath": "lib/src/tloc.dart"
                     },
                     {
+                        "returnTypeName": "Watched<T>",
+                        "name": "observe",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "accessor",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, Record>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [
+                            "T"
+                        ],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "onAnyError",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "error",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Object",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "stackTrace",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StackTrace?",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "emit",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function(S)",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "onAnyLoading",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "emit",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function(S)",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "onSourceException",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "error",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Object",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "stackTrace",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StackTrace",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "void",
                         "name": "pause",
                         "isDeprecated": false,
@@ -207,6 +392,30 @@
                     },
                     {
                         "returnTypeName": "void",
+                        "name": "pauseSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "rederive",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
                         "name": "resume",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -216,9 +425,102 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/tloc.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "resumeSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "triggerSourceEvaluation",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "unwatch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Watched<Object?>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "Watched<T>",
+                        "name": "watch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "accessor",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, ()>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [
+                            "T"
+                        ],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
                     }
                 ],
-                "fieldDeclarations": [],
+                "fieldDeclarations": [
+                    {
+                        "typeName": "bool",
+                        "name": "isClosed",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "List<Watched<Object?>>",
+                        "name": "sources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    }
+                ],
                 "entryPoints": [
                     "trooper_bloc.dart"
                 ],
@@ -728,6 +1030,74 @@
                 ],
                 "executableDeclarations": [
                     {
+                        "returnTypeName": "Future<void>",
+                        "name": "disposeSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "Future<void>",
+                        "name": "executeSourceEvaluation",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "emitTarget",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function(S)",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "initializeSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "FutureOr<MatchResult>",
+                        "name": "matchSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "emit",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function(S)",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "Tubit<State>",
                         "name": "new",
                         "isDeprecated": false,
@@ -750,6 +1120,123 @@
                         "relativePath": "lib/src/tubit.dart"
                     },
                     {
+                        "returnTypeName": "Watched<T>",
+                        "name": "observe",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "accessor",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, Record>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [
+                            "T"
+                        ],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "onAnyError",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "error",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Object",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "stackTrace",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StackTrace?",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "emit",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function(S)",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "onAnyLoading",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "emit",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "void Function(S)",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "onSourceException",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "error",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Object",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            },
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "stackTrace",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "StackTrace",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
                         "returnTypeName": "void",
                         "name": "pause",
                         "isDeprecated": false,
@@ -763,6 +1250,30 @@
                     },
                     {
                         "returnTypeName": "void",
+                        "name": "pauseSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "rederive",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
                         "name": "resume",
                         "isDeprecated": false,
                         "isExperimental": false,
@@ -772,9 +1283,102 @@
                         "isStatic": false,
                         "entryPoints": [],
                         "relativePath": "lib/src/tubit.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "resumeSources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "triggerSourceEvaluation",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "void",
+                        "name": "unwatch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "source",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Watched<Object?>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
+                    },
+                    {
+                        "returnTypeName": "Watched<T>",
+                        "name": "watch",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "parameters": [
+                            {
+                                "isRequired": true,
+                                "isNamed": false,
+                                "name": "accessor",
+                                "isDeprecated": false,
+                                "isExperimental": false,
+                                "typeName": "Accessor<T, ()>",
+                                "relativePath": "lib/src/sources/trooper_sources.dart"
+                            }
+                        ],
+                        "typeParameterNames": [
+                            "T"
+                        ],
+                        "type": "method",
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart"
                     }
                 ],
-                "fieldDeclarations": [],
+                "fieldDeclarations": [
+                    {
+                        "typeName": "bool",
+                        "name": "isClosed",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    },
+                    {
+                        "typeName": "List<Watched<Object?>>",
+                        "name": "sources",
+                        "isDeprecated": false,
+                        "isExperimental": false,
+                        "isStatic": false,
+                        "entryPoints": [],
+                        "relativePath": "lib/src/sources/trooper_sources.dart",
+                        "isReadable": true,
+                        "isWriteable": false
+                    }
+                ],
                 "entryPoints": [
                     "trooper_bloc.dart"
                 ],
@@ -785,7 +1389,7 @@
                 "isDeprecated": false,
                 "isExperimental": false,
                 "isSealed": false,
-                "isRequired": false,
+                "isRequired": true,
                 "typeParameterNames": [
                     "T"
                 ],
